@@ -99,9 +99,10 @@ test('the text names no path into this repo and no path:line', () => {
   }
 });
 
-test('the scaffold\'s hook wrapper runs the sample in the worktree, with or without CC_WORKTREE_PATH', () => {
+test('the scaffold\'s hook wrapper cds to CC_WORKTREE_PATH, defaulting to the current directory', () => {
   const wrapper = /`(\( cd [^`]*<sample> \))`/.exec(scaffold)?.[1];
   assert.ok(wrapper, 'the scaffold shows the wrapper');
+  assert.match(wrapper, /\$\{CC_WORKTREE_PATH:-\.\}/, 'an unset variable defaults to . explicitly: cd "" is a no-op in bash and dash');
   const script = wrapper.replace('<sample>', 'pwd');
   const dir = (n) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), n)));
   const here = dir('atlas-wrap-here-');

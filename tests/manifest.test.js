@@ -4,6 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { STATUS_ORDER, VIEW_STATUSES } from '../src/anchors/drift.js';
 import { createTools } from '../src/mcp/tools.js';
+import { formatAnchor } from '../src/model/anchorString.js';
+import { parseRef } from '../src/model/refs.js';
 import { ATLAS_SCOPES, CANONICAL_KEYS, FLOW_STYLES, GROUP_KINDS, KINDS, MODES, PROJECT_RE, STEP_KINDS, TIERS, VIEW_TYPES } from '../src/model/schema.js';
 import { checkSchema } from './_jsonSchemaSubset.js';
 
@@ -246,4 +248,20 @@ test('put_view\'s source names real toolkit classes and every click-through fami
   const families = [...(/NODE_ID_PATTERNS = \{([\s\S]*?)\} as const/.exec(ids)[1]).matchAll(/^\s*(\w+):/gm)].map((m) => m[1]);
   assert.deepEqual(families, ['flowchart', 'state', 'class', 'er']);
   for (const kw of ['flowchart', 'stateDiagram', 'classDiagram', 'erDiagram']) assert.ok(d.includes(kw), kw);
+  // The forms familyOf accepts for flowcharts are named too: `graph` is as common as `flowchart`.
+  const flowForms = /familyOf[\s\S]*?test\(diagramType\)\) return 'flowchart'/.exec(ids)[0].match(/\^\(([\w|]+)\)/)[1].split('|');
+  assert.deepEqual(flowForms, ['flowchart', 'graph']);
+  for (const form of flowForms) assert.match(d, new RegExp(`\\b${form}\\b`), form);
+  assert.match(d, /stateDiagram \(either version\)/);
+});
+
+test('the cross-atlas ref and anchor forms the descriptions give are the ones the code parses', () => {
+  const view = tool('put_view').inputSchema.properties.view.description;
+  assert.ok(view.includes('`project:id`'));
+  assert.deepEqual(parseRef('other:api', 'cross'), { project: 'other', id: 'api' });
+  assert.equal(parseRef('other:api', 'project').code, 'REF_SCOPE');
+  const source = tool('put_view').inputSchema.properties.source.description;
+  assert.ok(source.includes('`@<project>/<path>#<symbol>`'));
+  assert.equal(formatAnchor({ project: 'p', path: 'a.js', symbol: 's' }), '@p/a.js#s');
+  assert.ok(!/element id/.test(view.replace(/an element ref is an element id,/, '')), 'element ref is the one term for a reference');
 });
