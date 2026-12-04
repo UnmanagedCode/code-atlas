@@ -33,6 +33,8 @@ export class AtlasStore {
   private running = 0;
   /** Loads of what the page shows (a read, a view) under way: background probes wait for them. */
   private foreground = 0;
+  /** The atlas and view the route names, set by `select` and `ensureView`: a refresh reloads these rather than dropping them. */
+  private shown: { t: Target; view?: string } | null = null;
   /** atlas key → how many times its cached data was dropped: a load that began before a drop must not write back what it fetched. */
   private epochs = new Map<string, number>();
   private generation = 0;
@@ -133,6 +135,7 @@ export class AtlasStore {
 
   /** Selecting an atlas: its read (from the probe cache, else now, ahead of the queue) and its check. */
   select(t: Target): void {
+    this.shown = { t };
     const k = targetKey(t);
     if (!this.state.reads[k] || this.state.reads[k].status === 'error') this.loadRead(t);
     if (!this.state.checks[k]) this.loadCheck(t);
@@ -161,9 +164,10 @@ export class AtlasStore {
   }
 
   /**
-   * Drops the check and views of the other cached checkouts of `t`'s project that share its atlas and re-probes their
-   * reads. `t` is the atlas being re-read, so none of these is the one the page shows. A load of theirs still in flight
-   * is stale too: bumping their epoch keeps its answer from being cached.
+   * Brings the other cached checkouts of `t`'s project that share its atlas up to date. Their epoch is bumped first, so
+   * a load of theirs still in flight is discarded rather than cached. The one the route shows (the route can have moved
+   * here while `t`'s read was in flight) is reloaded in place, read, check and view, keeping what it shows meanwhile;
+   * the others drop their check and views and are re-probed.
    */
   private refreshSiblings(t: Extract<Target, { scope: 'project' }>) {
     const k = targetKey(t);
@@ -172,6 +176,12 @@ export class AtlasStore {
       if (sk === k || !a?.shared || a.scope !== 'project' || a.project !== t.project) continue;
       const sibling: Target = { scope: 'project', project: t.project, worktree: a.worktree };
       this.epochs.set(sk, this.epochOf(sk) + 1);
+      if (this.shown && targetKey(this.shown.t) === sk) {
+        this.probe(sibling, true);
+        void this.loadCheck(sibling);
+        if (this.shown.view) void this.loadView(sibling, this.shown.view);
+        continue;
+      }
       const views = Object.fromEntries(Object.entries(this.state.views).filter(([vk]) => !vk.startsWith(`${sk}#`)));
       const { [sk]: _check, ...checks } = this.state.checks;
       this.set({ checks, views });
@@ -195,6 +205,7 @@ export class AtlasStore {
 
   /** Loads view `view` of `t` unless it is cached. */
   ensureView(t: Target, view: string): void {
+    this.shown = { t, view };
     if (!this.state.views[viewKey(t, view)]) void this.loadView(t, view);
   }
 

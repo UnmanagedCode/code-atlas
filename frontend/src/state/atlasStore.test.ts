@@ -23,13 +23,17 @@ const reply = (project: string, worktree: string | null, shared: boolean, views 
 /** A fetch answering the REST routes; `hold` names URL fragments whose answers wait until `release()`. */
 function fakeApi(opts: { shared: boolean; hold?: string[] }) {
   const calls: string[] = [];
-  const held: (() => void)[] = [];
+  const held: { url: string; resolve: () => void }[] = [];
+  /** One-shot holds: the next request each predicate matches waits for `release`. */
+  const once: ((url: string) => boolean)[] = [];
   let views = 2;
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   const fetchFn = (async (input: RequestInfo | URL) => {
     const url = String(input);
     calls.push(url);
-    if (opts.hold?.some((h) => url.includes(h))) await new Promise<void>((r) => held.push(r));
+    const onceAt = once.findIndex((m) => m(url));
+    if (onceAt >= 0) once.splice(onceAt, 1);
+    if (onceAt >= 0 || opts.hold?.some((h) => url.includes(h))) await new Promise<void>((resolve) => held.push({ url, resolve }));
     const q = new URL(url, 'http://x/').searchParams;
     if (url.startsWith('api/atlases')) return json(LIST);
     if (url.startsWith('api/atlas?')) return json(reply(q.get('project')!, q.get('worktree'), opts.shared, views));
@@ -37,7 +41,13 @@ function fakeApi(opts: { shared: boolean; hold?: string[] }) {
     if (url.startsWith('api/check?')) return json({ atlas: reply('shop', null, opts.shared).atlas, valid: true, problems: [], views: [], stamped: null });
     return new Response('{}', { status: 404 });
   }) as typeof fetch;
-  return { fetchFn, calls, release: () => held.splice(0).forEach((r) => r()), deleteView: () => { views = 1; } };
+  return {
+    fetchFn, calls,
+    holdOnce: (match: (url: string) => boolean) => { once.push(match); },
+    /** Releases the held requests whose URL contains `fragment` (all when omitted). */
+    release: (fragment = '') => { for (const h of held.filter((x) => x.url.includes(fragment))) { held.splice(held.indexOf(h), 1); h.resolve(); } },
+    deleteView: () => { views = 1; },
+  };
 }
 
 describe('AtlasStore', () => {
@@ -99,6 +109,56 @@ describe('AtlasStore', () => {
     await vi.waitFor(() => expect(store.getState().reads['p:shop/feature-x'].status).toBe('ready'));
     expect(store.getState().views[viewKey(wt, 'v0')]).toBeUndefined();
     expect(store.getState().checks['p:shop/feature-x']).toBeUndefined();
+  });
+
+  describe('when the route moves to a sibling while a shared recheck is in flight', () => {
+    const wtView = (v: string) => `api/view?project=shop&worktree=feature-x&view=${v}`;
+    const setup = async () => {
+      const api = fakeApi({ shared: true });
+      vi.stubGlobal('fetch', api.fetchFn);
+      const store = new AtlasStore();
+      store.setExpanded('shop', true);
+      await store.loadAtlases();
+      await vi.waitFor(() => expect(store.getState().reads['p:shop/feature-x']?.data).toBeDefined());
+      store.select(main);
+      return { api, store };
+    };
+
+    it("the shown checkout's cached view and check settle after a shared sibling recheck", async () => {
+      const { api, store } = await setup();
+      store.select(wt);
+      store.ensureView(wt, 'v0');
+      await vi.waitFor(() => expect(store.getState().views[viewKey(wt, 'v0')]?.status).toBe('ready'));
+      store.select(main);
+      // Re-check main; its read is still in flight when the route moves to the worktree, whose view is cached.
+      api.holdOnce((u) => u === 'api/atlas?project=shop');
+      const recheck = store.recheck(main);
+      await vi.waitFor(() => expect(api.calls.filter((c) => c === 'api/atlas?project=shop').length).toBeGreaterThan(1));
+      store.select(wt);
+      store.ensureView(wt, 'v0');
+      api.release('api/atlas?project=shop');
+      await recheck;
+      await vi.waitFor(() => expect(api.calls.filter((c) => c === wtView('v0')).length).toBe(2));
+      await vi.waitFor(() => expect(store.getState().views[viewKey(wt, 'v0')]?.status).toBe('ready'));
+      expect(store.getState().checks['p:shop/feature-x']?.data).toBeDefined();
+    });
+
+    it("the shown checkout's view still in flight settles, from a fresh request, after a shared sibling recheck", async () => {
+      const { api, store } = await setup();
+      api.holdOnce((u) => u === 'api/atlas?project=shop');
+      const recheck = store.recheck(main);
+      await vi.waitFor(() => expect(api.calls.filter((c) => c === 'api/atlas?project=shop').length).toBeGreaterThan(1));
+      api.holdOnce((u) => u === wtView('v1'));
+      store.select(wt);
+      store.ensureView(wt, 'v1');
+      await vi.waitFor(() => expect(api.calls).toContain(wtView('v1')));
+      api.release('api/atlas?project=shop');
+      await recheck;
+      // The pre-recheck answer lands after the drop and is discarded; a second request supplies the view.
+      api.release(wtView('v1'));
+      await vi.waitFor(() => expect(api.calls.filter((c) => c === wtView('v1')).length).toBe(2));
+      await vi.waitFor(() => expect(store.getState().views[viewKey(wt, 'v1')]?.status).toBe('ready'));
+    });
   });
 
   it('rechecking an unshared atlas leaves sibling reads alone', async () => {
