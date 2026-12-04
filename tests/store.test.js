@@ -90,7 +90,10 @@ test('the cross store refuses a read past ATLAS_MAX_BYTES before reading any fil
     fs.writeFileSync(f, '');
     fs.truncateSync(f, ATLAS_FILE_BYTES_MAX);
   }
+  // Any read before the refusal fails the test.
+  const reads = t.mock.method(fs, 'readFileSync', () => { throw new Error('readFileSync called before the total was checked'); });
   await assert.rejects(fsStore(data).readAll(), { code: 'ATLAS_TOO_LARGE' });
+  assert.equal(reads.mock.callCount(), 0);
 });
 
 test('the cross store refuses to write through a symlinked elements/ or views/, or onto a symlink', async (t) => {
@@ -106,4 +109,14 @@ test('the cross store refuses to write through a symlinked elements/ or views/, 
   await assert.rejects(fsStore(data).write('views/v.json', '{}'), { code: 'STORE_FAILED' });
   assert.deepEqual(fs.readdirSync(outside), ['target.json']);
   assert.equal(fs.readFileSync(path.join(outside, 'target.json'), 'utf8'), 'orig');
+});
+
+test('the cross store refuses to remove through a symlinked elements/ or views/', async (t) => {
+  const data = mkTmp(t);
+  const outside = mkTmp(t);
+  fs.mkdirSync(path.join(data, 'cross'), { recursive: true });
+  fs.writeFileSync(path.join(outside, 'a.json'), 'keep');
+  fs.symlinkSync(outside, path.join(data, 'cross/elements'));
+  await assert.rejects(fsStore(data).remove(['elements/a.json']), { code: 'STORE_FAILED' });
+  assert.equal(fs.readFileSync(path.join(outside, 'a.json'), 'utf8'), 'keep');
 });

@@ -37,7 +37,7 @@ Where an atlas lives and which one a call means. Model: [schema.md](schema.md). 
 - May hold its own elements (a third-party system, a shared queue) and refers to project elements as `<project>:<id>`, never copying them. Those resolve against the project's **main checkout** atlas.
 - Every anchor in it names its `project`.
 - Unset or relative data dir → `STORE_UNCONFIGURED`. The directory is created on first write, private to the user (`fsStore.write`, `src/store/fsStore.js`). `mode` is `in-tree` once it exists.
-- Reads are capped like a project atlas's: each file by its kind's cap, the total by `ATLAS_MAX_BYTES` (`ATLAS_TOO_LARGE`, refused before any file is read).
+- Reads are capped like a project atlas's. The total is checked first: past `ATLAS_MAX_BYTES` the read is refused `ATLAS_TOO_LARGE` before any file is read. A file over `ATLAS_FILE_BYTES_MAX` is not read at all; the per-kind caps (`TOO_LARGE`) are applied to the files read, by `fromFiles`.
 - Writes refuse a symlinked `elements/` or `views/` and a symlink at the destination, as `ops.sh` does (`STORE_FAILED`).
 
 ## Target resolution — `resolveTarget` (`src/target.js`)

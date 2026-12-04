@@ -66,9 +66,13 @@ export function fsStore(dataDir) {
       }
     },
     async remove(rels) {
+      const dir = root();
       for (const rel of rels) {
         check(rel);
-        fs.rmSync(path.join(root(), rel), { force: true });
+        // As write: never follow a symlinked elements/ or views/ out of the atlas. A symlinked file is removed itself.
+        const sub = path.dirname(path.join(dir, rel));
+        if (sub !== dir && fs.lstatSync(sub, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Refusal('STORE_FAILED', `${path.dirname(rel)}/ in the cross-project atlas is a symlink`);
+        fs.rmSync(path.join(dir, rel), { force: true });
       }
     },
     async head() { return null; },

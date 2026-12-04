@@ -33,7 +33,7 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 
 **Write rules:**
 
-- `put_elements` refuses an anchor carrying `hash`; `put_view` refuses `verifiedAt`, `anchorHashes`, and a `hash` on a step or sketch anchor (`INVALID_ARGUMENT`). Stored ones carry over: an anchor keeps its hash while its `(project, path, symbol)` is unchanged; a view keeps `verifiedAt`.
+- `put_elements` refuses an anchor carrying `hash`; `put_view` refuses `verifiedAt`, `anchorHashes`, and a `hash` on a step or sketch anchor (`INVALID_ARGUMENT`). Stored ones carry over: an anchor keeps its hash while its `(project, path, symbol)` is unchanged; a view keeps a valid `verifiedAt` (one `cleanVerifiedAt` accepts).
 - Puts refuse `ATLAS_INVALID` (details: `problems`) only for **new** error problems: the atlas is validated before and after the change and compared by `(code, file, path)` (`problemKey`). A pre-existing problem elsewhere does not block work; a put may fix one.
 - Every write is refused `ATLAS_INVALID` while `atlas.json` is `FORMAT_UNSUPPORTED`.
 - `delete` refuses `REFERENCED` (details: `references: [{from: "view:<id>"|"element:<id>", file, ref}]`) while a view or element outside the call still refers to an item: a view showing a deleted element, an element drilling into a deleted view. Unknown ids: `ELEMENT_UNKNOWN`, `VIEW_UNKNOWN`.
@@ -42,8 +42,8 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 ### What the replies include
 
 - `read_atlas.elements`: every element document that parses. An element file that does not parse is absent here; its `PARSE_ERROR` (or `TOO_LARGE`) is in `problems`.
-- `read_atlas.views`: every view file, parsed or not; `title` and `tier` are null when the file does not parse or lacks them.
-- `get_view.view`: the stored document, or **null when its file does not parse** (`status.problems` holds the `PARSE_ERROR`; `status.status` is `invalid`).
+- `read_atlas.views`: every view file, parsed or not; `title` and `tier` are null when the file does not parse, is over its cap, or lacks them (`problems` holds the `PARSE_ERROR` or `TOO_LARGE`).
+- `get_view.view`: the stored document, or **null when its file does not parse or is over its cap** (`status.problems` holds the `PARSE_ERROR` or `TOO_LARGE`; `status.status` is `invalid`).
 - `get_view.elements`: the element documents the view shows **that could be read** (parseable, and for `project:id`, from a reachable project). A `project:id` element carries that ref as its `id` and its project on every anchor. `status.elements` lists **every** ref the view shows, including those absent from `elements`, with `missing` or `unreachable`.
 - `verifiedAt` appears (and `ViewStatus.verifiedAt` is non-null) only when the stored value is exactly `{commit: string|null, at: <ISO 8601 date-time>}` (`cleanVerifiedAt`, `src/model/schema.js`); any other stored value reads as absent and is a `FIELD_INVALID` problem.
 
@@ -124,7 +124,7 @@ The viewer's state is its **own location inside the plugin frame**: the query st
 - The viewer reads `location.search` on load and on `popstate`, and writes it with `history.pushState`, which cc's bridge demotes to `replaceState`; the bridge reports the route to cc.
 - Values are percent-encoded (`URLSearchParams`).
 - **External form only:** a link from outside the plugin (a chat message, another plugin) is `http://cc.internal/#plugin/code-atlas/?<the same query>`. cc maps it to the frame's location; the viewer never reads or writes cc's `#plugin/…` hash itself.
-- A cc row menu item delivers `ccProject` / `ccWorktree` instead; the viewer treats them as `project` / `worktree`.
+- **Normalisation:** a cc row menu item opens the page with `ccProject` / `ccWorktree` instead. On load (and on `popstate`), when either is present the viewer takes them as `project` / `worktree` (a canonical `project`/`worktree` in the same query wins), then writes the canonical query back with `history.replaceState`, dropping `ccProject` and `ccWorktree`, so the reported route and any copied link carry only the canonical parameters.
 
 ## Drill-down
 
