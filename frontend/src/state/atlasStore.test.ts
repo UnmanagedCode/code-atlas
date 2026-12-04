@@ -26,6 +26,8 @@ function fakeApi(opts: { shared: boolean; hold?: string[] }) {
   const held: { url: string; resolve: () => void }[] = [];
   /** One-shot holds: the next request each predicate matches waits for `release`. */
   const once: ((url: string) => boolean)[] = [];
+  /** One-shot failures: the next request each predicate matches answers 502. */
+  const failing: ((url: string) => boolean)[] = [];
   let views = 2;
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   const fetchFn = (async (input: RequestInfo | URL) => {
@@ -34,6 +36,8 @@ function fakeApi(opts: { shared: boolean; hold?: string[] }) {
     const onceAt = once.findIndex((m) => m(url));
     if (onceAt >= 0) once.splice(onceAt, 1);
     if (onceAt >= 0 || opts.hold?.some((h) => url.includes(h))) await new Promise<void>((resolve) => held.push({ url, resolve }));
+    const failAt = failing.findIndex((m) => m(url));
+    if (failAt >= 0) { failing.splice(failAt, 1); return new Response(JSON.stringify({ error: 'bad gateway', code: 'SYSTEM_UNREACHABLE' }), { status: 502, headers: { 'content-type': 'application/json' } }); }
     const q = new URL(url, 'http://x/').searchParams;
     if (url.startsWith('api/atlases')) return json(LIST);
     if (url.startsWith('api/atlas?')) return json(reply(q.get('project')!, q.get('worktree'), opts.shared, views));
@@ -43,6 +47,7 @@ function fakeApi(opts: { shared: boolean; hold?: string[] }) {
   }) as typeof fetch;
   return {
     fetchFn, calls,
+    failOnce: (match: (url: string) => boolean) => { failing.push(match); },
     holdOnce: (match: (url: string) => boolean) => { once.push(match); },
     /** Releases the held requests whose URL contains `fragment` (all when omitted). */
     release: (fragment = '') => { for (const h of held.filter((x) => x.url.includes(fragment))) { held.splice(held.indexOf(h), 1); h.resolve(); } },
@@ -159,6 +164,21 @@ describe('AtlasStore', () => {
       await vi.waitFor(() => expect(api.calls.filter((c) => c === wtView('v1')).length).toBe(2));
       await vi.waitFor(() => expect(store.getState().views[viewKey(wt, 'v1')]?.status).toBe('ready'));
     });
+  });
+
+  it('a failed background re-read never removes a read the page already has', async () => {
+    const api = fakeApi({ shared: true });
+    vi.stubGlobal('fetch', api.fetchFn);
+    const store = new AtlasStore();
+    store.setExpanded('shop', true);
+    await store.loadAtlases();
+    await vi.waitFor(() => expect(store.getState().reads['p:shop/feature-x']?.data).toBeDefined());
+    store.select(wt);
+    // Re-checking main forces the worktree's re-read, which hits a transient 502.
+    api.failOnce((u) => u === 'api/atlas?project=shop&worktree=feature-x');
+    await store.recheck(main);
+    await vi.waitFor(() => expect(store.getState().reads['p:shop/feature-x'].status).toBe('error'));
+    expect(store.getState().reads['p:shop/feature-x'].data?.views).toHaveLength(2);
   });
 
   it('rechecking an unshared atlas leaves sibling reads alone', async () => {

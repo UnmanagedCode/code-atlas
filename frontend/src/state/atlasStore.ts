@@ -117,7 +117,7 @@ export class AtlasStore {
       const live = () => gen === this.generation && ep === this.epochOf(k);
       api.atlas(t).then(
         (data) => { if (live()) this.setIn('reads', k, { status: 'ready', data }); },
-        (e) => { if (live()) this.setIn('reads', k, { status: 'error', error: asError(e) }); },
+        (e) => { if (live()) this.setIn('reads', k, { status: 'error', error: asError(e), data: this.state.reads[k]?.data }); },
       ).finally(() => {
         this.running--;
         this.pump();
