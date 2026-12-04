@@ -66,9 +66,12 @@ Other statuses are not stale: `unverified` (an anchor with no stored hash, a vie
 
 - **Pictures:**
   - **map**: element boxes shaped by kind, laid out top-down, with boundary and layer groups and labelled edges; pan and zoom; hovering or selecting a node highlights its edges;
-  - **flow**: a sequence diagram (lifelines, numbered arrows: solid filled = sync, solid open = async, dashed open = reply; notes; self-steps as loops) or swimlanes (a lane per participant, a card per step);
+    - edge labels show only while zoomed in (`EDGE_LABEL_MIN_ZOOM`) or while one of the edge's nodes is hovered or selected, so a big map stays legible at fit;
+    - **Focus on neighbours** (the stage controls' last button, enabled with an element selected; `focus=1` in the link) re-lays the map out as only the selected element, its neighbours and the edges to and from it, with wrapped labels, fitted beside the Inspector; a banner above the picture offers **Show whole map**, and selecting another element keeps the focus; the control is hidden, and a `focus=1` link shows the whole map, when the stage is smaller than `FOCUS_MIN_STAGE` (a window resized below it leaves focus);
+  - **flow**: a sequence diagram (lifelines, numbered arrows: solid filled = sync, solid open = async, dashed open = reply; notes; self-steps as loops; step labels wrap, never truncate, and their rows grow to fit) or swimlanes (a lane per participant, a card per step);
   - **sketch**: the Mermaid diagram in cc's colours, mapped nodes clickable ([canvas.md → Sketches](canvas.md#sketches-mermaid));
   - **canvas**: the agent's HTML page, with the same boxes and badges.
+- **Loading:** a link to a view renders that view without waiting for the atlas list; the tree fills in once the shown atlas's read and view have loaded.
 - **Clicking an element** drills into its deeper view when it has one, else opens its primary anchor in code-editor and selects it. In the cross atlas, a project's element drills into that project's atlas.
 - **Stale badges** (changed, missing, ambiguous) sit on the element, the step or the link; the header counts stale views and opens the Drift tab. Calm statuses show only in lists and the inspector. An element a view shows that does not exist appears as a dashed ghost.
 - **Re-check** re-reads the atlas and re-checks the code (it never stamps). A link arriving from cc re-checks too. **⋯ → Reload atlases** forgets every cached read.

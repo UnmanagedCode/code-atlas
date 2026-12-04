@@ -82,4 +82,12 @@ describe('App', () => {
     });
     await waitFor(() => expect(recheck).toHaveBeenCalledWith({ scope: 'project', project: 'shop', worktree: null }, 'map'));
   });
+
+  it('a deep link renders its view while api/atlases is still pending', async () => {
+    vi.stubGlobal('fetch', fakeFetch({ listPending: true }));
+    history.replaceState(null, '', '/?project=shop&view=flow');
+    render(<App store={new AtlasStore()} />);
+    expect(await screen.findByRole('region', { name: 'Checkout: flow' })).toBeTruthy();
+    expect(screen.queryByText('Loading atlases…')).toBeNull();
+  });
 });

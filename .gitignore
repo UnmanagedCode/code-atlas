@@ -2,3 +2,4 @@ node_modules/
 frontend/dist/
 frontend/.vite-cache/
 harness/playwright/out/
+harness/playwright/compare/

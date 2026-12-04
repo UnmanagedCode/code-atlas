@@ -1,7 +1,14 @@
 // The deterministic layout of a flow view: the same view always gives the same picture. Pure; no DOM.
+import { wrapLines } from '@/lib/measureText';
 import type { FlowDoc, Step } from '@/lib/types';
 
 export const SEQ = { COL: 200, HEADER_H: 56, TOP_GAP: 30, LINE: 16, PAD_BELOW: 26, SELF_W: 34, SELF_H: 20, FOOT: 30 } as const;
+/** The label div's horizontal padding (`.atlas-flow-label`), which the text wraps inside. */
+const LABEL_PAD_W = 8;
+/** Width in px of a step label's text in the font the label renders with. */
+export type FlowTextWidth = (text: string) => number;
+const estimateFlowWidth: FlowTextWidth = (text) => text.length * 7.2;
+
 export const LANE = { H: 88, LABEL_W: 184, CARD_W: 152, CARD_H: 66, PITCH: 176, GAP_LEFT: 28, PAD_RIGHT: 28 } as const;
 
 export interface SeqStep {
@@ -16,6 +23,13 @@ export interface SeqStep {
   /** Where the label sits: centred above the arrow (bottom edge at labelY), or left-aligned beside a self loop. */
   labelX: number;
   labelY: number;
+  /** The label box's width: the label wraps inside it, never truncating. */
+  labelW: number;
+  /** The label's lines, and the note's. */
+  lines: string[];
+  noteLines: string[];
+  /** The self-loop's height (a self-step grows with its wrapped label). */
+  selfH: number;
 }
 
 export interface SequenceLayout {
@@ -46,11 +60,12 @@ export type FlowLayout = SequenceLayout | SwimlaneLayout;
 const participantsOf = (doc: FlowDoc): string[] => [...new Set((Array.isArray(doc.participants) ? doc.participants : []).filter((p): p is string => typeof p === 'string'))];
 const stepsOf = (doc: FlowDoc): [Step, number][] => (Array.isArray(doc.steps) ? doc.steps : []).map((s, i) => [s, i] as [Step, number]).filter(([s]) => !!s && typeof s === 'object');
 
-export function layoutFlow(doc: FlowDoc): FlowLayout {
-  return doc.style === 'swimlane' ? swimlane(doc) : sequence(doc);
+/** `measure` sizes step labels in their rendered font; without it a safe over-estimate is used. */
+export function layoutFlow(doc: FlowDoc, measure: FlowTextWidth = estimateFlowWidth): FlowLayout {
+  return doc.style === 'swimlane' ? swimlane(doc) : sequence(doc, measure);
 }
 
-function sequence(doc: FlowDoc): SequenceLayout {
+function sequence(doc: FlowDoc, measure: FlowTextWidth): SequenceLayout {
   const parts = participantsOf(doc);
   const col = new Map(parts.map((p, i) => [p, i]));
   const xOf = (ref: string) => (col.get(ref) ?? 0) * SEQ.COL + SEQ.COL / 2;
@@ -59,16 +74,21 @@ function sequence(doc: FlowDoc): SequenceLayout {
   const steps: SeqStep[] = [];
   stepsOf(doc).forEach(([step, index]) => {
     const self = step.from === step.to;
-    const labelLines = step.note ? 2 : 1;
     const x1 = xOf(step.from);
     const x2 = xOf(step.to);
+    // A self-label sits beside its loop, inside its own column; any other centres over its arrow.
+    const labelW = self ? SEQ.COL - SEQ.SELF_W - 20 : Math.max(120, Math.abs(x2 - x1) - 24);
+    const lines = wrapLines(typeof step.label === 'string' ? step.label : '', labelW - LABEL_PAD_W, measure);
+    const noteLines = typeof step.note === 'string' && step.note ? wrapLines(step.note, labelW - LABEL_PAD_W, measure) : [];
+    const labelH = (lines.length + noteLines.length) * SEQ.LINE;
     if (self) {
       const y = top + 6;
-      steps.push({ index, step, x1, x2, y, self, labelX: x1 + SEQ.SELF_W + 10, labelY: y + SEQ.SELF_H / 2 });
-      top = y + SEQ.SELF_H + SEQ.PAD_BELOW + (labelLines - 1) * 10;
+      const selfH = Math.max(SEQ.SELF_H, labelH);
+      steps.push({ index, step, x1, x2, y, self, labelX: x1 + SEQ.SELF_W + 10, labelY: y + selfH / 2, labelW, lines, noteLines, selfH });
+      top = y + selfH + SEQ.PAD_BELOW;
     } else {
-      const y = top + labelLines * SEQ.LINE + 6;
-      steps.push({ index, step, x1, x2, y, self, labelX: (x1 + x2) / 2, labelY: y - 4 });
+      const y = top + labelH + 6;
+      steps.push({ index, step, x1, x2, y, self, labelX: (x1 + x2) / 2, labelY: y - 4, labelW, lines, noteLines, selfH: SEQ.SELF_H });
       top = y + SEQ.PAD_BELOW;
     }
   });

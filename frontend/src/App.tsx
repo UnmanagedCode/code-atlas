@@ -76,7 +76,7 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
   }
   const tier = viewSummary ? tierKey(viewSummary) : null;
 
-  const ctx: AppCtx = useMemo(() => ({ route, target, nav, state, store }), [route.atlas, route.project, route.worktree, route.view, route.el, state, store]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx: AppCtx = useMemo(() => ({ route, target, nav, state, store }), [route.atlas, route.project, route.worktree, route.view, route.el, route.focus, state, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectTarget = (t: Target) => {
     nav.go(routeOf(t));
@@ -148,14 +148,17 @@ function Loading({ children }: { children: ReactNode }) {
 
 function Main({ target }: { target: Target | null }) {
   const { state, store, route } = useAppCtx();
-  if (state.atlases.status === 'error' && !state.atlases.data) {
-    return <EmptyState icon={PlugZap} tone="destructive" title="Can't reach code-conductor" action={<Button variant="outline" onClick={() => void store.loadAtlases()}>Retry</Button>}>{state.atlases.error?.message}</EmptyState>;
+  // The landing page is the list; an atlas's read and view do not need it, so a deep link renders without waiting for it.
+  if (!target) {
+    if (state.atlases.status === 'error' && !state.atlases.data) {
+      return <EmptyState icon={PlugZap} tone="destructive" title="Can't reach code-conductor" action={<Button variant="outline" onClick={() => void store.loadAtlases()}>Retry</Button>}>{state.atlases.error?.message}</EmptyState>;
+    }
+    if (!state.atlases.data) return <Loading>Loading atlases…</Loading>;
+    return <Landing atlases={state.atlases.data} />;
   }
-  if (!state.atlases.data) return <Loading>Loading atlases…</Loading>;
-  if (!target) return <Landing atlases={state.atlases.data} />;
   const tk = targetKey(target);
   if (target.scope === 'project') {
-    const row = state.atlases.data.projects.find((p) => p.name === target.project);
+    const row = state.atlases.data?.projects.find((p) => p.name === target.project);
     if (row?.unreachable) return <Unreachable name={target.project} reason={row.unreachable} />;
   }
   const read = state.reads[tk];

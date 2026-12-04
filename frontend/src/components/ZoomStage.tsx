@@ -1,6 +1,6 @@
 // Pan and zoom over a fixed-size picture (flows, sketches): wheel zooms around the pointer, a drag pans, and the
 // controls zoom or fit. Starts fitted (never above 100%). The map renderer uses React Flow's own viewport with the same controls.
-import { Maximize, Minus, Plus } from 'lucide-react';
+import { Focus, Maximize, Minus, Plus } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -9,13 +9,19 @@ const MAX = 2.5;
 const PAD = 40;
 const clamp = (k: number) => Math.min(MAX, Math.max(MIN, k));
 
-export function StageControls({ onZoomIn, onZoomOut, onFit }: { onZoomIn: () => void; onZoomOut: () => void; onFit: () => void }) {
+/** The optional neighbourhood-focus toggle of a map's controls: `enabled` when an element of the map is selected. */
+export interface FocusControl { active: boolean; enabled: boolean; onToggle: () => void }
+
+export function StageControls({ onZoomIn, onZoomOut, onFit, focus }: { onZoomIn: () => void; onZoomOut: () => void; onFit: () => void; focus?: FocusControl }) {
   const btn = 'flex size-8 items-center justify-center text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-4';
   return (
     <div className="atlas-stage-controls absolute right-3 bottom-3 z-10 flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm" role="group" aria-label="Zoom">
       <button type="button" className={btn} onClick={onZoomIn} aria-label="Zoom in"><Plus /></button>
       <button type="button" className={cn(btn, 'border-t')} onClick={onZoomOut} aria-label="Zoom out"><Minus /></button>
       <button type="button" className={cn(btn, 'border-t')} onClick={onFit} aria-label="Fit to view"><Maximize /></button>
+      {focus && (
+        <button type="button" className={cn(btn, 'border-t', focus.active && 'bg-accent text-foreground')} onClick={focus.onToggle} disabled={!focus.enabled} aria-pressed={focus.active} aria-label="Focus on neighbours" title={focus.enabled ? 'Show only the selected element and its neighbours' : 'Select an element to focus on its neighbours'}><Focus /></button>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FlowDoc } from '@/lib/types';
-import { LANE, layoutFlow, type SequenceLayout, type SwimlaneLayout } from './layoutFlow';
+import { LANE, SEQ, layoutFlow, type SequenceLayout, type SwimlaneLayout } from './layoutFlow';
 
 const doc = (style: 'sequence' | 'swimlane'): FlowDoc => ({
   id: 'f', title: 'F', tier: 'schema', type: 'flow', style, participants: ['ui', 'api', 'db'],
@@ -42,5 +42,28 @@ describe('layoutFlow', () => {
       if (i) expect(c.x - l.cards[i - 1].x).toBe(LANE.PITCH);
     });
     expect(l.connectors.map((c) => [c.from, c.to])).toEqual([[0, 1], [1, 2], [2, 3]]);
+  });
+
+  describe('sequence labels wrap', () => {
+    const width = (t: string) => t.length * 8;
+    const long = (label: string): FlowDoc => ({ ...doc('sequence'), steps: [{ from: 'api', to: 'api', label }, { from: 'api', to: 'db', label: 'next' }] });
+    const seq = (label: string) => layoutFlow(long(label), width) as SequenceLayout;
+
+    it('a long self-step label wraps: its lines rejoin to the full text and the next row starts below it', () => {
+      const label = 'resolve backend and model, merge conventions and plugin tools into the prompt';
+      const l = seq(label);
+      const [self, next] = l.steps;
+      expect(self.lines.length).toBeGreaterThan(1);
+      expect(self.lines.join(' ')).toBe(label);
+      expect(self.lines.every((x) => width(x) <= self.labelW)).toBe(true);
+      // The label's box (centred on the loop) ends above the arrow of the step after it.
+      expect(self.labelY + (self.lines.length * SEQ.LINE) / 2).toBeLessThan(next.y - SEQ.LINE);
+    });
+
+    it('wrapping grows the layout height monotonically with label length', () => {
+      const heights = [10, 60, 120, 200].map((n) => seq('word '.repeat(n / 5).trim()).height);
+      for (let i = 1; i < heights.length; i++) expect(heights[i]).toBeGreaterThanOrEqual(heights[i - 1]);
+      expect(heights[3]).toBeGreaterThan(heights[0]);
+    });
   });
 });

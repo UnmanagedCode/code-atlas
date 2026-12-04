@@ -39,10 +39,16 @@ export function drill(ref: string, ctx: ViewContext, nav: Nav): boolean {
   return true;
 }
 
-/** Selects `ref` in the current view (the Inspector shows it). */
+/** Selects `ref` in the current view (the Inspector shows it). Focus follows the selection: kept on another element, dropped with none. */
 export function select(ref: string | undefined, nav: Nav): void {
   const r = nav.route();
-  nav.go({ ...r, el: ref });
+  nav.go({ ...r, el: ref, focus: ref ? r.focus : undefined });
+}
+
+/** Turns the map's neighbourhood focus on (for the selected element) or off. */
+export function setFocus(on: boolean, nav: Nav): void {
+  const r = nav.route();
+  nav.go({ ...r, focus: on && r.el ? true : undefined });
 }
 
 export function activateElement(ref: string, ctx: ViewContext, nav: Nav): void {

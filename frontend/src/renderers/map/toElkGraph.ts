@@ -1,5 +1,6 @@
 // A map view as an ELK graph, and ELK's answer as absolute boxes and polylines. Pure; the layout itself runs in a worker.
 import type { ElkExtendedEdge, ElkLabel, ElkNode } from 'elkjs/lib/elk-api.js';
+import { wrapLines } from '@/lib/measureText';
 import type { Edge, Group, MapDoc } from '@/lib/types';
 
 export const NODE_W = 224;
@@ -7,7 +8,11 @@ export const NODE_H = 60;
 export const STORE_H = 80;
 export const GROUP_PREFIX = 'group:';
 
-/** Fixed, so the same view always lays out the same. Top-down: architecture maps are deep chains, which a wide screen fits better stacked. */
+/**
+ * Fixed, so the same view always lays out the same. Top-down: architecture maps are deep chains, which a wide screen
+ * fits better stacked. The crossing-reduction and `mergeEdges` settings are the set that left the fewest crossings on
+ * a 26-node, 36-edge map (see docs/architecture.md → Map layout).
+ */
 export const LAYOUT_OPTIONS: Record<string, string> = {
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
@@ -20,10 +25,14 @@ export const LAYOUT_OPTIONS: Record<string, string> = {
   'elk.spacing.componentComponent': '64',
   'elk.spacing.edgeLabel': '4',
   'elk.edgeLabels.placement': 'CENTER',
-  'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+  'elk.layered.considerModelOrder.strategy': 'NONE',
+  'elk.layered.thoroughness': '50',
+  'elk.layered.crossingMinimization.greedySwitch.type': 'TWO_SIDED',
   'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-  'elk.layered.mergeEdges': 'false',
+  'elk.layered.mergeEdges': 'true',
 };
+/** A node and its neighbours are shallow and wide (nodes are 224×60): stacked down the page they fit a stage far better than spread across one row. */
+export const FOCUS_LAYOUT_OPTIONS: Record<string, string> = { ...LAYOUT_OPTIONS, 'elk.direction': 'RIGHT' };
 export const GROUP_PADDING = '[top=36,left=20,bottom=20,right=20]';
 
 /** The width in px of an edge label's text: `line` is the label line or the technology line (`[tech]`). */
@@ -36,8 +45,22 @@ export const LABEL_MAX_W = 220;
 /** The pill's horizontal padding and border (`.atlas-edge`), plus slack for sub-pixel rounding. */
 export const LABEL_CHROME_W = 7 * 2 + 1 * 2 + 4;
 
-/** The size an edge label pill takes: one line for the label, a second for the technology; longer text ellipsizes. */
-export function labelSize(label: string | undefined, technology: string | undefined, measure: TextWidth = estimateWidth): { width: number; height: number } {
+/** A focused neighbourhood wraps its edge labels at this width (px, chrome included): its few edges can afford the lines, and narrow label channels let the layout fit the stage. */
+export const FOCUS_LABEL_MAX_W = 120;
+const LABEL_LINE_H = 16;
+const TECH_LINE_H = 14;
+const LABEL_PAD_H = 6;
+
+/**
+ * The size an edge label pill takes: one line for the label, a second for the technology; longer text ellipsizes. With
+ * `wrapAt` the label wraps at that width (chrome included) into as many lines as it needs, and nothing ellipsizes.
+ */
+export function labelSize(label: string | undefined, technology: string | undefined, measure: TextWidth = estimateWidth, wrapAt?: number): { width: number; height: number } {
+  if (wrapAt !== undefined) {
+    const lines = label ? wrapLines(label, wrapAt - LABEL_CHROME_W, (s) => measure(s, 'label')) : [];
+    const text = Math.max(0, ...lines.map((l) => measure(l, 'label')), technology ? measure(`[${technology}]`, 'tech') : 0);
+    return { width: Math.min(wrapAt, Math.ceil(text + LABEL_CHROME_W)), height: LABEL_PAD_H + Math.max(1, lines.length) * LABEL_LINE_H + (label && technology ? TECH_LINE_H : 0) };
+  }
   const text = Math.max(label ? measure(label, 'label') : 0, technology ? measure(`[${technology}]`, 'tech') : 0);
   return { width: Math.min(LABEL_MAX_W, Math.ceil(text + LABEL_CHROME_W)), height: label && technology ? 36 : 22 };
 }
@@ -55,7 +78,7 @@ export const mapNodes = (doc: MapDoc): string[] => [...new Set(list(doc.nodes).f
 export const edgeIdOf = (index: number) => `e${index}`;
 export const edgeIndexOf = (id: string) => Number(id.slice(1));
 
-export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefined, measure: TextWidth = estimateWidth): ElkNode {
+export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefined, measure: TextWidth = estimateWidth, options: Record<string, string> = LAYOUT_OPTIONS, wrapLabelsAt?: number): ElkNode {
   const nodes = mapNodes(doc);
   const leaf = (ref: string): ElkNode => ({ id: ref, width: NODE_W, height: kindOf(ref) === 'store' ? STORE_H : NODE_H });
   const grouped = new Set<string>();
@@ -81,11 +104,11 @@ export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefi
       sources: [e.from],
       targets: [e.to],
       // ELK skips a label with empty text, so a technology-only edge names its technology.
-      ...(e.label || e.technology ? { labels: [{ id: `${edgeIdOf(i)}-label`, text: e.label || e.technology || '', ...labelSize(e.label, e.technology, measure) }] } : {}),
+      ...(e.label || e.technology ? { labels: [{ id: `${edgeIdOf(i)}-label`, text: e.label || e.technology || '', ...labelSize(e.label, e.technology, measure, wrapLabelsAt) }] } : {}),
     }));
   return {
     id: 'root',
-    layoutOptions: LAYOUT_OPTIONS,
+    layoutOptions: options,
     children: [...nodes.filter((n) => !grouped.has(n)).map(leaf), ...groups],
     edges,
   };

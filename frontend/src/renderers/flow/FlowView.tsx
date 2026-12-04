@@ -1,14 +1,15 @@
 // Flow views: a sequence diagram (lifelines and numbered arrows) or swimlanes (one lane per participant, one card per
 // step). Lines are SVG; nodes, labels and links are HTML in the shared look.
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { NodeBox } from '@/components/NodeBox';
 import { ZoomStage } from '@/components/ZoomStage';
+import { textMeasurer } from '@/lib/measureText';
 import { formatAnchor } from '@shared/model/anchorString.js';
 import type { AnchorStatus, FlowDoc, Step } from '@/lib/types';
 import { str } from '@/lib/utils';
 import { isStale, STATUS_INFO } from '@/theme/status';
 import type { RendererProps } from '../types';
-import { LANE, SEQ, layoutFlow, type SequenceLayout, type SwimlaneLayout } from './layoutFlow';
+import { LANE, SEQ, layoutFlow, type FlowTextWidth, type SequenceLayout, type SwimlaneLayout } from './layoutFlow';
 
 const LINE = 'color-mix(in oklab, var(--foreground) 55%, var(--background))';
 const LIFE = 'color-mix(in oklab, var(--muted-foreground) 40%, transparent)';
@@ -50,9 +51,25 @@ function useStepAnchors(doc: FlowDoc, anchors: AnchorStatus[]) {
   return useMemo(() => (Array.isArray(doc.steps) ? doc.steps : []).map((s, i) => (s?.anchor ? anchors.find((a) => a.owner.step === i) ?? anchors.find((a) => a.ref === formatAnchor(s.anchor!)) ?? null : null)), [doc, anchors]);
 }
 
+/** The width of step-label text in the font labels render with, once the page's fonts (cc's Geist) have loaded; undefined until then. */
+function useLabelMeasure(): FlowTextWidth | undefined {
+  const [measure, setMeasure] = useState<FlowTextWidth>();
+  useEffect(() => {
+    let live = true;
+    void Promise.resolve(document.fonts?.ready).then(() => {
+      if (!live) return;
+      const m = textMeasurer([['atlas-flow-label']]).measure;
+      setMeasure(() => (text: string) => m(text, 0));
+    });
+    return () => { live = false; };
+  }, []);
+  return measure;
+}
+
 export function FlowView(props: RendererProps) {
   const doc = props.reply.view as FlowDoc;
-  const layout = useMemo(() => layoutFlow(doc), [doc]);
+  const measure = useLabelMeasure();
+  const layout = useMemo(() => layoutFlow(doc, measure), [doc, measure]);
   const stepAnchors = useStepAnchors(doc, props.reply.status.anchors);
   return (
     <ZoomStage width={layout.width} height={layout.height} label={`${doc.title}: flow`}>
@@ -83,7 +100,7 @@ function Sequence({ layout, stepAnchors, ...props }: { layout: SequenceLayout; s
           return (
             <g key={s.index}>
               {s.self ? (
-                <path d={`M${s.x1 + 9} ${s.y} H${s.x1 + SEQ.SELF_W} V${s.y + SEQ.SELF_H} H${s.x1 + 3}`} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.step)} markerEnd={marker(s.step)} strokeLinejoin="round" />
+                <path d={`M${s.x1 + 9} ${s.y} H${s.x1 + SEQ.SELF_W} V${s.y + s.selfH} H${s.x1 + 3}`} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.step)} markerEnd={marker(s.step)} strokeLinejoin="round" />
               ) : (
                 <line x1={s.x1 + dir * 9} y1={s.y} x2={s.x2 - dir * 2} y2={s.y} style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.step)} markerEnd={marker(s.step)} />
               )}
@@ -98,11 +115,11 @@ function Sequence({ layout, stepAnchors, ...props }: { layout: SequenceLayout; s
       {layout.steps.map((s) => (
         <div
           key={s.index}
-          className="atlas-flow-label"
-          style={s.self ? { left: s.labelX, top: s.labelY, transform: 'translate(0, -50%)', textAlign: 'left', maxWidth: SEQ.COL - SEQ.SELF_W - 20 } : { left: s.labelX, top: s.labelY, maxWidth: Math.max(120, Math.abs(s.x2 - s.x1) - 24) }}
+          className="atlas-flow-label whitespace-normal [overflow-wrap:anywhere]"
+          style={s.self ? { left: s.labelX, top: s.labelY, transform: 'translate(0, -50%)', textAlign: 'left', width: s.labelW, maxWidth: s.labelW } : { left: s.labelX, top: s.labelY, width: s.labelW, maxWidth: s.labelW }}
         >
-          <span className="block truncate"><StepLabel step={s.step} anchor={stepAnchors[s.index]} /></span>
-          {str(s.step.note) && <span className="atlas-flow-note truncate">{str(s.step.note)}</span>}
+          <span className="block"><StepLabel step={s.step} anchor={stepAnchors[s.index]} /></span>
+          {str(s.step.note) && <span className="atlas-flow-note">{str(s.step.note)}</span>}
         </div>
       ))}
     </>
