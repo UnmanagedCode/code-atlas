@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createOps } from '../../src/ops.js';
 import { fakeCc } from '../../tests/_fakeCc.js';
 import { git, write } from '../../tests/_fixtures.js';
+import { CONDUCTOR_FILES, seedConductor } from './fixtures/conductor.mjs';
 
 const SHOP = {
   'web/src/App.tsx': `export function App() {\n  return <CheckoutPage />;\n}\n\nexport function CheckoutPage() {\n  return <form method="post" />;\n}\n`,
@@ -182,6 +183,7 @@ export async function seedWorld(dir) {
   git(samples, 'worktree', 'add', '-q', '-b', 'wip', samplesWip);
   const drift = repo('drift', DRIFT);
   const ledger = repo('ledger', { 'src/ledger.js': 'export function post() {}\n' });
+  const conductor = repo('conductor', CONDUCTOR_FILES);
   const dataDir = path.join(dir, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
 
@@ -192,6 +194,7 @@ export async function seedWorld(dir) {
       samples: { dir: samples, worktrees: { wip: samplesWip } },
       drift: { dir: drift },
       ledger: { dir: ledger, system: 'docker', remoteId: 'ledger-box' },
+      conductor: { dir: conductor },
     },
   });
   const ops = createOps({ ccUrl: fake.url, dataDir, now: () => new Date('2026-12-03T14:20:00.000Z') });
@@ -273,6 +276,8 @@ export async function seedWorld(dir) {
   await ops.putView({ ...dr, view: map('moved-map', 'Moved', ['audit']) }, {});
   await ops.check({ ...dr, views: ['moved-map'], stamp: true }, {});
   await ops.putView({ ...dr, view: { ...map('moved-map', 'Moved', ['audit']), groups: [{ id: 'logging', label: 'Logging', kind: 'layer', members: ['audit'] }] } }, {});
+
+  await seedConductor(ops);
 
   fake.systemDown('ledger');
   return { ccUrl: fake.url, dataDir, fake, close: () => fake.close() };
