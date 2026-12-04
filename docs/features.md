@@ -43,7 +43,7 @@ A badge on an element or view means the description may no longer match the code
 
 | Badge | Meaning |
 |---|---|
-| changed | the anchored code changed since someone last stamped the view. Comments and blank lines are not changes. The anchor says how much and where (`+1 −0 of 3941 lines, in Store.get`) |
+| changed | the anchored code changed since someone last stamped the view. Comment and blank-line edits inside a symbol are not changes (whitespace inside a string is content). The anchor says how much and where (`+1 −0 of 3941 lines, in Store.get`) |
 | missing | the file or symbol no longer exists |
 | ambiguous | the name now matches more than one definition |
 

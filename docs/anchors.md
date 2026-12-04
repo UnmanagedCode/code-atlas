@@ -90,7 +90,7 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 A `changed` anchor says how much changed and where, so a one-line edit in a 4,000-line class does not read like a rewrite. Code: `src/anchors/change.js`, `src/anchors/lineDiff.js`.
 
 1. A stamp records each anchor's file as a git **blob id** (the `sha1` git would give those bytes, computed from the bytes the check read), in the anchor's `blob`, or a canvas view's `anchorBlobs`.
-2. On a `changed` anchor, `check` and `get_view` read that blob back from the checkout's git (`ops.sh read-blobs`, one batch per checkout), parse it like the current file, find the one definition with the same qualified name (or take the whole file), and normalise it as in [Hash](#hash).
+2. On a `changed` anchor, `check`, `get_view` and the put replies read that blob back from the checkout's git (`ops.sh read-blobs`, one batch per checkout), parse it like the current file, find the one definition with the same qualified name (or take the whole file), and normalise it as in [Hash](#hash).
 3. The old and current normalised lines are diffed: common prefix and suffix are trimmed, then a longest-common-subsequence diff runs on the middle. A middle with a side over `CHANGE_DIFF_LINES_MAX` lines is counted wholesale.
 4. Each changed current line (a pure deletion counts as the next kept line) maps to the innermost definition nested in the anchored symbol that holds it, else to the symbol itself.
 

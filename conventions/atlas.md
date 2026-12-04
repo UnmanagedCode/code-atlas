@@ -32,7 +32,7 @@ This project describes its architecture in a code atlas (`.atlas/`): elements an
 ## Check and stamp
 
 - `code-atlas__check` with no `views` checks every view. Anchors in files your change touched are yours: resolve each stale one, and every `invalid` view you wrote.
-  - `changed`: the code changed since the last stamp; its reason says how much and where (`+1 −0 of 3941 lines, in Store.get`), and the json reply carries the hunk in `change.diff`. Review the view against it and update what no longer matches.
+  - `changed`: the code changed since the last stamp; the reply shows how much and the diff. Review the view against it and update what no longer matches.
   - `missing`: re-anchor to the renamed or moved symbol, or delete the element if the component is gone.
   - `ambiguous`: anchor a name only one definition has.
   - `invalid`: fix the `problems` listed.
