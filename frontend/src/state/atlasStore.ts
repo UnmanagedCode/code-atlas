@@ -33,8 +33,8 @@ export class AtlasStore {
   private running = 0;
   /** Loads of what the page shows (a read, a view) under way: background probes wait for them. */
   private foreground = 0;
-  /** The atlas and view the page shows, so a refresh of a shared atlas reloads rather than drops them. */
-  private shown: { t: Target; view?: string } | null = null;
+  /** atlas key → how many times its cached data was dropped: a load that began before a drop must not write back what it fetched. */
+  private epochs = new Map<string, number>();
   private generation = 0;
 
   getState = () => this.state;
@@ -47,6 +47,8 @@ export class AtlasStore {
     this.updateListeners.add(fn);
     return () => this.updateListeners.delete(fn);
   };
+
+  private epochOf = (k: string) => this.epochs.get(k) ?? 0;
 
   private set(patch: Partial<StoreState>) {
     this.state = { ...this.state, ...patch };
@@ -108,9 +110,12 @@ export class AtlasStore {
       const t = this.queue.shift()!;
       this.running++;
       const gen = this.generation;
+      const k = targetKey(t);
+      const ep = this.epochOf(k);
+      const live = () => gen === this.generation && ep === this.epochOf(k);
       api.atlas(t).then(
-        (data) => { if (gen === this.generation) this.setIn('reads', targetKey(t), { status: 'ready', data }); },
-        (e) => { if (gen === this.generation) this.setIn('reads', targetKey(t), { status: 'error', error: asError(e) }); },
+        (data) => { if (live()) this.setIn('reads', k, { status: 'ready', data }); },
+        (e) => { if (live()) this.setIn('reads', k, { status: 'error', error: asError(e) }); },
       ).finally(() => {
         this.running--;
         this.pump();
@@ -128,7 +133,6 @@ export class AtlasStore {
 
   /** Selecting an atlas: its read (from the probe cache, else now, ahead of the queue) and its check. */
   select(t: Target): void {
-    this.shown = { t };
     const k = targetKey(t);
     if (!this.state.reads[k] || this.state.reads[k].status === 'error') this.loadRead(t);
     if (!this.state.checks[k]) this.loadCheck(t);
@@ -136,38 +140,38 @@ export class AtlasStore {
 
   /**
    * Reads `t`. A shared atlas (one `.atlas` for every checkout of the project) just changed for all of them, so
-   * `propagate` refreshes the project's other cached checkouts that share it.
+   * the project's other cached checkouts that share it are refreshed.
    */
-  private loadRead(t: Target, propagate = true): Promise<void> {
+  private loadRead(t: Target): Promise<void> {
     return this.inForeground(async () => {
       const k = targetKey(t);
       const gen = this.generation;
+      const ep = this.epochOf(k);
+      const live = () => gen === this.generation && ep === this.epochOf(k);
       this.setIn('reads', k, { status: 'loading', data: this.state.reads[k]?.data });
       try {
         const data = await api.atlas(t);
-        if (gen !== this.generation) return;
+        if (!live()) return;
         this.setIn('reads', k, { status: 'ready', data });
-        if (propagate && t.scope === 'project' && data.atlas.shared) this.refreshSiblings(t);
+        if (t.scope === 'project' && data.atlas.shared) this.refreshSiblings(t);
       } catch (e) {
-        if (gen === this.generation) this.setIn('reads', k, { status: 'error', error: asError(e), data: this.state.reads[k]?.data });
+        if (live()) this.setIn('reads', k, { status: 'error', error: asError(e), data: this.state.reads[k]?.data });
       }
     });
   }
 
-  /** Brings the other cached checkouts of `t`'s project that share its atlas up to date: the shown one reloads, the rest are dropped and re-probed. */
+  /**
+   * Drops the check and views of the other cached checkouts of `t`'s project that share its atlas and re-probes their
+   * reads. `t` is the atlas being re-read, so none of these is the one the page shows. A load of theirs still in flight
+   * is stale too: bumping their epoch keeps its answer from being cached.
+   */
   private refreshSiblings(t: Extract<Target, { scope: 'project' }>) {
     const k = targetKey(t);
     for (const [sk, load] of Object.entries(this.state.reads)) {
       const a = load.data?.atlas;
       if (sk === k || !a?.shared || a.scope !== 'project' || a.project !== t.project) continue;
       const sibling: Target = { scope: 'project', project: t.project, worktree: a.worktree };
-      const shown = this.shown && targetKey(this.shown.t) === sk ? this.shown : null;
-      if (shown) {
-        void this.loadRead(sibling, false);
-        void this.loadCheck(sibling);
-        if (shown.view) void this.loadView(sibling, shown.view);
-        continue;
-      }
+      this.epochs.set(sk, this.epochOf(sk) + 1);
       const views = Object.fromEntries(Object.entries(this.state.views).filter(([vk]) => !vk.startsWith(`${sk}#`)));
       const { [sk]: _check, ...checks } = this.state.checks;
       this.set({ checks, views });
@@ -178,18 +182,19 @@ export class AtlasStore {
   private async loadCheck(t: Target) {
     const k = targetKey(t);
     const gen = this.generation;
+    const ep = this.epochOf(k);
+    const live = () => gen === this.generation && ep === this.epochOf(k);
     this.setIn('checks', k, { status: 'loading', data: this.state.checks[k]?.data });
     try {
       const data = await api.check(t);
-      if (gen === this.generation) this.setIn('checks', k, { status: 'ready', data });
+      if (live()) this.setIn('checks', k, { status: 'ready', data });
     } catch (e) {
-      if (gen === this.generation) this.setIn('checks', k, { status: 'error', error: asError(e), data: this.state.checks[k]?.data });
+      if (live()) this.setIn('checks', k, { status: 'error', error: asError(e), data: this.state.checks[k]?.data });
     }
   }
 
   /** Loads view `view` of `t` unless it is cached. */
   ensureView(t: Target, view: string): void {
-    this.shown = { t, view };
     if (!this.state.views[viewKey(t, view)]) void this.loadView(t, view);
   }
 
@@ -197,12 +202,14 @@ export class AtlasStore {
     return this.inForeground(async () => {
       const k = viewKey(t, view);
       const gen = this.generation;
+      const ep = this.epochOf(targetKey(t));
+      const live = () => gen === this.generation && ep === this.epochOf(targetKey(t));
       this.setIn('views', k, { status: 'loading', data: this.state.views[k]?.data });
       try {
         const data = await api.view(t, view);
-        if (gen === this.generation) this.setIn('views', k, { status: 'ready', data });
+        if (live()) this.setIn('views', k, { status: 'ready', data });
       } catch (e) {
-        if (gen === this.generation) this.setIn('views', k, { status: 'error', error: asError(e), data: this.state.views[k]?.data });
+        if (live()) this.setIn('views', k, { status: 'error', error: asError(e), data: this.state.views[k]?.data });
       }
     });
   }

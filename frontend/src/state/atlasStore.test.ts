@@ -67,12 +67,38 @@ describe('AtlasStore', () => {
     await vi.waitFor(() => expect(store.getState().reads['p:shop/feature-x']?.data?.views).toHaveLength(2));
     store.ensureView(wt, 'v0');
     await vi.waitFor(() => expect(store.getState().views[viewKey(wt, 'v0')]?.status).toBe('ready'));
+    // The app's path: the route moves to main (select + ensureView), then Re-check reloads it with its view.
     store.select(main);
+    store.ensureView(main, 'v0');
+    await vi.waitFor(() => expect(store.getState().views[viewKey(main, 'v0')]?.status).toBe('ready'));
     // A view is deleted through the main checkout: the sibling's count and cached view must not stay behind.
     api.deleteView();
-    await store.recheck(main);
+    await store.recheck(main, 'v0');
     await vi.waitFor(() => expect(store.getState().reads['p:shop/feature-x'].data?.views).toHaveLength(1));
     expect(store.getState().views[viewKey(wt, 'v0')]).toBeUndefined();
+  });
+
+  it("a view or check of a dropped sibling still in flight is not cached when it lands", async () => {
+    const api = fakeApi({ shared: true, hold: ['api/view?project=shop&worktree=feature-x', 'api/check?project=shop&worktree=feature-x'] });
+    vi.stubGlobal('fetch', api.fetchFn);
+    const store = new AtlasStore();
+    store.setExpanded('shop', true);
+    await store.loadAtlases();
+    await vi.waitFor(() => expect(store.getState().reads['p:shop/feature-x']?.data).toBeDefined());
+    // The worktree's view and check are requested and still in flight when the project's main atlas is re-checked.
+    store.select(wt);
+    store.ensureView(wt, 'v0');
+    await vi.waitFor(() => expect(api.calls).toContain('api/view?project=shop&worktree=feature-x&view=v0'));
+    store.select(main);
+    store.ensureView(main, 'v0');
+    await vi.waitFor(() => expect(store.getState().views[viewKey(main, 'v0')]?.status).toBe('ready'));
+    const done = store.recheck(main, 'v0');
+    await vi.waitFor(() => expect(store.getState().reads['p:shop/feature-x'].status).toBe('loading'));
+    api.release();
+    await done;
+    await vi.waitFor(() => expect(store.getState().reads['p:shop/feature-x'].status).toBe('ready'));
+    expect(store.getState().views[viewKey(wt, 'v0')]).toBeUndefined();
+    expect(store.getState().checks['p:shop/feature-x']).toBeUndefined();
   });
 
   it('rechecking an unshared atlas leaves sibling reads alone', async () => {
