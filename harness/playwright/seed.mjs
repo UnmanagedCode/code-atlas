@@ -269,6 +269,10 @@ export async function seedWorld(dir) {
   await ops.putElements({ ...dr, elements: [{ id: 'audit', kind: 'module', name: 'Audit log', anchors: [a('src/audit.js', 'record')] }] }, {});
   await ops.putView({ ...dr, view: map('audit-map', 'Audit log', ['audit']) }, {});
   await ops.check({ ...dr, views: ['audit-map'], stamp: true }, {});
+  // Stamped, then grouped: stamped but rearranged, so unverified.
+  await ops.putView({ ...dr, view: map('moved-map', 'Moved', ['audit']) }, {});
+  await ops.check({ ...dr, views: ['moved-map'], stamp: true }, {});
+  await ops.putView({ ...dr, view: { ...map('moved-map', 'Moved', ['audit']), groups: [{ id: 'logging', label: 'Logging', kind: 'layer', members: ['audit'] }] } }, {});
 
   fake.systemDown('ledger');
   return { ccUrl: fake.url, dataDir, fake, close: () => fake.close() };
