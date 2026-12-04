@@ -24,7 +24,7 @@ test('usage errors exit 64; every refusal exit is mapped', (t) => {
 
 test('read-atlas: absent, then in-tree with every layout file framed, unsafe names skipped', (t) => {
   const d = mkTmp(t);
-  assert.deepEqual(readAtlas(d), { root: d, mode: 'absent', files: [] });
+  assert.deepEqual(readAtlas(d), { root: d, mode: 'absent', ignored: false, files: [] });
   write(d, '.atlas/atlas.json', '{"atlas":1}\n');
   write(d, '.atlas/elements/a.json', '{"id":"a"}\n');
   write(d, '.atlas/views/v.json', '{}');
@@ -146,4 +146,54 @@ test('head: the commit sha in git, nothing outside', (t) => {
   git(d, 'add', '-A');
   git(d, 'commit', '-q', '-m', 'x');
   assert.match(run(d, 'head').out.toString().trim(), /^[0-9a-f]{40}$/);
+});
+
+// The `I` frame: git's verdict on `.atlas`, computed in the target checkout.
+const ignoring = (t) => {
+  const d = mkTmp(t);
+  git(d, 'init', '-q');
+  fs.appendFileSync(path.join(d, '.git/info/exclude'), '/.atlas\n');
+  return d;
+};
+
+test('read-atlas I frame: ignored is git check-ignore of .atlas in the checkout, whether or not .atlas exists', (t) => {
+  const plain = mkTmp(t);
+  git(plain, 'init', '-q');
+  assert.deepEqual(readAtlas(plain), { root: plain, mode: 'absent', ignored: false, files: [] });
+  write(plain, '.atlas/atlas.json', '{"atlas":1}\n');
+  assert.equal(readAtlas(plain).ignored, false, 'a committed-style .atlas');
+
+  const d = ignoring(t);
+  assert.deepEqual(readAtlas(d), { root: d, mode: 'absent', ignored: true, files: [] }, 'absent but ignored: the missing-link state');
+  write(d, '.atlas/atlas.json', '{"atlas":1}\n');
+  const r = readAtlas(d);
+  assert.deepEqual([r.mode, r.ignored], ['in-tree', true], 'a linked project’s main checkout');
+});
+
+test('read-atlas I frame: a linked .atlas and a checkout without git report 0', (t) => {
+  const main = ignoring(t);
+  write(main, '.atlas/atlas.json', '{"atlas":1}\n');
+  const wt = mkTmp(t);
+  git(wt, 'init', '-q');
+  fs.appendFileSync(path.join(wt, '.git/info/exclude'), '/.atlas\n');
+  fs.symlinkSync(path.join(main, '.atlas'), path.join(wt, '.atlas'));
+  const r = readAtlas(wt);
+  assert.deepEqual([r.mode, r.ignored], ['linked', false], 'ignored is 0 for a link even though git ignores it');
+
+  const bin = mkTmp(t);
+  for (const tool of ['realpath', 'mktemp', 'wc', 'cat', 'rm']) {
+    fs.symlinkSync(spawnSync('sh', ['-c', `command -v ${tool}`]).stdout.toString().trim(), path.join(bin, tool));
+  }
+  const noGit = spawnSync('/bin/sh', ['-c', OPS_SCRIPT, 'code-atlas', 'read-atlas', '1000'], { cwd: main, env: { PATH: bin, LC_ALL: 'C' } });
+  assert.equal(noGit.status, 0);
+  assert.equal(parseAtlasFrames(noGit.stdout).ignored, false, 'git unavailable reads as not ignored');
+});
+
+test('read-atlas I frame: a directory-only pattern is ignored before and after .atlas exists', (t) => {
+  const d = mkTmp(t);
+  git(d, 'init', '-q');
+  fs.appendFileSync(path.join(d, '.git/info/exclude'), '.atlas/\n');
+  assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['absent', true]);
+  write(d, '.atlas/atlas.json', '{"atlas":1}\n');
+  assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['in-tree', true], 'the verdict does not flip when the directory appears');
 });

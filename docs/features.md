@@ -75,3 +75,15 @@ Other statuses are not stale: `unverified` (never stamped), `unreachable` (the p
 - **Deep links:** the page's state is its query string, so every view and element has a link: `http://cc.internal/#plugin/code-atlas/?project=<p>&view=<id>&el=<ref>` ([protocol.md → Deep links](protocol.md#deep-links)).
 - **Legend:** the header's **Legend** (and the stage's docked one) shows every kind's shape, every status badge, the flow arrows and the group styles.
 - Below `md` width the sidebar opens as a drawer; below `sm` the header keeps only its icons (the stale count shows as a warning icon with its number). With the Inspector open, the zoom controls move to its left.
+
+## Project convention
+
+A project opts in to the **Code Atlas** convention (`conventions/atlas.md`, scope `project`); its workers then:
+
+- create or update the elements and views a change affects, when the change adds, removes or alters a component or a functional flow;
+- run `code-atlas__check` before hand-off of any source change, and resolve the stale or `invalid` views the change caused;
+- stamp only the views they reviewed, naming them in `views`, and name any stale views they did not cause in the hand-off.
+
+The convention's skill part is delivered as `cc-project-code-atlas:atlas`: it covers shared writes, tier choice, anchoring and the stamp procedure.
+
+The scaffold (`scaffolds/atlas.md`) runs once, at project creation: it asks whether `.atlas/` is in-tree or linked, wires the worktree hooks for linked mode, and seeds a first `map` view (and a `flow`). A project that never ran it gets an in-tree `.atlas/` on the first write. A checkout of a linked project that lacks its link reads as `absent` with `ignored` true: the project-atlas write tools refuse it (`LINK_MISSING`) and name the create hook to run, rather than create a copy that dies with the worktree. A reply's `atlas.shared` tells a worker its writes never enter its diff, so it names them in its hand-off.

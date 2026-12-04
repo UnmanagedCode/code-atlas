@@ -416,3 +416,66 @@ test('cross atlas: an external project that is down makes its elements and the v
   assert.equal(got.status.status, 'unreachable');
   assert.deepEqual(got.elements, [], 'get_view.elements holds only elements it could read');
 });
+
+// A linked project: its main checkout holds the real .atlas (git ignores it), worktrees link to it.
+const excludeAtlas = (repo, pattern = '/.atlas') => fs.appendFileSync(path.join(repo, '.git/info/exclude'), `${pattern}\n`);
+
+test('atlas.shared: false for a plain checkout, true for the cross atlas, a link and a linked project’s main checkout', async (t) => {
+  const plain = await setup(t);
+  await plain.call('put_elements', { elements: [API] });
+  const own = (await plain.call('read_atlas')).atlas;
+  assert.deepEqual([own.mode, own.ignored, own.shared], ['in-tree', false, false]);
+
+  const base = mkTmp(t);
+  const repo = makeRepo(t, { base });
+  const wt = addWorktree(repo, path.join(base, 'wt-feat'), 'code-conductor/feat');
+  excludeAtlas(repo);
+  fs.mkdirSync(path.join(repo, '.atlas'));
+  fs.symlinkSync(path.join(repo, '.atlas'), path.join(wt, '.atlas'));
+  const app = await startApp(t, { projects: { app: { dir: repo, worktrees: { feat: wt } } }, dataDir: mkTmp(t) });
+  const read = async (args) => (await app.call('read_atlas', args, { caller: { project: 'app' } })).structured.atlas;
+  const main = await read({});
+  assert.deepEqual([main.mode, main.ignored, main.shared], ['in-tree', true, true], 'the real directory a link points at is shared');
+  const linked = await read({ worktree: 'feat' });
+  assert.deepEqual([linked.mode, linked.ignored, linked.shared], ['linked', false, true]);
+  const cross = await read({ atlas: 'cross' });
+  assert.deepEqual([cross.ignored, cross.shared], [false, true]);
+
+  const put = await app.call('put_elements', { elements: [API] }, { caller: { project: 'app' }, format: 'text' });
+  assert.match(put.text, /atlas \(in-tree, shared\)/, 'the text view says so');
+});
+
+test('a project checkout with no .atlas that git ignores refuses every project-atlas write with LINK_MISSING', async (t) => {
+  const { repo, call } = await setup(t);
+  excludeAtlas(repo);
+  const read = (await call('read_atlas')).atlas;
+  assert.deepEqual([read.mode, read.ignored, read.shared], ['absent', true, false], 'reads still work');
+  const writes = [['put_elements', { elements: [API] }], ['put_view', { view: MAP }], ['delete', { views: ['main'] }], ['check', { stamp: true }], ['check', { stamp: true, views: ['main'] }]];
+  for (const [tool, args] of writes) {
+    const r = await call(tool, args);
+    assert.equal(r.code, 'LINK_MISSING', tool);
+    assert.match(r.error, /post-worktree-create\.sh/, `${tool}: names the remedy`);
+    assert.match(r.error, /How it runs/, `${tool}: says where the argv is`);
+  }
+  assert.ok(!fs.existsSync(path.join(repo, '.atlas')), 'nothing was created');
+  assert.equal((await call('check')).views.length, 0, 'check without stamp still reads');
+
+  fs.mkdirSync(path.join(repo, '.atlas'));
+  const put = await call('put_elements', { elements: [API] });
+  assert.deepEqual([put.atlas.mode, put.atlas.shared], ['in-tree', true], 'once the directory exists the write goes through');
+});
+
+test('a directory-only ignore pattern (.atlas/) is a missing link too, and the first-write reply agrees with the next read', async (t) => {
+  const { repo, call } = await setup(t);
+  excludeAtlas(repo, '.atlas/');
+  const absent = (await call('read_atlas')).atlas;
+  assert.deepEqual([absent.mode, absent.ignored], ['absent', true], 'git matches .atlas/ even while .atlas does not exist');
+  assert.equal((await call('put_elements', { elements: [API] })).code, 'LINK_MISSING');
+  assert.ok(!fs.existsSync(path.join(repo, '.atlas')));
+
+  fs.mkdirSync(path.join(repo, '.atlas'));
+  const put = (await call('put_elements', { elements: [API] })).atlas;
+  const read = (await call('read_atlas')).atlas;
+  assert.deepEqual([put.mode, put.ignored, put.shared], ['in-tree', true, true]);
+  assert.deepEqual(put, read, 'what a write reports is what the next read reports');
+});

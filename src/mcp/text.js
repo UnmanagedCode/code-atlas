@@ -1,6 +1,6 @@
 // The text views of each tool's reply: compact, carrying every id and ref an agent acts on.
 
-const where = (a) => (a.scope === 'cross' ? 'cross-project atlas' : `${a.project}${a.worktree ? `/${a.worktree}` : ''} atlas (${a.mode})`);
+const where = (a) => (a.scope === 'cross' ? 'cross-project atlas' : `${a.project}${a.worktree ? `/${a.worktree}` : ''} atlas (${[a.mode, a.shared ? 'shared' : a.ignored ? 'ignored' : null].filter(Boolean).join(', ')})`);
 const problemLine = (p) => `  ${p.severity === 'error' ? 'E' : 'W'} ${p.code} ${p.file} ${p.path}: ${p.message}`;
 const problemsBlock = (ps) => (ps.length ? [`problems (${ps.length}):`, ...ps.map(problemLine)] : ['problems: none']);
 

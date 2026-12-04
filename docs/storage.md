@@ -26,9 +26,19 @@ Where an atlas lives and which one a call means. Model: [schema.md](schema.md). 
 | `linked` | a link to the main checkout's `.atlas` | untracked; `/.atlas` in `info/exclude` |
 | `absent` | nothing yet | — |
 
-- **Linked mode** relies on cc worktree hooks in the **target project** (the one whose atlas it is): its `.code-conductor/post-worktree-create.sh` links every name in its `LINKS` list from the parent checkout and adds it to `info/exclude`, and `pre-worktree-delete.sh` removes the links. code-atlas does not ship these hooks; the scaffold unit adds `.atlas` to a project's hooks when the project picks linked mode ([roadmap.md](roadmap.md)).
+`atlas.mode` is only what `.atlas` physically is. The reply also carries `ignored` (git ignores `.atlas` here) and a derived `shared` (writes reach other checkouts at once, never through a diff):
+
+| `mode` | `ignored` | `shared` | Meaning |
+|---|---|---|---|
+| `in-tree` | false | false | a committed atlas |
+| `in-tree` | true | true | the main checkout of a linked project: the real directory every worktree links to |
+| `linked` | — | true | a worktree's link to that directory |
+| `absent` | false | false | no atlas yet; the first write creates an in-tree one |
+| `absent` | true | false | a linked project's checkout that lacks its link: project-atlas writes are refused `LINK_MISSING` until the create hook has run |
+
+- **Linked mode** relies on cc worktree hooks in the **target project** (the one whose atlas it is): its `.code-conductor/post-worktree-create.sh` links every name in its `LINKS` list from the parent checkout and adds it to `info/exclude`, and `pre-worktree-delete.sh` removes the links. code-atlas does not ship these hooks; the scaffold (`scaffolds/atlas.md`) adds `.atlas` to `LINKS` and installs the delete hook when the project picks linked mode.
 - **Known limitation:** in linked mode every worktree shares one atlas, so views do not travel with a branch.
-- **Absent** degrades gracefully: the first write creates a real `.atlas` directory (in-tree).
+- **Absent** degrades gracefully: the first write creates a real `.atlas` directory (in-tree), unless `.atlas` is ignored (`LINK_MISSING`, above).
 - Reads and writes go through cc's `POST /api/exec` on the project's own System, so remote projects work like local ones.
 
 ## Cross-project atlas — `$CONDUCTOR_PLUGIN_DATA_DIR/cross/`

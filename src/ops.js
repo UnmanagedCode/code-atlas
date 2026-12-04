@@ -42,6 +42,9 @@ const tooLarge = (rel, text) => {
   return size > capFor(rel) ? [problem('TOO_LARGE', rel, '$', `${size} bytes; at most ${capFor(rel)}`)] : [];
 };
 
+/** Whether writes reach other checkouts at once, never through a diff: the cross atlas, a link, or a linked project's main checkout (a real `.atlas` that git ignores). */
+const isShared = (scope, mode, ignored) => scope === 'cross' || mode === 'linked' || (mode === 'in-tree' && ignored);
+
 export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   /** The store of another project's main checkout (cross refs, anchors naming a project). */
   const mainStore = (project) => execStore(ccUrl, { project, worktree: null });
@@ -51,9 +54,9 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     checkCommon(args);
     const target = await resolveTarget(args, caller, { ccUrl });
     const store = target.scope === 'cross' ? fsStore(dataDir) : execStore(ccUrl, target);
-    const { root, mode, files } = await store.readAll();
+    const { root, mode, ignored, files } = await store.readAll();
     const model = fromFiles(files);
-    const info = { scope: target.scope, project: target.project, worktree: target.worktree, root, mode };
+    const info = { scope: target.scope, project: target.project, worktree: target.worktree, root, mode, ignored, shared: isShared(target.scope, mode, ignored) };
     return { target, store, model, info };
   }
 
@@ -122,7 +125,18 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     if (added.length) throw new Refusal('ATLAS_INVALID', `the change adds ${added.length} error problem(s): ${added.slice(0, 3).map((p) => `${p.code} ${p.file} ${p.path}`).join('; ')}`, { problems: added });
   }
 
-  const written = (info) => ({ ...info, mode: info.mode === 'absent' ? 'in-tree' : info.mode });
+  /** The info after a write: an absent atlas is now an in-tree one. */
+  const written = (info) => {
+    const mode = info.mode === 'absent' ? 'in-tree' : info.mode;
+    return { ...info, mode, shared: isShared(info.scope, mode, info.ignored) };
+  };
+
+  /** A project checkout with no `.atlas` that git ignores lacks its link: a write would create a copy that dies with the worktree. */
+  const refuseMissingLink = (info) => {
+    if (info.scope === 'project' && info.mode === 'absent' && info.ignored) {
+      throw new Refusal('LINK_MISSING', 'this checkout has no .atlas, but the project keeps its atlas untracked (git ignores .atlas): a write would create a copy that is lost with the worktree. Run the project\'s .code-conductor/post-worktree-create.sh by hand (argv in the code-conductor:worktree-hooks skill\'s "How it runs"), then retry.');
+    }
+  };
 
   // ── anchors and statuses ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -280,6 +294,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       if (Array.isArray(e.anchors) && e.anchors.some((a) => isObj(a) && 'hash' in a)) throw invalid(`elements[${i}]: anchor hashes are written only by check {stamp: true}`);
     });
     const ctx = await open(args, caller);
+    refuseMissingLink(ctx.info);
     refuseUnsupported(ctx.model);
     const next = withoutFileProblems(ctx.model, input.map((e) => elementFile(e.id)));
     const texts = new Map();
@@ -318,6 +333,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     if (ext && typeof args.source !== 'string') throw invalid(`a ${view.tier} view needs its source (${view.tier === 'sketch' ? 'Mermaid' : 'HTML'}) in source`);
     if (!ext && args.source !== undefined) throw invalid(TIERS.includes(view.tier) ? 'a schema view takes no source' : 'source is only for sketch and canvas views');
     const ctx = await open(args, caller);
+    refuseMissingLink(ctx.info);
     refuseUnsupported(ctx.model);
     const id = view.id;
     const stored = ctx.model.views.get(id);
@@ -351,6 +367,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const views = idList(args.views, 'views');
     if (!elements.length && !views.length) throw invalid('name at least one element or view to delete');
     const { model, info, store } = await open(args, caller);
+    refuseMissingLink(info);
     refuseUnsupported(model);
     for (const id of elements) if (!model.elements.has(id)) throw new Refusal('ELEMENT_UNKNOWN', `no element '${id}' in this atlas`);
     for (const id of views) if (!model.views.has(id)) throw new Refusal('VIEW_UNKNOWN', `no view '${id}' in this atlas`);
@@ -381,6 +398,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   async function check(args, caller) {
     const requested = args.views === undefined ? null : idList(args.views, 'views');
     const ctx = await context(args, caller, requested);
+    if (args.stamp === true) refuseMissingLink(ctx.info);
     const ids = requested ?? [...ctx.model.views.keys()].sort();
     for (const id of ids) if (!ctx.model.views.has(id)) throw new Refusal('VIEW_UNKNOWN', `no view '${id}' in this atlas`);
     const first = await statuses(ctx, ids, ctx.problems);

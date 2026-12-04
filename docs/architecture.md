@@ -33,6 +33,8 @@ src/anchors/symbols.js    definitions (qualified names), bodyHash
 src/anchors/resolve.js    resolveLocations: one source batch per checkout
 src/anchors/drift.js      STATUS_ORDER, worst, anchorStatus
 src/links.js              encodeCcPath, editorLink
+conventions/atlas.md      project convention fragment and its skill part (`cc-project-code-atlas:atlas`)
+scaffolds/atlas.md        one-time setup: in-tree or linked, hooks, seed
 src/limits.js             every cap
 src/refusals.js           CODES, Refusal
 ```
@@ -69,7 +71,7 @@ Both stores answer the same calls, so `src/ops.js` never knows which it has:
 
 | Method | execStore (project) | fsStore (cross) |
 |---|---|---|
-| `readAll()` → `{root, mode, files}` | `ops.sh read-atlas` | `node:fs` walk of `ATLAS_FILE_RE` names |
+| `readAll()` → `{root, mode, ignored, files}` | `ops.sh read-atlas` | `node:fs` walk of `ATLAS_FILE_RE` names |
 | `write(rel, text)` | `ops.sh write` | temp file + rename |
 | `remove(rels)` | `ops.sh delete` | `rm` |
 | `head()` | `ops.sh head` | `null` |
@@ -106,6 +108,7 @@ No other state: the backend holds no cache between calls beyond the loaded gramm
 - **Fixtures** (`tests/_fixtures.js`): temp git repos with JS/TS/TSX/Python sources (`makeRepo`, `addWorktree`), and `startApp`, which builds the app with an explicit `ccUrl`, `dataDir` and a fixed clock.
 - **No test** spawns `server.js`, reads `PROJECTS_ROOT`, or uses the real data dir; `tests/config.test.js` pins `process.env` to `src/config.js`.
 - **Store contract** (`tests/store.test.js`): one suite over execStore (local and emulated-remote) and fsStore.
+- **Convention text** (`tests/convention.test.js`): pins the convention fragment, skill part and scaffold to the manifest tools, cc's skill-marker grammar, the status lists, the `atlas.shared` field the shared-write rule keys on, and the worktree-hooks sample labels; `tests/manifest.test.js` pins the `conventions` entry to cc's rules and the mode and `ignored`/`shared` fields of every output schema.
 - **Output schemas** (`tests/mcp.test.js`): every json reply is validated against its manifest `outputSchema` with `tests/_jsonSchemaSubset.js`, a port of cc's validator.
 - **REST** (`tests/rest.test.js`): every REST reply deep-equals the MCP tool's for the same target; `api/check` refuses `stamp` and leaves the atlas byte-identical; `api/atlases` makes no exec call.
 - **Guards by inspection:** `tests/style-guard.test.js` (the fallback tokens are complete, every kind and status has its token and rule, no literal colour in `frontend/src`; with `CC_CHECKOUT` set to a code-conductor checkout, the fallback equals cc's `web/src/themeTokens.css`), `tests/frontend-guard.test.js` (head order, relative URLs, the Mermaid SVG as the only injected markup, no hash writes, an unsandboxed canvas frame).
