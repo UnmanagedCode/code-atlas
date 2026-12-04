@@ -58,6 +58,8 @@ export default async function driftDetail(ctx) {
   // The drift tab lists the size beside each changed anchor.
   await ctx.open('?project=drift');
   await app().getByRole('tab', { name: /Drift/ }).click();
+  // The check behind the tab loads after the page does: wait for its first size line before reading.
+  await app().getByRole('tabpanel').getByText(/of \d+ lines/).first().waitFor();
   const drift = await text(app().getByRole('tabpanel'));
   check(/\+1 −0 of \d+ lines, in Store\.method27/.test(drift), 'the drift tab shows the size of the change');
   await ctx.shot('drift-tab');
