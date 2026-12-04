@@ -280,7 +280,7 @@ function checkView(c, v, fileId, source, ctx, sc) {
   c.str(v, 'title', '$', { required: true, max: TITLE_MAX });
   c.str(v, 'description', '$', { max: DESCRIPTION_MAX });
   if (v.verifiedAt !== undefined) {
-    if (!cleanVerifiedAt(v.verifiedAt)) c.add('FIELD_INVALID', '$.verifiedAt', "'verifiedAt' must be exactly {commit: string|null, at: ISO 8601 date-time, dirty?: true, worktree?: non-empty string}");
+    if (!cleanVerifiedAt(v.verifiedAt)) c.add('FIELD_INVALID', '$.verifiedAt', "'verifiedAt' must be exactly {commit: string|null, at: ISO 8601 date-time, dirty?: true, worktree?: non-empty string, arrangement?: v1:<16 hex>}");
   }
   c.oneOf(v, 'tier', '$', TIERS, { required: true });
   let shape = null;

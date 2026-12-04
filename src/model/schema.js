@@ -22,6 +22,8 @@ export const HASH_RE = /^(?:v2:)?[0-9a-f]{16}$/;
 export const LEGACY_HASH_RE = /^[0-9a-f]{16}$/;
 // A git blob id (SHA-1, 40 hex): the stamped file's bytes, from which a later check recovers what changed.
 export const BLOB_RE = /^[0-9a-f]{40}$/;
+// A view's arrangement hash, as a stamp records it (docs/anchors.md → Arrangement); written by src/model/arrangement.js.
+export const ARRANGEMENT_RE = /^v1:[0-9a-f]{16}$/;
 export const isLegacyHash = (h) => typeof h === 'string' && LEGACY_HASH_RE.test(h);
 
 // An ISO 8601 UTC-or-offset date-time with seconds, as `Date.prototype.toISOString` writes it (fraction optional).
@@ -35,7 +37,8 @@ export function cleanVerifiedAt(va) {
   if (!(va.commit === null || typeof va.commit === 'string') || !isIsoTime(va.at)) return null;
   if (va.dirty !== undefined && va.dirty !== true) return null;
   if (va.worktree !== undefined && (typeof va.worktree !== 'string' || va.worktree === '')) return null;
-  return { commit: va.commit, at: va.at, ...(va.dirty ? { dirty: true } : {}), ...(va.worktree ? { worktree: va.worktree } : {}) };
+  if (va.arrangement !== undefined && !(typeof va.arrangement === 'string' && ARRANGEMENT_RE.test(va.arrangement))) return null;
+  return { commit: va.commit, at: va.at, ...(va.dirty ? { dirty: true } : {}), ...(va.worktree ? { worktree: va.worktree } : {}), ...(va.arrangement ? { arrangement: va.arrangement } : {}) };
 }
 
 // A Mermaid node id a sketch may map: identifier characters only, so a token boundary is unambiguous.
@@ -72,7 +75,7 @@ export const CANONICAL_KEYS = {
   element: ['id', 'kind', 'name', 'description', 'technology', 'tags', 'anchors', 'drill'],
   anchor: ['project', 'path', 'symbol', 'hash', 'blob'],
   view: ['id', 'title', 'description', 'tier', 'type', 'style', 'verifiedAt', 'nodes', 'groups', 'edges', 'participants', 'steps', 'anchorHashes', 'anchorBlobs'],
-  verifiedAt: ['commit', 'at', 'dirty', 'worktree'],
+  verifiedAt: ['commit', 'at', 'dirty', 'worktree', 'arrangement'],
   group: ['id', 'label', 'kind', 'members', 'groups'],
   edge: ['from', 'to', 'label', 'technology'],
   step: ['from', 'to', 'label', 'kind', 'note', 'anchor'],

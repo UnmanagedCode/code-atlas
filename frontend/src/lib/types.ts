@@ -8,7 +8,7 @@ export type ViewStatusName = 'invalid' | Status;
 export interface AtlasInfo { scope: Scope; project: string | null; worktree: string | null; root: string; mode: Mode }
 export interface Anchor { project?: string; path: string; symbol?: string; hash?: string; blob?: string }
 export interface ElementDoc { id: string; kind: string; name: string; description?: string; technology?: string; tags?: string[]; anchors?: Anchor[]; drill?: string }
-export interface VerifiedAt { commit: string | null; at: string; dirty?: true; worktree?: string }
+export interface VerifiedAt { commit: string | null; at: string; dirty?: true; worktree?: string; arrangement?: string }
 export interface ViewSummary { id: string; title: string | null; tier: string | null; type?: string; verifiedAt?: VerifiedAt }
 export interface Problem { severity: 'error' | 'warning'; code: string; file: string; path: string; message: string }
 
@@ -26,7 +26,7 @@ export interface AnchorOwner { element?: string; view?: string; step?: number; n
 /** What changed in a `changed` anchor since its stamp (docs/protocol.md → Shapes). */
 export interface AnchorChange { added: number; removed: number; lines: number; in: string[]; diff: string; truncated: boolean }
 export interface AnchorStatus { ref: string; owner: AnchorOwner; status: Status; line: number | null; endLine: number | null; editorLink: string | null; reason: string | null; change: AnchorChange | null }
-export interface ViewStatus { id: string; status: ViewStatusName; verifiedAt: VerifiedAt | null; commitReachable: boolean | null; elements: { ref: string; status: Status }[]; anchors: AnchorStatus[]; problems: Problem[] }
+export interface ViewStatus { id: string; status: ViewStatusName; verifiedAt: VerifiedAt | null; rearranged: boolean; commitReachable: boolean | null; elements: { ref: string; status: Status }[]; anchors: AnchorStatus[]; problems: Problem[] }
 
 export interface AtlasReply { atlas: AtlasInfo; elements: ElementDoc[]; views: ViewSummary[]; problems: Problem[] }
 export interface ViewReply { atlas: AtlasInfo; view: ViewDoc | null; source: string | null; elements: ElementDoc[]; status: ViewStatus }

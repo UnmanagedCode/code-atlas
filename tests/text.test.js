@@ -10,7 +10,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..',
 
 const atlas = (over = {}) => ({ scope: 'project', project: 'app', worktree: null, root: '/w/app', mode: 'in-tree', ignored: false, shared: false, link: null, ...over });
 const anchor = (ref, owner, status = 'ok', over = {}) => ({ ref, owner, status, line: 3, endLine: 9, editorLink: `http://cc.internal/#plugin/code-editor/?ccPath=/w/${ref}`, reason: null, ...over });
-const view = (id, status, anchors = [], over = {}) => ({ id, status, verifiedAt: { commit: 'a'.repeat(40), at: '2026-01-01T00:00:00.000Z' }, elements: [], anchors, problems: [], ...over });
+const view = (id, status, anchors = [], over = {}) => ({ id, status, verifiedAt: { commit: 'a'.repeat(40), at: '2026-01-01T00:00:00.000Z' }, rearranged: false, elements: [], anchors, problems: [], ...over });
 const check = (vs, over = {}) => ({ atlas: atlas(), valid: true, problems: [], views: vs, stamped: null, ...over });
 const lines = (text) => text.split('\n');
 
@@ -162,4 +162,12 @@ test('read_atlas and check print the link hint after the header, with the remedy
   assert.match(read(wt({ main: '/w/app', command: null }))[1], /\(\/w\/app\) has no \.atlas directory yet: set the atlas up there first.*scaffolds\/atlas\.md/);
   assert.ok(read(wt({ main: null, command: null }))[1].endsWith('"How it runs").'));
   assert.ok(!read(atlas()).some((x) => x.startsWith('No atlas link here')));
+});
+
+test('a rearranged view says so, in the compact check and in the verbose block, and still gets the stamp next step', () => {
+  const rearranged = view('main', 'unverified', [], { rearranged: true });
+  const compact = views.check(check([rearranged]), {});
+  assert.match(compact, /unverified\s+main — rearranged since verified 2026-01-01T00:00:00.000Z at aaaaaaaaaaaa — review it against the code, then stamp it: /);
+  assert.doesNotMatch(compact, /— verified /);
+  assert.match(views.check(check([rearranged]), { verbose: true }), /view main: unverified \(rearranged since verified 2026-01-01T00:00:00.000Z/);
 });

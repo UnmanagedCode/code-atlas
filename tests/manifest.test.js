@@ -96,12 +96,23 @@ test('every verifiedAt schema declares worktree, and check.stamped requires noti
       seen++;
       assert.equal(va.properties.worktree.type, 'string', tool.name);
       assert.ok(!va.required.includes('worktree'), `${tool.name}: absent for a main-checkout stamp`);
+      assert.equal(va.properties.arrangement.type, 'string', tool.name);
+      assert.ok(!va.required.includes('arrangement'), `${tool.name}: absent from a stamp that predates it`);
     }
   }
   assert.equal(seen, 3, 'read_atlas views, get_view status, check views');
   const stamped = manifest.mcp.tools.find((t) => t.name === 'check').outputSchema.properties.stamped;
   assert.ok(stamped.required.includes('notice'));
   assert.deepEqual(stamped.properties.notice.type, ['string', 'null']);
+});
+
+test('both ViewStatus schemas declare and require rearranged as a boolean', () => {
+  const tools = Object.fromEntries(manifest.mcp.tools.map((t) => [t.name, t.outputSchema]));
+  const statuses = [tools.get_view.properties.status, tools.check.properties.views.items];
+  for (const st of statuses) {
+    assert.equal(st.properties.rearranged.type, 'boolean');
+    assert.ok(st.required.includes('rearranged'));
+  }
 });
 
 test('every status, scope and mode enum in every output schema is the code’s own list', () => {

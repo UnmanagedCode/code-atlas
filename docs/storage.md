@@ -53,6 +53,7 @@ An out-of-tree atlas has one baseline: every checkout reads and stamps the same 
 - A stamp from the main checkout, by `worktree: "@main"` included, writes no `worktree` and so clears the recorded one.
 - To baseline the main checkout instead: `check {worktree: "@main", stamp: true, views}`.
 - There are no per-checkout hashes.
+- A view's arrangement does not depend on a checkout's code: a `put_view` from any checkout makes a stamped view `rearranged` in every checkout, and a stamp from any checkout clears it ([anchors.md → Arrangement](anchors.md#arrangement)).
 
 ## Cross-project atlas — `$CONDUCTOR_PLUGIN_DATA_DIR/cross/`
 

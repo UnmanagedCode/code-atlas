@@ -171,3 +171,15 @@ test('cleanVerifiedAt keeps a non-empty worktree string and rejects any other wo
   assert.deepEqual(cleanVerifiedAt({ ...base, worktree: 'feat' }), { ...base, worktree: 'feat' });
   for (const worktree of ['', 1, null, true, {}]) assert.equal(cleanVerifiedAt({ ...base, worktree }), null, JSON.stringify(worktree));
 });
+
+test('cleanVerifiedAt keeps a v1 arrangement and rejects any other arrangement value', async () => {
+  const { cleanVerifiedAt } = await import('../src/model/schema.js');
+  const base = { commit: null, at: '2026-01-01T00:00:00.000Z' };
+  const arrangement = `v1:${'0123456789abcdef'}`;
+  assert.deepEqual(cleanVerifiedAt({ ...base, arrangement }), { ...base, arrangement });
+  for (const bad of ['x', 'v2:0123456789abcdef', '0123456789abcdef', 7, null, '']) {
+    assert.equal(cleanVerifiedAt({ ...base, arrangement: bad }), null, String(bad));
+    expect({ 'views/map.json': { ...BASE['views/map.json'], verifiedAt: { ...base, arrangement: bad } } }, 'FIELD_INVALID', 'views/map.json', '$.verifiedAt');
+  }
+  assert.deepEqual(problems({ 'views/map.json': { ...BASE['views/map.json'], verifiedAt: { ...base, arrangement } } }), []);
+});

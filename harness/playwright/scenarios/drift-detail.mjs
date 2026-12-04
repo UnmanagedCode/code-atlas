@@ -43,6 +43,18 @@ export default async function driftDetail(ctx) {
   check(/\+ uncommitted/.test(dirty) && !/not on this branch/.test(dirty), `the header flags a stamp over uncommitted changes (${dirty})`);
   await ctx.shot('uncommitted');
 
+  // A stamped view rearranged since: the header says so, and the badge and the legend give unverified its meaning.
+  await ctx.open('?project=drift&view=moved-map');
+  await mapReady();
+  const moved = await text(app().getByText(/Rearranged since verified/));
+  check(!/^Verified/.test(moved), `the header calls a rearranged view rearranged, not verified (${moved})`);
+  const badge = await app().locator('.atlas-badge[data-status="unverified"]').first().getAttribute('title');
+  check(/rearranged/.test(badge ?? ''), `the unverified badge's meaning covers rearranged views (${badge})`);
+  await ctx.shot('rearranged');
+  await app().getByRole('button', { name: 'Legend', exact: true }).first().click();
+  check(await app().getByRole('dialog').getByText(/Not stamped since it was written or rearranged/).isVisible(), 'the legend gives the new meaning of unverified');
+  await ctx.shot('rearranged-legend');
+
   // The drift tab lists the size beside each changed anchor.
   await ctx.open('?project=drift');
   await app().getByRole('tab', { name: /Drift/ }).click();

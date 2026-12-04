@@ -76,7 +76,7 @@ Common keys (`VIEW_COMMON_KEYS`):
 | `title` | string | required, non-empty, ≤ `TITLE_MAX` |
 | `description` | string | ≤ `DESCRIPTION_MAX` |
 | `tier` | string | required; one of `TIERS`: `schema`, `sketch`, `canvas` |
-| `verifiedAt` | `{commit: string\|null, at: string, dirty?: true, worktree?: string}` | exactly these keys; `worktree` a non-empty string when present, naming the worktree that stamped a shared atlas; `at` an ISO 8601 date-time with seconds and a `Z` or `±hh:mm` offset (`ISO_TIME_RE`); `dirty` present only as `true`, when a stamped file had uncommitted changes at the stamp. Written only by `check {stamp: true}`; tools refuse it as input |
+| `verifiedAt` | `{commit: string\|null, at: string, dirty?: true, worktree?: string, arrangement?: string}` | exactly these keys; `arrangement` matches `ARRANGEMENT_RE`: the view's arrangement at the stamp ([anchors.md → Arrangement](anchors.md#arrangement)); `worktree` a non-empty string when present, naming the worktree that stamped a shared atlas; `at` an ISO 8601 date-time with seconds and a `Z` or `±hh:mm` offset (`ISO_TIME_RE`); `dirty` present only as `true`, when a stamped file had uncommitted changes at the stamp. Written by `check {stamp: true}`; the one other write is `arrangement`, which `put_view` records into a stamp that has none ([anchors.md → Arrangement](anchors.md#arrangement)); tools refuse it as input |
 
 Each tier (and schema `type`) adds its own keys (`VIEW_TIER_KEYS`); a key from another tier is `KEY_UNKNOWN`. Every list in a view is capped at `VIEW_ITEMS_MAX` (`COUNT_EXCEEDED`).
 

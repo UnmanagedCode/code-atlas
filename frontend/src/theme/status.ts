@@ -9,7 +9,7 @@ export const STATUS_INFO: Record<ViewStatusName, { label: string; meaning: strin
   changed: { label: 'changed', meaning: 'The code changed since the view was last stamped' },
   unreachable: { label: 'unreachable', meaning: "The project's machine could not be asked" },
   unsupported: { label: 'unsupported', meaning: 'No symbol support for that file' },
-  unverified: { label: 'unverified', meaning: 'Never stamped against the code' },
+  unverified: { label: 'unverified', meaning: 'Not stamped since it was written or rearranged' },
   ok: { label: 'ok', meaning: 'Matches the code as last stamped' },
 };
 

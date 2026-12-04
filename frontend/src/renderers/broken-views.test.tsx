@@ -14,7 +14,7 @@ function props(view: unknown, elements: ViewReply['elements'] = []): RendererPro
   const reply: ViewReply = {
     atlas: { scope: 'project', project: 'shop', worktree: null, root: '/srv/shop', mode: 'in-tree' },
     view: view as ViewDoc, source: null, elements,
-    status: { id: 'v', status: 'invalid', verifiedAt: null, commitReachable: null, elements: elements.map((e) => ({ ref: e.id, status: 'ok' })), anchors: [], problems: [PROBLEM] },
+    status: { id: 'v', status: 'invalid', verifiedAt: null, rearranged: false, commitReachable: null, elements: elements.map((e) => ({ ref: e.id, status: 'ok' })), anchors: [], problems: [PROBLEM] },
   };
   return { reply, ctx: viewContext(reply), docs: new Map(elements.map((e) => [e.id, e])), selected: undefined, onActivate: vi.fn(), drillTitle: () => null };
 }
