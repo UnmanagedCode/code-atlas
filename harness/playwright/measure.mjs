@@ -102,13 +102,14 @@ export async function mapMetrics(frame, viewQuery) {
     const names = [...document.querySelectorAll('.react-flow__node-element .atlas-node-name')].filter(shown).map((e) => parseFloat(getComputedStyle(e).fontSize) * scale);
     const insp = document.querySelector('.atlas-inspector')?.getBoundingClientRect();
     const clearRight = insp ? Math.min(stage.right, insp.left) : stage.right;
-    const clear = [...nodes.values()].filter((e) => { const r = e.getBoundingClientRect(); return r.left >= stage.left - 0.5 && r.top >= stage.top - 0.5 && r.right <= clearRight + 0.5 && r.bottom <= stage.bottom + 0.5; }).length;
+    const banner = document.querySelector('.atlas-focus-banner')?.getBoundingClientRect();
+    const clear = [...nodes.values()].filter((e) => { const r = e.getBoundingClientRect(); return r.left >= stage.left - 0.5 && r.top >= stage.top - 0.5 && r.right <= clearRight + 0.5 && r.bottom <= stage.bottom + 0.5 && !(banner && hit(r, banner)); }).length;
     const inStage = [...nodes.values()].filter((e) => { const r = e.getBoundingClientRect(); return r.left >= stage.left - 0.5 && r.top >= stage.top - 0.5 && r.right <= stage.right + 0.5 && r.bottom <= stage.bottom + 0.5; }).length;
     return {
       scale: Number(scale.toFixed(3)),
       nodes: nodes.size,
       nodesInStage: inStage,
-      /** Nodes inside the stage and clear of the Inspector that covers its right side. */
+      /** Nodes inside the stage and clear of the Inspector (over its right side) and of the focus banner (over its top). */
       nodesClear: clear,
       edges: lines.length,
       namePx: names.length ? Number(Math.min(...names).toFixed(1)) : null,

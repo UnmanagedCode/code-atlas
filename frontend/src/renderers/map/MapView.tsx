@@ -49,9 +49,9 @@ export const edgeLabelShown = (zoom: number, active: boolean) => active || zoom 
 
 function AtlasEdge({ id, data }: EdgeProps<Edge<EdgeData>>) {
   // A boolean selector: the edge re-renders when the threshold is crossed, not on every zoom step.
-  const readable = useViewportStore((s) => edgeLabelShown(s.transform[2], false));
+  const shown = useViewportStore((s) => edgeLabelShown(s.transform[2], data?.active ?? false));
   if (!data) return null;
-  const box = readable || data.active || data.labelsAlways ? data.box : null;
+  const box = shown || data.labelsAlways ? data.box : null;
   return (
     <>
       <BaseEdge id={id} path={roundedPath(data.points)} markerEnd={`url(#atlas-map-arrow${data.active ? '-active' : ''})`} />
@@ -75,33 +75,39 @@ const FIT_PAD = 48;
 /** Low enough that a tall map still fits a short stage whole (a 1280×300 window); the zoom controls share it. */
 export const MIN_ZOOM = 0.05;
 
-/** A panel covering more of the stage than this leaves too little to fit into, so the fit ignores it (a phone, where the Inspector spans the stage). */
+/** A panel (or banner) covering more of the stage than this leaves too little to fit into, so the fit ignores it (a phone, where the Inspector spans the stage). */
 const MIN_UNCOVERED = 0.4;
 
 /**
- * The viewport that shows the whole layout centred in the stage minus `cover` px of its right side (a panel over it),
- * never above 100%. The padding is FIT_PAD on a roomy stage and shrinks with a small one, so the map keeps the space.
+ * The viewport that shows the whole layout centred in the stage minus `cover` px of its right side (a panel over it)
+ * and `top` px of its top (a banner over it), never above 100%. The padding is FIT_PAD on a roomy stage and shrinks
+ * with a small one, so the map keeps the space.
  */
-export function fitted(layout: { width: number; height: number }, cw: number, ch: number, cover = 0) {
+export function fitted(layout: { width: number; height: number }, cw: number, ch: number, cover = 0, top = 0) {
   const room = cw - cover >= cw * MIN_UNCOVERED ? cw - cover : cw;
-  const pad = Math.min(FIT_PAD, Math.max(8, Math.min(room, ch) * 0.08));
-  const zoom = Math.max(MIN_ZOOM, Math.min(1, (room - pad * 2) / layout.width, (ch - pad * 2) / layout.height));
-  return { zoom, x: (room - layout.width * zoom) / 2, y: layout.height * zoom > ch - pad * 2 ? pad : (ch - layout.height * zoom) / 2 };
+  const inset = ch - top >= ch * MIN_UNCOVERED ? top : 0;
+  const rh = ch - inset;
+  const pad = Math.min(FIT_PAD, Math.max(8, Math.min(room, rh) * 0.08));
+  const zoom = Math.max(MIN_ZOOM, Math.min(1, (room - pad * 2) / layout.width, (rh - pad * 2) / layout.height));
+  return { zoom, x: (room - layout.width * zoom) / 2, y: inset + (layout.height * zoom > rh - pad * 2 ? pad : (rh - layout.height * zoom) / 2) };
 }
-/** Fits `layout` to the stage; a focused map stays clear of the Inspector that overlays the stage's right side. */
-const fitIn = (layout: MapLayout, el: HTMLElement, clearInspector: boolean) => {
-  const inspector = clearInspector ? el.closest('.atlas-view-stage')?.querySelector<HTMLElement>('.atlas-inspector') : null;
-  return fitted(layout, el.clientWidth, el.clientHeight, inspector?.offsetWidth ?? 0);
+/** Gap (px) kept between the focus banner and the map under it. */
+const BANNER_GAP = 8;
+/** Fits `layout` to the stage; a focused map stays clear of the Inspector (over the stage's right side) and of the banner (over its top). */
+const fitIn = (layout: MapLayout, el: HTMLElement, clearOverlays: boolean) => {
+  const inspector = clearOverlays ? el.closest('.atlas-view-stage')?.querySelector<HTMLElement>('.atlas-inspector') : null;
+  const banner = clearOverlays ? el.querySelector<HTMLElement>('.atlas-focus-banner') : null;
+  return fitted(layout, el.clientWidth, el.clientHeight, inspector?.offsetWidth ?? 0, banner ? banner.offsetTop + banner.offsetHeight + BANNER_GAP : 0);
 };
 
 /** Fits on first show and on every resize until the user pans or zooms; the controls zoom or re-fit. */
-function Controls({ layout, box, clearInspector, focus }: { layout: MapLayout; box: React.RefObject<HTMLDivElement | null>; clearInspector: boolean; focus: FocusControl }) {
+function Controls({ layout, box, clearOverlays, focus }: { layout: MapLayout; box: React.RefObject<HTMLDivElement | null>; clearOverlays: boolean; focus: FocusControl }) {
   const rf = useReactFlow();
   const touched = useRef(false);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const fit = () => { if (!touched.current) void rf.setViewport(fitIn(layout, el, clearInspector)); };
+    const fit = () => { if (!touched.current) void rf.setViewport(fitIn(layout, el, clearOverlays)); };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -109,13 +115,13 @@ function Controls({ layout, box, clearInspector, focus }: { layout: MapLayout; b
     el.addEventListener('wheel', touch, { passive: true });
     el.addEventListener('pointerdown', touch);
     return () => { ro.disconnect(); el.removeEventListener('wheel', touch); el.removeEventListener('pointerdown', touch); };
-  }, [layout, rf, box, clearInspector]);
+  }, [layout, rf, box, clearOverlays]);
   return (
     <StageControls
       focus={focus}
       onZoomIn={() => { touched.current = true; void rf.zoomIn({ duration: 150 }); }}
       onZoomOut={() => { touched.current = true; void rf.zoomOut({ duration: 150 }); }}
-      onFit={() => { touched.current = false; if (box.current) void rf.setViewport(fitIn(layout, box.current, clearInspector), { duration: 200 }); }}
+      onFit={() => { touched.current = false; if (box.current) void rf.setViewport(fitIn(layout, box.current, clearOverlays), { duration: 200 }); }}
     />
   );
 }
@@ -215,7 +221,7 @@ function MapCanvas(props: RendererProps) {
           onNodeMouseLeave={() => setHovered(null)}
           zoomOnDoubleClick={false}
         >
-          <Controls layout={layout} box={box} clearInspector={focusRef !== null} focus={{ active: focusRef !== null, enabled: !!props.selected && mapNodes(whole).includes(props.selected), onToggle: () => props.onFocusChange(focusRef === null) }} />
+          <Controls layout={layout} box={box} clearOverlays={focusRef !== null} focus={{ active: focusRef !== null, enabled: !!props.selected && mapNodes(whole).includes(props.selected), onToggle: () => props.onFocusChange(focusRef === null) }} />
         </ReactFlow>
       </div>
     </ReactFlowProvider>

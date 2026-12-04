@@ -26,6 +26,16 @@ describe('fitting beside a panel', () => {
     // A panel that would leave too little of the stage (a phone) is ignored: the whole stage is used.
     expect(fitted(l, 375, 651, 375)).toEqual(fitted(l, 375, 651));
   });
+
+  it('fitted under a banner keeps the layout below it, on a short stage too', () => {
+    const l = { width: 600, height: 900 };
+    const banner = 43;
+    for (const ch of [779, 540, 400, 300]) {
+      const v = fitted(l, 1152, ch, 0, banner);
+      expect(v.y).toBeGreaterThanOrEqual(banner);
+      expect(v.y + l.height * v.zoom).toBeLessThanOrEqual(ch + 0.01);
+    }
+  });
 });
 
 describe('edge labels', () => {
