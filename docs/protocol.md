@@ -1,6 +1,6 @@
 # Protocol: interface contracts
 
-The MCP tools, the target-side helper, the REST surface the viewer will use, and deep links. Model: [schema.md](schema.md). Statuses: [anchors.md](anchors.md#statuses).
+The MCP tools, the target-side helper, the viewer's REST surface, and deep links. Model: [schema.md](schema.md). Statuses: [anchors.md](anchors.md#statuses).
 
 ## MCP tools
 
@@ -99,16 +99,31 @@ The helper every project-tree operation runs on the target System (`src/store/op
   - atlas paths must match the layout (`check_rel`) and resolve inside `realpath .atlas`, which may be outside the checkout (linked mode) but never `/` or inside `.git`;
   - a symlinked `elements/` or `views/`, or a symlink at a destination file, is refused for writes; a link inside `.atlas` pointing out of it is reported `X` on reads.
 
-## REST surface (built in the viewer unit)
+## REST surface
 
-Read-only `GET`s, all calling `src/ops.js`. There is no second implementation.
+The viewer's read-only routes (`restHandler`, `src/http/rest.js`). Each calls `src/ops.js`, as the MCP tools do; there is no second implementation.
 
 | Route | Answers |
 |---|---|
-| `GET api/atlases` | the cc projects plus the cross atlas, each probed lazily |
+| `GET api/atlases` | `{projects: [{name, system, unreachable, worktrees}], cross: {available}}`: cc's projects (`GET /api/projects`, names starting with `.` dropped), `unreachable` the reason cc gave (`systemUnreachable`, else `degraded`) or null, `worktrees` their names; `available` = `CONDUCTOR_PLUGIN_DATA_DIR` is absolute. **Reads no atlas** (no exec): the viewer probes each atlas lazily through `api/atlas` |
 | `GET api/atlas?project=&worktree=` or `?atlas=cross` | as `read_atlas` |
 | `GET api/view?…&view=` | as `get_view` |
-| `GET canvas?…&view=` | the composed canvas document ([canvas.md](canvas.md)) |
+| `GET api/check?…[&view=]*` | as `check` without `stamp`; each `view` names one view (default all). **Read-only:** any `stamp` key (`stamp`, `stamp=`, `stamp=true`, …) is refused 400 `INVALID_ARGUMENT`; stamping goes through `code-atlas__check` |
+| `GET canvas?…&view=` | the composed canvas document ([canvas.md](canvas.md)); HTML |
+
+- **Arguments** come from the query: `atlas`, `project`, `worktree`, `view` (repeatable on `api/check`). An absent key is absent; any other key is ignored. There is no caller, so `project` alone means its main checkout ([storage.md → Target resolution](storage.md#target-resolution--resolvetarget-srctargetjs)); no project is `PROJECT_REQUIRED`.
+- **Methods:** `GET` and `HEAD` only; anything else is 405 with `allow: GET, HEAD`.
+- **JSON replies** carry `content-type: application/json` and `cache-control: no-store`. A refusal answers with the status `CODES[code]` (`src/refusals.js`) and the MCP refusal body `{error, code, details?}`; any other failure is 500 `INTERNAL`, logged.
+- **Canvas replies** are `text/html; charset=utf-8`, `cache-control: no-store`, under `CANVAS_CSP`. A refusal (not a canvas view, no such view, …) or a canvas with no readable source answers a small HTML page with the message as text, same headers.
+- **Every response** of the backend (REST, canvas, static files, health, MCP, 404, 405) carries `SECURITY_HEADERS` (`src/http/headers.js`): `VIEWER_CSP`, `x-content-type-options: nosniff` and `referrer-policy: no-referrer`; the canvas route replaces the CSP with `CANVAS_CSP`.
+
+### The viewer's static files
+
+Served from `frontend/dist` (`serveAsset`, `src/http/static.js`):
+
+- `/` is `index.html`; any other path must match `ASSET_RE`, else 404: a file at the dist root (`index.html`, and what `frontend/public/` holds, such as `theme-init.js`), in `assets/` or in `toolkit/`, ending `.js`, `.css`, `.html`, `.svg`, `.woff` or `.woff2`; never a `.map`. There is no SPA fallback: the viewer's state is its query string.
+- Every file is resolved with `realpath` and must stay inside the real dist directory (a symlink out of it is 404).
+- `cache-control: no-cache`. Unbuilt (no `index.html`), an HTML name answers a plain-text 503 saying to build; other names are 404, so `pluginBridge.js` and `pluginTheme.css` 404 standalone as cc's contract asks.
 
 ## Deep links
 

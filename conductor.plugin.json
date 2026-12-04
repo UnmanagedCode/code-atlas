@@ -7,6 +7,11 @@
     "start": "node server.js",
     "healthPath": "/api/health"
   },
+  "frontend": {
+    "path": "/",
+    "navLabel": "Code Atlas",
+    "keepAlive": true
+  },
   "mcp": {
     "endpoint": "/api/mcp",
     "timeoutMs": 60000,
@@ -1229,5 +1234,17 @@
         }
       }
     ]
-  }
+  },
+  "menuItems": [
+    {
+      "label": "Atlas",
+      "scope": "project",
+      "path": "/"
+    },
+    {
+      "label": "Atlas",
+      "scope": "worktree",
+      "path": "/"
+    }
+  ]
 }

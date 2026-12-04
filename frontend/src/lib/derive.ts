@@ -1,0 +1,61 @@
+// Facts the pages compute from the replies: one place, so every list and badge agrees.
+import { isStale, statusRank } from '@/theme/status';
+import type { AtlasReply, CheckReply, Status, Target, ViewStatus, ViewSummary } from './types';
+
+export const atlasName = (t: Target) => (t.scope === 'cross' ? 'Cross-project' : t.worktree ?? t.project);
+
+export const TIER_ORDER = ['map', 'flow', 'sketch', 'canvas'] as const;
+export type TierKey = (typeof TIER_ORDER)[number] | 'unreadable';
+
+/** A view summary's tier group: map/flow for schema views, else the tier. */
+export function tierKey(v: { tier: string | null; type?: string }): TierKey {
+  if (v.tier === 'schema') return v.type === 'flow' ? 'flow' : v.type === 'map' ? 'map' : 'unreadable';
+  if (v.tier === 'sketch' || v.tier === 'canvas') return v.tier;
+  return 'unreadable';
+}
+
+export const TIER_LABEL: Record<TierKey, { one: string; many: string }> = {
+  map: { one: 'Map', many: 'Maps' },
+  flow: { one: 'Flow', many: 'Flows' },
+  sketch: { one: 'Sketch', many: 'Sketches' },
+  canvas: { one: 'Canvas', many: 'Canvases' },
+  unreadable: { one: 'Unreadable', many: 'Unreadable' },
+};
+
+export function groupViews(views: ViewSummary[]): [TierKey, ViewSummary[]][] {
+  const out = new Map<TierKey, ViewSummary[]>();
+  for (const k of [...TIER_ORDER, 'unreadable'] as TierKey[]) out.set(k, []);
+  for (const v of views) out.get(tierKey(v))!.push(v);
+  for (const list of out.values()) list.sort((a, b) => (a.title ?? a.id).localeCompare(b.title ?? b.id));
+  return [...out].filter(([, l]) => l.length);
+}
+
+export const statusById = (check: CheckReply | undefined): Map<string, ViewStatus> => new Map((check?.views ?? []).map((v) => [v.id, v]));
+
+/** The views whose description no longer matches the code (or that break the schema), worst first. */
+export function driftedViews(check: CheckReply | undefined): ViewStatus[] {
+  return (check?.views ?? []).filter((v) => isStale(v.status) || v.status === 'invalid').sort((a, b) => statusRank(a.status) - statusRank(b.status) || a.id.localeCompare(b.id));
+}
+
+/** Stale views only: the header's count. */
+export const staleCount = (check: CheckReply | undefined) => (check?.views ?? []).filter((v) => isStale(v.status)).length;
+
+/** An element's status over every view that shows it (worst), or null when no view shows it. */
+export function elementStatusIn(check: CheckReply | undefined, ref: string): Status | null {
+  let best: Status | null = null;
+  for (const v of check?.views ?? []) for (const e of v.elements) if (e.ref === ref && (best === null || statusRank(e.status) < statusRank(best))) best = e.status;
+  return best;
+}
+
+/** The views (by id) whose status lists `ref`. */
+export const viewsShowing = (check: CheckReply | undefined, ref: string): string[] => (check?.views ?? []).filter((v) => v.elements.some((e) => e.ref === ref)).map((v) => v.id);
+
+export function problemCounts(problems: { severity: string }[]) {
+  return { errors: problems.filter((p) => p.severity === 'error').length, warnings: problems.filter((p) => p.severity === 'warning').length };
+}
+
+/** The probe facts for a sidebar row or a landing card. */
+export function summary(read: AtlasReply | undefined) {
+  if (!read) return null;
+  return { mode: read.atlas.mode, views: read.views.length, elements: read.elements.length, ...problemCounts(read.problems) };
+}

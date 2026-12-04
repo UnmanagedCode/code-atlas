@@ -49,6 +49,29 @@ A badge on an element or view means the description may no longer match the code
 
 Other statuses are not stale: `unverified` (never stamped), `unreachable` (the project's machine could not be asked), `unsupported` (no symbol support for that file). A view is `invalid` when its own files, or a shown element's file, break the schema. Full table: [anchors.md → Statuses](anchors.md#statuses).
 
-## Not yet built
+## The viewer page (for humans)
 
-The viewer page, the canvas toolkit, and the project convention and scaffold: [roadmap.md](roadmap.md).
+**Code Atlas** in cc's app switcher, or **Atlas** in a project's or worktree's ⋮ menu (it opens that checkout's atlas). It follows cc's light and dark theme.
+
+| Part | What it shows |
+|---|---|
+| Atlas tree | the cross-project atlas, every cc project's main checkout with its worktrees nested (expanding a project reads its worktrees), each with its view count; `linked` marks a linked atlas, a crossed-out cloud a project whose machine can't be reached. Projects without an atlas fold into **No atlas (n)** |
+| Views tab | the atlas's views by tier (maps, flows, sketches, canvases), each with its status dot; the tooltip says when it was last verified |
+| Elements tab | the elements by kind, filterable, each with its worst status over the views that show it |
+| Problems tab | schema problems: severity, code, file (a view file links to the view), message |
+| Drift tab | the views whose description no longer matches the code (or that break the schema), worst first, each with its stale anchors and an **Open** link into the code |
+| Atlas overview | counts by tier, kind and severity, how many views drifted, and a card per view |
+| View | the picture, its status, when and at which commit it was verified, and a docked legend; a view that breaks the schema shows its problems in a strip above the picture and still draws what it can |
+| Inspector | the selected element: kind, technology, description, tags, each anchor with its status, lines and an **Open in editor** link (or why it can't be found), its drill view, and the other views showing it |
+
+- **Pictures:**
+  - **map**: element boxes shaped by kind, laid out top-down, with boundary and layer groups and labelled edges; pan and zoom; hovering or selecting a node highlights its edges;
+  - **flow**: a sequence diagram (lifelines, numbered arrows: solid filled = sync, solid open = async, dashed open = reply; notes; self-steps as loops) or swimlanes (a lane per participant, a card per step);
+  - **sketch**: the Mermaid diagram in cc's colours, mapped nodes clickable ([canvas.md → Sketches](canvas.md#sketches-mermaid));
+  - **canvas**: the agent's HTML page, with the same boxes and badges.
+- **Clicking an element** drills into its deeper view when it has one, else opens its primary anchor in code-editor and selects it. In the cross atlas, a project's element drills into that project's atlas.
+- **Stale badges** (changed, missing, ambiguous) sit on the element, the step or the link; the header counts stale views and opens the Drift tab. Calm statuses show only in lists and the inspector. An element a view shows that does not exist appears as a dashed ghost.
+- **Re-check** re-reads the atlas and re-checks the code (it never stamps). A link arriving from cc re-checks too. **⋯ → Reload atlases** forgets every cached read.
+- **Deep links:** the page's state is its query string, so every view and element has a link: `http://cc.internal/#plugin/code-atlas/?project=<p>&view=<id>&el=<ref>` ([protocol.md → Deep links](protocol.md#deep-links)).
+- **Legend:** the header's **Legend** (and the stage's docked one) shows every kind's shape, every status badge, the flow arrows and the group styles.
+- Below `md` width the sidebar opens as a drawer; below `sm` the header keeps only its icons (the stale count shows as a warning icon with its number). With the Inspector open, the zoom controls move to its left.

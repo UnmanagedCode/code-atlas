@@ -92,3 +92,25 @@ test('every status, scope and mode enum in every output schema is the code’s o
   const statusTools = manifest.mcp.tools.filter((t) => enumsNamed(t.outputSchema, 'status').length).map((t) => t.name).sort();
   assert.deepEqual(statusTools, ['check', 'get_view']);
 });
+
+// cc's validateFrontend accepts only these keys; menuItems entries are {label ≤ MENU_LABEL_MAX, scope, path}.
+const FRONTEND_KEYS = new Set(['path', 'navLabel', 'keepAlive', 'icon']);
+const MENU_LABEL_MAX = 40;
+const MENU_PATH_RE = /^\/(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]+(?:\/[A-Za-z0-9\-._~!$&'()*+,;=:@]+)*)?\/?$/;
+
+test('the viewer page: a frontend cc accepts, named Code Atlas, kept alive', () => {
+  for (const k of Object.keys(manifest.frontend)) assert.ok(FRONTEND_KEYS.has(k), `frontend.${k}`);
+  assert.deepEqual(manifest.frontend, { path: '/', navLabel: 'Code Atlas', keepAlive: true });
+  const html = fs.readFileSync(path.join(ROOT, 'frontend/index.html'), 'utf8');
+  assert.match(html, /<title>Code Atlas<\/title>/);
+});
+
+test('menu items: an Atlas entry on project and worktree rows, inside cc\'s rules', () => {
+  assert.deepEqual(manifest.menuItems, [{ label: 'Atlas', scope: 'project', path: '/' }, { label: 'Atlas', scope: 'worktree', path: '/' }]);
+  for (const item of manifest.menuItems) {
+    assert.deepEqual(Object.keys(item).sort(), ['label', 'path', 'scope']);
+    assert.ok(item.label.trim().length > 0 && item.label.trim().length <= MENU_LABEL_MAX);
+    assert.match(item.path, MENU_PATH_RE);
+    assert.ok(!item.path.split('/').some((s) => s === '.' || s === '..'));
+  }
+});

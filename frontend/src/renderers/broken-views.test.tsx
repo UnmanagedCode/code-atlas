@@ -1,0 +1,45 @@
+// A view that parses but breaks the schema (missing lists) still renders: a message or what is usable, never a crash.
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { ViewProblems } from '@/components/ViewProblems';
+import { viewContext } from '@/lib/context';
+import type { Problem, ViewDoc, ViewReply } from '@/lib/types';
+import { FlowView } from './flow/FlowView';
+import MapView from './map/MapView';
+import type { RendererProps } from './types';
+
+const PROBLEM: Problem = { severity: 'error', code: 'FIELD_REQUIRED', file: 'views/v.json', path: '$.nodes', message: 'nodes is required' };
+
+function props(view: unknown, elements: ViewReply['elements'] = []): RendererProps {
+  const reply: ViewReply = {
+    atlas: { scope: 'project', project: 'shop', worktree: null, root: '/srv/shop', mode: 'in-tree' },
+    view: view as ViewDoc, source: null, elements,
+    status: { id: 'v', status: 'invalid', verifiedAt: null, elements: elements.map((e) => ({ ref: e.id, status: 'ok' })), anchors: [], problems: [PROBLEM] },
+  };
+  return { reply, ctx: viewContext(reply), docs: new Map(elements.map((e) => [e.id, e])), selected: undefined, onActivate: vi.fn(), drillTitle: () => null };
+}
+
+describe('schema-invalid views', () => {
+  it('a map with no nodes shows a message instead of crashing', () => {
+    render(<MapView {...props({ id: 'v', title: 'Broken map', tier: 'schema', type: 'map' })} />);
+    expect(screen.getByRole('heading', { name: 'This map shows no elements' })).toBeTruthy();
+  });
+
+  it('a flow with no steps still draws its participants', () => {
+    render(<FlowView {...props({ id: 'v', title: 'Broken flow', tier: 'schema', type: 'flow', participants: ['api'] }, [{ id: 'api', kind: 'service', name: 'Order API' }])} />);
+    expect(screen.getByRole('region', { name: 'Broken flow: flow' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Order API/ })).toBeTruthy();
+  });
+
+  it('a flow with neither participants nor steps renders an empty stage', () => {
+    render(<FlowView {...props({ id: 'v', title: 'Empty flow', tier: 'schema', type: 'flow' })} />);
+    expect(screen.getByRole('region', { name: 'Empty flow: flow' })).toBeTruthy();
+  });
+
+  it('the view page lists the view\'s problems', () => {
+    render(<ViewProblems problems={[PROBLEM]} />);
+    const strip = screen.getByRole('region', { name: 'View problems' });
+    expect(strip.textContent).toContain('FIELD_REQUIRED');
+    expect(strip.textContent).toContain('nodes is required');
+  });
+});

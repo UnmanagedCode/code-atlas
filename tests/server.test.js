@@ -8,7 +8,8 @@ import { startApp } from './_fixtures.js';
 
 test('health answers 200; other routes 404; wrong methods 405', async (t) => {
   const app = await startApp(t);
-  assert.deepEqual(await app.raw('GET', '/api/health'), { status: 200, body: { ok: true } });
+  const health = await app.raw('GET', '/api/health');
+  assert.deepEqual([health.status, health.body], [200, { ok: true }]);
   assert.equal((await app.raw('POST', '/api/health')).status, 405);
   assert.equal((await app.raw('GET', '/api/mcp')).status, 405);
   assert.equal((await app.raw('GET', '/nope')).status, 404);

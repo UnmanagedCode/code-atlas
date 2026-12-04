@@ -1,0 +1,72 @@
+// What the shapes, badges and arrows mean: in the header's popover and docked on the stage.
+import { KIND_INFO, KIND_LIST } from '@/theme/kinds';
+import { STATUS_INFO } from '@/theme/status';
+import type { ViewStatusName } from '@/lib/types';
+import { StatusBadge } from './StatusBadge';
+
+const STALE_SHOWN: ViewStatusName[] = ['changed', 'missing', 'ambiguous'];
+const CALM: ViewStatusName[] = ['unverified', 'unreachable', 'unsupported', 'invalid'];
+const h = 'mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase';
+
+function Arrow({ kind }: { kind: 'sync' | 'async' | 'reply' }) {
+  return (
+    <svg width="44" height="10" aria-hidden className="shrink-0 overflow-visible text-muted-foreground">
+      <line x1="1" y1="5" x2="40" y2="5" stroke="currentColor" strokeWidth="1.5" strokeDasharray={kind === 'reply' ? '4 3' : undefined} />
+      {kind === 'sync' ? <path d="M35 1 L42 5 L35 9 Z" fill="currentColor" /> : <path d="M35 1 L42 5 L35 9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />}
+    </svg>
+  );
+}
+
+export function LegendContent({ tier }: { tier?: 'map' | 'flow' | null }) {
+  return (
+    <div className="space-y-4 text-xs">
+      <section>
+        <h3 className={h}>Elements</h3>
+        <ul className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+          {KIND_LIST.map((k) => (
+            <li key={k} title={KIND_INFO[k].description}>
+              <div className="atlas-node" data-kind={k} data-size="sm"><span className="atlas-node-name">{KIND_INFO[k].label}</span></div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section>
+        <h3 className={h}>Stale: the code moved on</h3>
+        {/* Two columns: the badge column takes the widest badge, whatever the font. */}
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5">
+          {STALE_SHOWN.map((s) => (
+            <div key={s} className="contents"><dt><StatusBadge status={s} className="w-full justify-start" /></dt><dd className="text-muted-foreground">{STATUS_INFO[s].meaning}</dd></div>
+          ))}
+        </dl>
+      </section>
+      <section>
+        <h3 className={h}>Other statuses</h3>
+        {/* Two columns: the badge column takes the widest badge, whatever the font. */}
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5">
+          {CALM.map((s) => (
+            <div key={s} className="contents"><dt><StatusBadge status={s} className="w-full justify-start" /></dt><dd className="text-muted-foreground">{STATUS_INFO[s].meaning}</dd></div>
+          ))}
+        </dl>
+      </section>
+      {tier !== 'map' && (
+        <section>
+          <h3 className={h}>Flow steps</h3>
+          <ul className="space-y-1.5">
+            <li className="flex items-center gap-2"><Arrow kind="sync" /><span className="text-muted-foreground">sync: a call that waits</span></li>
+            <li className="flex items-center gap-2"><Arrow kind="async" /><span className="text-muted-foreground">async: fire and forget</span></li>
+            <li className="flex items-center gap-2"><Arrow kind="reply" /><span className="text-muted-foreground">reply: the answer back</span></li>
+          </ul>
+        </section>
+      )}
+      {tier !== 'flow' && (
+        <section>
+          <h3 className={h}>Map groups</h3>
+          <div className="grid grid-cols-2 gap-2">
+            <div className="atlas-group h-12 !p-0"><span className="atlas-group-label">Boundary</span></div>
+            <div className="atlas-group h-12 !p-0" data-kind="layer"><span className="atlas-group-label">Layer</span></div>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}

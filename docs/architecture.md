@@ -5,15 +5,19 @@ Internals: components, request lifecycle, on-disk state, test patterns. Contract
 ## Components
 
 ```
-server.js                 start(): createServer(...).listen(port, '127.0.0.1'), EADDRINUSE retry
+server.js                 start(): createServer(...).listen(port, '127.0.0.1'), EADDRINUSE retry; logs an unbuilt UI
 src/config.js             readConfig(): the only reader of process.env (PORT, CONDUCTOR_URL, CONDUCTOR_PLUGIN_DATA_DIR)
-src/app.js                createServer({ccUrl, dataDir, now}): GET /api/health, POST /api/mcp
+src/app.js                createServer({ccUrl, dataDir, now, distDir}): wiring only; health, MCP, REST/canvas, static, 404
+src/http/rest.js          restHandler: GET api/atlases, api/atlas, api/view, api/check, canvas
+src/http/canvasDoc.js     CANVAS_CSP, composeCanvas, canvasError
+src/http/static.js        DEFAULT_DIST, ASSET_RE, serveAsset, uiBuilt: frontend/dist, realpath-confined
+src/http/headers.js       VIEWER_CSP, SECURITY_HEADERS (on every response)
 src/mcp/handle.js         envelope → {status, body}
 src/mcp/tools.js          tool name → {run, text}
 src/mcp/text.js           text views of each reply
-src/ops.js                createOps: readAtlas, getView, putElements, putView, remove, check — the one implementation
+src/ops.js                createOps: readAtlas, getView, putElements, putView, remove, check, listAtlases, viewSource — the one implementation
 src/target.js             resolveTarget: which atlas a call means
-src/cc/                   fetch (ccFetch), exec (POST /api/exec form A), instances (GET /api/instances)
+src/cc/                   fetch (ccFetch), exec (POST /api/exec form A), instances (GET /api/instances), projects (GET /api/projects)
 src/store/ops.sh          target-side helper: read-atlas, read-files, write, delete, head
 src/store/opsScript.js    OPS_SCRIPT, runOp, EXIT_REFUSALS, frame parsers
 src/store/execStore.js    project atlas over exec
@@ -33,6 +37,32 @@ src/limits.js             every cap
 src/refusals.js           CODES, Refusal
 ```
 
+## The viewer (`frontend/`)
+
+A React page (Vite, Tailwind 4, radix-ui, lucide), built into `frontend/dist` and served by the backend. It imports the backend's pure model modules through the `@shared` alias (`src/model/schema.js`, `src/model/anchorString.js`, `src/anchors/drift.js`), so kinds, statuses and the anchor string form have one source.
+
+```
+frontend/
+  index.html                bridge → host theme → theme-init.js → entry
+  vite.config.ts            the page; vite.toolkit.config.ts the canvas toolkit (IIFE into dist/toolkit/)
+  public/theme-init.js      standalone only: the OS theme
+  src/
+    App.tsx, main.tsx, index.css
+    theme/                  cc-theme-fallback.css (cc's tokens, @layer base), atlas.css (the shared look), kinds, status, mermaidTheme
+    lib/                    route (query-string state), api (relative REST URLs), context (viewContext), activate (the click rule),
+                            host (window.codeAtlasHost), derive (counts and lists), types
+    state/                  atlasStore (atlas list, per-session probes, check and view loads, re-check), appContext
+    components/             AppShell, Header, AtlasTree, AtlasTabs, Inspector, Legend, NodeBox, ZoomStage, StatusBadge, EmptyState,
+                            ViewProblems (the shown view's schema problems), ui/*
+    pages/                  Landing, AtlasOverview, ViewPage, ElementPage
+    renderers/              map (React Flow over elkjs in a worker), flow (layoutFlow, deterministic), sketch (Mermaid), canvas (iframe)
+    toolkit/                atlas.ts + atlas.css → dist/toolkit/atlas.js, atlas.css
+```
+
+- **Data flow:** `api/atlases` once; then each reachable project's main checkout and the cross atlas are probed with `api/atlas`, `PROBE_CONCURRENCY` at a time (worktrees when their project row is expanded), cached for the session. Selecting an atlas loads its `api/check`; selecting a view its `api/view`. Nothing polls: Re-check (and a `popstate` from cc) reloads the atlas, its check and the shown view, then fires the host's `onUpdate`.
+- **Map layout** runs ELK in a web worker (`renderers/map/elk.ts`) with fixed options (`LAYOUT_OPTIONS`), after the page's fonts load: edge labels are measured in the rendered font (`edgeTextMeasurer`, a canvas `measureText`). Results are cached by view id and a hash of the view, so a re-check never re-lays out. The first view fits the whole map (`fitted`, down to `MIN_ZOOM`).
+- **Build:** `npm install` runs `prepare`, which builds the page and then the toolkit. Unbuilt, the backend still serves the tools and health; the page answers 503.
+
 ## Store interface
 
 Both stores answer the same calls, so `src/ops.js` never knows which it has:
@@ -47,7 +77,8 @@ Both stores answer the same calls, so `src/ops.js` never knows which it has:
 
 ## Request lifecycle
 
-1. **Envelope** (`handle`): format check, tool lookup, refusal → 200 `{error, code}`.
+0. **Routing** (`createServer`): `/api/health`, `/api/mcp`, the REST and canvas routes (`restHandler`: query → arguments, refusal → `CODES` status), then static files (`serveAsset`), else 404. Every response gets `SECURITY_HEADERS`.
+1. **Envelope** (`handle`, MCP only): format check, tool lookup, refusal → 200 `{error, code}`.
 2. **Target** (`resolveTarget`): `atlas`/`project`/`worktree` arguments, else the caller's session row.
 3. **Store**: `readAll()` once per call → `fromFiles` → `{meta, elements, views, problems}`.
 4. **Model**: `validateAtlas`. In the cross atlas, `project:id` refs are first loaded from each project's main checkout (`loadExternal`), one read per project.
@@ -69,10 +100,29 @@ No other state: the backend holds no cache between calls beyond the loaded gramm
 
 ## Tests
 
-`npm test` runs `node --test "tests/*.test.js"`; `npm run typecheck` runs `tsc` with `checkJs` over `server.js` and `src/`.
+`npm test` runs `node --test "tests/*.test.js"`, then the viewer's vitest suite (`frontend/src/**/*.test.ts(x)`, happy-dom); `npm run test:web` runs only the latter. `npm run typecheck` runs `tsc` with `checkJs` over `server.js` and `src/`, then over `frontend/`.
 
 - **Fake cc** (`tests/_fakeCc.js`, from the code-editor plugin): serves `GET /api/projects`, `/api/projects/:name/worktrees`, `/api/instances` and form-A `POST /api/exec`, running argv for real in temp checkouts. A project with `system` other than `local` is emulated as remote: the path `GET /api/projects` reports does not exist locally, its environment is replaced, and stdin is staged through a file. Exec still runs in the real local directory, and `ops.sh` echoes it as the root, so the fake cannot catch a backend reading that root with `node:fs`: **`tests/no-local-fs.test.js` is the real guard** against local file access.
 - **Fixtures** (`tests/_fixtures.js`): temp git repos with JS/TS/TSX/Python sources (`makeRepo`, `addWorktree`), and `startApp`, which builds the app with an explicit `ccUrl`, `dataDir` and a fixed clock.
 - **No test** spawns `server.js`, reads `PROJECTS_ROOT`, or uses the real data dir; `tests/config.test.js` pins `process.env` to `src/config.js`.
 - **Store contract** (`tests/store.test.js`): one suite over execStore (local and emulated-remote) and fsStore.
 - **Output schemas** (`tests/mcp.test.js`): every json reply is validated against its manifest `outputSchema` with `tests/_jsonSchemaSubset.js`, a port of cc's validator.
+- **REST** (`tests/rest.test.js`): every REST reply deep-equals the MCP tool's for the same target; `api/check` refuses `stamp` and leaves the atlas byte-identical; `api/atlases` makes no exec call.
+- **Guards by inspection:** `tests/style-guard.test.js` (the fallback tokens are complete, every kind and status has its token and rule, no literal colour in `frontend/src`; with `CC_CHECKOUT` set to a code-conductor checkout, the fallback equals cc's `web/src/themeTokens.css`), `tests/frontend-guard.test.js` (head order, relative URLs, the Mermaid SVG as the only injected markup, no hash writes, an unsandboxed canvas frame).
+
+## Visual harness (`harness/playwright/`)
+
+Drives the built viewer in headless Chromium through code-playwright's helpers, against a seeded fixture world.
+
+| File | Role |
+|---|---|
+| `resolve.mjs` | finds code-playwright under `$CC_PROJECTS_ROOT/.plugins/` |
+| `seed.mjs` | `seedWorld(dir)`: temp git repos (`shop` with a worktree, `samples`, `billing` without an atlas, `ledger` whose machine is down) behind the fake cc, atlases written through `createOps`, stamped, then drifted (one symbol edited, one deleted), plus a cross atlas |
+| `serve.mjs` | the child `bootServer` spawns: seeds `$ATLAS_HARNESS_DIR`, starts `server.js` on `$PORT` |
+| `host.mjs` | a stand-in cc page for embedded scenarios: cc's real `pluginBridge.js`, a `/pluginTheme.css` composed from cc's tokens and Geist fonts, a proxy to the backend under `/plugins/code-atlas/`; records the bridge's `openLink` and `route` messages |
+| `run.mjs` | runs each `scenarios/*.mjs` (or those named) in light and in dark |
+| `scenarios/` | `golden` (the whole page, embedded), `deeplink` (menu keys, deep links, cross drill, cc `navigate`, phone width), `sketch-ids` (the Mermaid id table), `sizes` (standalone, so in the wider fallback font: no horizontal overflow at 320, 375 and 768 on the overview, map and canvas routes, no overlapping canvas cards at 375, the whole map inside the stage at 1280×300, the legend inside the window, the zoom controls clear of the Inspector, the tabs inside their list) |
+
+- **Run:** `npm run prepare`, then `CC_PROJECTS_ROOT=<projects root> npm run harness [scenario…]`. Embedded scenarios also need a code-conductor checkout with its `node_modules` (`CC_CHECKOUT`, else `$CC_PROJECTS_ROOT/code-conductor`).
+- A scenario fails on a CSP violation, a page or console error, a request to another origin, or a response ≥ 400 it does not expect (the downed `ledger`'s 502s are expected; standalone, so are the two host URLs' 404s).
+- Screenshots: `harness/playwright/out/<scenario>-<NN>-<step>-<light|dark>.png` (ignored by git).

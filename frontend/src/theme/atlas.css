@@ -1,0 +1,395 @@
+/* The shared visual vocabulary of every atlas picture: element shapes per kind, stale badges, edges, groups and links.
+   Imported by the viewer (index.css) and by the canvas toolkit (toolkit/atlas.css), so a canvas looks exactly like a map.
+   Every colour derives from cc's theme tokens; light and dark follow cc. Canvas authors use the classes in
+   docs/canvas.md → CSS vocabulary. */
+
+@layer base {
+  :root {
+    /* Per kind (KINDS, src/model/schema.js). */
+    --atlas-kind-actor: var(--primary);
+    --atlas-kind-ui: var(--info);
+    --atlas-kind-service: var(--plan);
+    --atlas-kind-module: color-mix(in oklab, var(--info) 30%, var(--muted-foreground));
+    --atlas-kind-store: color-mix(in oklab, var(--info) 50%, var(--success));
+    --atlas-kind-queue: color-mix(in oklab, var(--plan) 50%, var(--primary));
+    --atlas-kind-external: var(--muted-foreground);
+
+    /* Per status (VIEW_STATUSES, src/anchors/drift.js). */
+    --atlas-status-invalid: var(--destructive);
+    --atlas-status-missing: var(--destructive);
+    --atlas-status-ambiguous: color-mix(in oklab, var(--destructive) 45%, var(--warning));
+    --atlas-status-changed: var(--warning);
+    --atlas-status-unreachable: var(--muted-foreground);
+    --atlas-status-unsupported: var(--muted-foreground);
+    --atlas-status-unverified: var(--muted-foreground);
+    --atlas-status-ok: var(--success);
+
+    --atlas-edge: color-mix(in oklab, var(--muted-foreground) 70%, var(--background));
+    --atlas-group-stroke: color-mix(in oklab, var(--muted-foreground) 38%, transparent);
+    --atlas-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 8%, transparent), 0 2px 8px -2px color-mix(in oklab, var(--foreground) 8%, transparent);
+    --atlas-font: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+    --atlas-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+    /* Link ink: cc's primary darkened toward the foreground, so link text passes WCAG AA (4.5:1) on cc's surfaces in
+       both themes (primary itself is about 3.2:1 on light). */
+    --atlas-link: color-mix(in oklab, var(--primary) 66%, var(--foreground));
+
+    /* Lucide glyphs, used as CSS masks so they take any token colour. */
+    --atlas-glyph-user: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E");
+    --atlas-glyph-app-window: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='4' width='20' height='16' rx='2'/%3E%3Cpath d='M14 4v4'/%3E%3Cpath d='M18 4v4'/%3E%3Cpath d='M2 8h20'/%3E%3C/svg%3E");
+    --atlas-glyph-server: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='8' x='2' y='2' rx='2' ry='2'/%3E%3Crect width='20' height='8' x='2' y='14' rx='2' ry='2'/%3E%3Cline x1='6' x2='6.01' y1='6' y2='6'/%3E%3Cline x1='6' x2='6.01' y1='18' y2='18'/%3E%3C/svg%3E");
+    --atlas-glyph-package: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z'/%3E%3Cpath d='M12 22V12'/%3E%3Cpolyline points='3.29 7 12 12 20.71 7'/%3E%3Cpath d='m7.5 4.27 9 5.15'/%3E%3C/svg%3E");
+    --atlas-glyph-database: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='12' cy='5' rx='9' ry='3'/%3E%3Cpath d='M3 5v14a9 3 0 0 0 18 0V5'/%3E%3Cpath d='M3 12a9 3 0 0 0 18 0'/%3E%3C/svg%3E");
+    --atlas-glyph-list-end: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 5H3'/%3E%3Cpath d='M16 12H3'/%3E%3Cpath d='M9 19H3'/%3E%3Cpath d='m16 16-3 3 3 3'/%3E%3Cpath d='M21 5v12a2 2 0 0 1-2 2h-6'/%3E%3C/svg%3E");
+    --atlas-glyph-globe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E");
+    --atlas-glyph-file-diff: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z'/%3E%3Cpath d='M9 10h6'/%3E%3Cpath d='M12 13V7'/%3E%3Cpath d='M9 17h6'/%3E%3C/svg%3E");
+    --atlas-glyph-unlink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13'/%3E%3Cpath d='m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11'/%3E%3Cpath d='M17 20v2'/%3E%3Cpath d='M2 7h2'/%3E%3Cpath d='M20 17h2'/%3E%3Cpath d='M7 2v2'/%3E%3C/svg%3E");
+    --atlas-glyph-split: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3h5v5'/%3E%3Cpath d='M8 3H3v5'/%3E%3Cpath d='M12 22v-8.3a4 4 0 0 0-1.172-2.872L3 3'/%3E%3Cpath d='m15 9 6-6'/%3E%3C/svg%3E");
+    --atlas-glyph-cloud-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.94 5.274A7 7 0 0 1 15.71 10h1.79a4.5 4.5 0 0 1 4.222 6.057'/%3E%3Cpath d='M18.796 18.81A4.5 4.5 0 0 1 17.5 19H9A7 7 0 0 1 5.79 5.78'/%3E%3Cpath d='m2 2 20 20'/%3E%3C/svg%3E");
+    --atlas-glyph-circle-dashed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.1 2.182a10 10 0 0 1 3.8 0'/%3E%3Cpath d='M13.9 21.818a10 10 0 0 1-3.8 0'/%3E%3Cpath d='M17.609 3.721a10 10 0 0 1 2.69 2.7'/%3E%3Cpath d='M2.182 13.9a10 10 0 0 1 0-3.8'/%3E%3Cpath d='M20.279 17.609a10 10 0 0 1-2.7 2.69'/%3E%3Cpath d='M21.818 10.1a10 10 0 0 1 0 3.8'/%3E%3Cpath d='M3.721 6.391a10 10 0 0 1 2.7-2.69'/%3E%3Cpath d='M6.391 20.279a10 10 0 0 1-2.69-2.7'/%3E%3C/svg%3E");
+    --atlas-glyph-circle-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m16 9-5.5 5.5L8 12'/%3E%3C/svg%3E");
+    --atlas-glyph-octagon-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16h.01'/%3E%3Cpath d='M12 8v4'/%3E%3Cpath d='M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z'/%3E%3C/svg%3E");
+    --atlas-glyph-layers: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z'/%3E%3Cpath d='M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12'/%3E%3Cpath d='M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17'/%3E%3C/svg%3E");
+    --atlas-glyph-box-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3a2 2 0 0 0-2 2'/%3E%3Cpath d='M19 3a2 2 0 0 1 2 2'/%3E%3Cpath d='M21 19a2 2 0 0 1-2 2'/%3E%3Cpath d='M5 21a2 2 0 0 1-2-2'/%3E%3Cpath d='M9 3h1'/%3E%3Cpath d='M9 21h1'/%3E%3Cpath d='M14 3h1'/%3E%3Cpath d='M14 21h1'/%3E%3Cpath d='M3 9v1'/%3E%3Cpath d='M21 9v1'/%3E%3Cpath d='M3 14v1'/%3E%3Cpath d='M21 14v1'/%3E%3C/svg%3E");
+    --atlas-glyph-circle-slash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cline x1='9' x2='15' y1='15' y2='9'/%3E%3C/svg%3E");
+  }
+}
+
+@layer components {
+  /* ── Status: one custom property every status-bearing piece reads. ───────────────────────────────────────────── */
+  [data-status='invalid'], [data-atlas-status='invalid'] { --atlas-status: var(--atlas-status-invalid); --atlas-status-glyph: var(--atlas-glyph-octagon-alert); }
+  [data-status='missing'], [data-atlas-status='missing'] { --atlas-status: var(--atlas-status-missing); --atlas-status-glyph: var(--atlas-glyph-unlink); }
+  [data-status='ambiguous'], [data-atlas-status='ambiguous'] { --atlas-status: var(--atlas-status-ambiguous); --atlas-status-glyph: var(--atlas-glyph-split); }
+  [data-status='changed'], [data-atlas-status='changed'] { --atlas-status: var(--atlas-status-changed); --atlas-status-glyph: var(--atlas-glyph-file-diff); }
+  [data-status='unreachable'], [data-atlas-status='unreachable'] { --atlas-status: var(--atlas-status-unreachable); --atlas-status-glyph: var(--atlas-glyph-cloud-off); }
+  [data-status='unsupported'], [data-atlas-status='unsupported'] { --atlas-status: var(--atlas-status-unsupported); --atlas-status-glyph: var(--atlas-glyph-circle-slash); }
+  [data-status='unverified'], [data-atlas-status='unverified'] { --atlas-status: var(--atlas-status-unverified); --atlas-status-glyph: var(--atlas-glyph-circle-dashed); }
+  [data-status='ok'], [data-atlas-status='ok'] { --atlas-status: var(--atlas-status-ok); --atlas-status-glyph: var(--atlas-glyph-circle-check); }
+
+  /* ── Badge: a status pill. The toolkit appends one to every stale element and anchor. ─────────────────────────── */
+  .atlas-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    box-sizing: border-box;
+    height: 18px;
+    padding: 0 7px 0 5px;
+    border: 1px solid color-mix(in oklab, var(--atlas-status, var(--muted-foreground)) 70%, transparent);
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--atlas-status, var(--muted-foreground)) 16%, var(--card));
+    color: color-mix(in oklab, var(--atlas-status, var(--muted-foreground)) 62%, var(--foreground));
+    font: 600 10.5px/1 var(--atlas-font);
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    vertical-align: middle;
+    text-decoration: none;
+  }
+  .atlas-badge::before {
+    content: '';
+    flex: none;
+    width: 12px;
+    height: 12px;
+    background: currentColor;
+    mask: var(--atlas-status-glyph) center / contain no-repeat;
+  }
+
+  /* ── Dot: an 8px status marker for lists. Hollow while unverified. ────────────────────────────────────────────── */
+  .atlas-dot {
+    display: inline-block;
+    flex: none;
+    box-sizing: border-box;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--atlas-status, var(--muted-foreground));
+  }
+  .atlas-dot[data-status='unverified'], .atlas-dot[data-status='unsupported'], .atlas-dot[data-status='unreachable'] {
+    background: transparent;
+    border: 1.5px solid var(--atlas-status);
+  }
+
+  /* ── Node: an element box. data-kind picks shape, colour and glyph. ───────────────────────────────────────────── */
+  .atlas-node {
+    --atlas-kind: var(--atlas-kind-module);
+    --atlas-kind-glyph: var(--atlas-glyph-package);
+    --atlas-node-fill: color-mix(in oklab, var(--atlas-kind) 9%, var(--card));
+    --atlas-node-stroke: color-mix(in oklab, var(--atlas-kind) 50%, var(--border));
+    --atlas-icon-tile: color-mix(in oklab, var(--atlas-kind) 18%, var(--card));
+    --atlas-tile-left: 9px;
+    --atlas-tile: 28px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    box-sizing: border-box;
+    /* No min-width: a node shrinks with its container (a canvas author's grid); its text ellipsizes. */
+    min-width: 0;
+    max-width: 240px;
+    min-height: 46px;
+    padding: 7px 12px 7px calc(var(--atlas-tile-left) + var(--atlas-tile) + 10px);
+    border: 1.5px solid var(--atlas-node-stroke);
+    border-radius: 10px;
+    background-color: var(--atlas-node-fill);
+    box-shadow: var(--atlas-shadow);
+    color: var(--foreground);
+    font: 600 13px/1.3 var(--atlas-font);
+    text-align: left;
+    transition: border-color 120ms, box-shadow 120ms;
+  }
+  .atlas-node::before, .atlas-node::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: var(--atlas-tile-left);
+    width: var(--atlas-tile);
+    height: var(--atlas-tile);
+    margin-top: calc(var(--atlas-tile) / -2);
+  }
+  .atlas-node::before { border-radius: 7px; background: var(--atlas-icon-tile); }
+  .atlas-node::after {
+    background: var(--atlas-kind);
+    mask: var(--atlas-kind-glyph) center / 16px 16px no-repeat;
+  }
+  .atlas-node-name {
+    display: block;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .atlas-node-meta {
+    display: block;
+    overflow: hidden;
+    margin-top: 1px;
+    color: var(--muted-foreground);
+    font-size: 11px;
+    font-weight: 450;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .atlas-node[data-kind='actor'] {
+    --atlas-kind: var(--atlas-kind-actor);
+    --atlas-kind-glyph: var(--atlas-glyph-user);
+    border-radius: 999px;
+    padding-right: 18px;
+  }
+  .atlas-node[data-kind='actor']::before { border-radius: 50%; }
+
+  .atlas-node[data-kind='ui'] {
+    --atlas-kind: var(--atlas-kind-ui);
+    --atlas-kind-glyph: var(--atlas-glyph-app-window);
+    border-top: 7px solid color-mix(in oklab, var(--atlas-kind) 75%, var(--card));
+    border-radius: 8px;
+    padding-top: 4px;
+  }
+  .atlas-node[data-kind='ui']::before, .atlas-node[data-kind='ui']::after { margin-top: calc(var(--atlas-tile) / -2 - 2px); }
+
+  .atlas-node[data-kind='service'] {
+    --atlas-kind: var(--atlas-kind-service);
+    --atlas-kind-glyph: var(--atlas-glyph-server);
+    --atlas-tile-left: 12px;
+    border-radius: 10px;
+    box-shadow: inset 4px 0 0 var(--atlas-kind), var(--atlas-shadow);
+  }
+
+  .atlas-node[data-kind='module'] {
+    --atlas-kind: var(--atlas-kind-module);
+    --atlas-kind-glyph: var(--atlas-glyph-package);
+    --atlas-tile-left: 15px;
+    border-radius: 4px;
+    /* Two UML component tabs on the left edge. */
+    background-image:
+      linear-gradient(var(--atlas-node-stroke), var(--atlas-node-stroke)),
+      linear-gradient(var(--atlas-node-stroke), var(--atlas-node-stroke));
+    background-size: 8px 5px, 8px 5px;
+    background-position: 0 calc(50% - 7px), 0 calc(50% + 7px);
+    background-repeat: no-repeat;
+  }
+
+  .atlas-node[data-kind='store'] {
+    --atlas-kind: var(--atlas-kind-store);
+    --atlas-kind-glyph: var(--atlas-glyph-database);
+    --atlas-cap: 11px;
+    border-radius: 50% / 13px;
+    padding-top: 22px;
+    padding-bottom: 10px;
+    /* The cylinder's top: a tinted cap closed by the lower arc of the top ellipse. Only the lower arc is drawn, so it
+       never meets the curved border. */
+    background-image:
+      radial-gradient(50% var(--atlas-cap) at 50% 0, var(--atlas-icon-tile) calc(100% - 1.5px), var(--atlas-node-stroke) calc(100% - 1.5px), var(--atlas-node-stroke) 100%, transparent calc(100% + 0.5px)),
+      linear-gradient(var(--atlas-icon-tile), var(--atlas-icon-tile));
+    background-size: 100% calc(var(--atlas-cap) + 2px), 100% var(--atlas-cap);
+    background-position: 0 var(--atlas-cap), 0 0;
+    background-repeat: no-repeat;
+  }
+  .atlas-node[data-kind='store']::before, .atlas-node[data-kind='store']::after { margin-top: calc(var(--atlas-tile) / -2 + 6px); }
+
+  .atlas-node[data-kind='queue'] {
+    --atlas-kind: var(--atlas-kind-queue);
+    --atlas-kind-glyph: var(--atlas-glyph-list-end);
+    border-radius: 12px / 50%;
+    padding-right: 30px;
+    /* The pipe's open right end. */
+    background-image: radial-gradient(10px 50% at 50% 50%, var(--atlas-icon-tile) calc(100% - 1.5px), var(--atlas-node-stroke) calc(100% - 1.5px), var(--atlas-node-stroke) 100%, transparent 100%);
+    background-size: 21px 100%;
+    background-position: right 1px center;
+    background-repeat: no-repeat;
+  }
+
+  .atlas-node[data-kind='external'] {
+    --atlas-kind: var(--atlas-kind-external);
+    --atlas-kind-glyph: var(--atlas-glyph-globe);
+    --atlas-node-fill: color-mix(in oklab, var(--muted) 70%, var(--card));
+    border-style: dashed;
+    box-shadow: none;
+  }
+
+  /* Small nodes: the legend and compact headers. */
+  .atlas-node[data-size='sm'] {
+    --atlas-tile: 20px;
+    --atlas-tile-left: 6px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 4px 10px 4px calc(var(--atlas-tile-left) + var(--atlas-tile) + 7px);
+    font-size: 12px;
+  }
+  .atlas-node[data-size='sm']::after { mask-size: 12px 12px; }
+  .atlas-node[data-size='sm'][data-kind='service'] { --atlas-tile-left: 9px; box-shadow: inset 3px 0 0 var(--atlas-kind), var(--atlas-shadow); }
+  .atlas-node[data-size='sm'][data-kind='module'] { --atlas-tile-left: 11px; background-size: 6px 4px, 6px 4px; background-position: 0 calc(50% - 5px), 0 calc(50% + 5px); }
+  .atlas-node[data-size='sm'][data-kind='store'] { --atlas-cap: 6px; border-radius: 50% / 8px; padding-top: 12px; padding-bottom: 5px; }
+  .atlas-node[data-size='sm'][data-kind='store']::before, .atlas-node[data-size='sm'][data-kind='store']::after { margin-top: calc(var(--atlas-tile) / -2 + 3px); }
+  .atlas-node[data-size='sm'][data-kind='queue'] { padding-right: 22px; background-size: 15px 100%; background-image: radial-gradient(7px 50% at 50% 50%, var(--atlas-icon-tile) calc(100% - 1.5px), var(--atlas-node-stroke) calc(100% - 1.5px), var(--atlas-node-stroke) 100%, transparent 100%); }
+  .atlas-node[data-size='sm'][data-kind='ui'] { border-top-width: 5px; padding-top: 3px; }
+
+  /* Status on a node: stale ones get an outline and a corner badge; the rest stay calm on diagrams. */
+  .atlas-node[data-atlas-status='missing'], .atlas-node[data-atlas-status='ambiguous'], .atlas-node[data-atlas-status='changed'], .atlas-node[data-atlas-status='invalid'] {
+    outline: 2px solid color-mix(in oklab, var(--atlas-status) 80%, transparent);
+    outline-offset: 2px;
+  }
+  .atlas-node > .atlas-badge {
+    position: absolute;
+    top: -10px;
+    right: -8px;
+    z-index: 1;
+    box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent);
+  }
+  /* An element a view shows that does not exist. */
+  .atlas-node[data-ghost] {
+    --atlas-kind: var(--destructive);
+    --atlas-kind-glyph: var(--atlas-glyph-unlink);
+    --atlas-node-fill: color-mix(in oklab, var(--destructive) 5%, var(--card));
+    border-style: dashed;
+    box-shadow: none;
+    background-image: none;
+  }
+  .atlas-node[data-ghost] .atlas-node-name { font-family: var(--atlas-mono); font-size: 12px; font-weight: 500; }
+
+  /* Drillable: a layers glyph in the bottom-right corner. */
+  .atlas-node[data-drill] { padding-right: 26px; }
+  .atlas-node[data-drill][data-size='sm'] { padding-right: 24px; }
+  .atlas-node[data-drill][data-size='sm'] > .atlas-drill { bottom: calc(50% - 6.5px); }
+  .atlas-node[data-drill] > .atlas-drill {
+    position: absolute;
+    right: 7px;
+    bottom: 6px;
+    width: 13px;
+    height: 13px;
+    background: color-mix(in oklab, var(--atlas-kind) 80%, var(--foreground));
+    mask: var(--atlas-glyph-layers) center / contain no-repeat;
+  }
+
+  /* ── Links: anything that opens code or drills. ─────────────────────────────────────────────────────────────────── */
+  .atlas-link { cursor: pointer; }
+  .atlas-link:focus { outline: none; }
+  .atlas-node.atlas-link:hover { --atlas-node-stroke: var(--atlas-kind); }
+  .atlas-node.atlas-link:focus-visible, .atlas-node[data-selected] {
+    --atlas-node-stroke: var(--atlas-kind);
+    box-shadow: 0 0 0 3px var(--ring), var(--atlas-shadow);
+  }
+  .atlas-node[data-kind='service'].atlas-link:focus-visible, .atlas-node[data-kind='service'][data-selected] { box-shadow: inset 4px 0 0 var(--atlas-kind), 0 0 0 3px var(--ring), var(--atlas-shadow); }
+  .atlas-link:not(.atlas-node) {
+    color: var(--atlas-link);
+    text-decoration: underline dotted;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  .atlas-link:not(.atlas-node):hover { text-decoration-style: solid; }
+  .atlas-link:not(.atlas-node):focus-visible { border-radius: 3px; box-shadow: 0 0 0 2px var(--ring); }
+  .atlas-link:not(.atlas-node) > .atlas-badge { margin-left: 5px; }
+
+  /* ── Edge label and group container. ───────────────────────────────────────────────────────────────────────────── */
+  .atlas-edge {
+    display: inline-block;
+    box-sizing: border-box;
+    max-width: 200px;
+    padding: 2px 7px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--card);
+    color: var(--foreground);
+    font: 500 11px/1.35 var(--atlas-font);
+    text-align: center;
+    box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 5%, transparent);
+  }
+  .atlas-edge-tech { display: block; color: var(--muted-foreground); font-weight: 450; font-size: 10.5px; }
+
+  .atlas-group {
+    position: relative;
+    box-sizing: border-box;
+    padding: 34px 16px 16px;
+    border: 1.5px dashed var(--atlas-group-stroke);
+    border-radius: 14px;
+    background: color-mix(in oklab, var(--muted) 35%, transparent);
+  }
+  .atlas-group[data-kind='layer'] {
+    border-color: transparent;
+    border-radius: 10px;
+    background: color-mix(in oklab, var(--muted) 70%, transparent);
+  }
+  .atlas-group-label {
+    position: absolute;
+    top: 10px;
+    left: 14px;
+    display: block;
+    box-sizing: border-box;
+    max-width: calc(100% - 28px);
+    overflow: hidden;
+    padding-left: 17px;
+    color: var(--muted-foreground);
+    font: 600 10.5px/12px var(--atlas-font);
+    letter-spacing: 0.07em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .atlas-group-label::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 12px;
+    height: 12px;
+    background: currentColor;
+    mask: var(--atlas-glyph-box-select) center / contain no-repeat;
+  }
+
+  /* ── Canvas document body (the composed canvas page) and its empty state. ─────────────────────────────────────── */
+  .atlas-canvas {
+    margin: 0;
+    padding: 24px;
+    background: var(--background);
+    color: var(--foreground);
+    font: 14px/1.5 var(--atlas-font);
+    -webkit-font-smoothing: antialiased;
+  }
+  /* In a canvas, nodes fill the author's layout and shrink with it. */
+  .atlas-canvas .atlas-node { min-width: 0; max-width: 100%; }
+  .atlas-empty {
+    margin: 48px auto;
+    max-width: 36rem;
+    color: var(--muted-foreground);
+    font: 14px/1.5 var(--atlas-font);
+    text-align: center;
+  }
+}

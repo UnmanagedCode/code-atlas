@@ -1,0 +1,153 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@xyflow/react/dist/base.css';
+@import './theme/cc-theme-fallback.css';
+@import './theme/atlas.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-plan: var(--plan);
+  --color-atlas-link: var(--atlas-link);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+}
+
+@layer components {
+  /* The diagram stage: a dot grid on the page background. */
+  .atlas-stage {
+    background-color: var(--background);
+    background-image: radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0);
+    background-size: 20px 20px;
+  }
+
+  /* React Flow, restyled to the atlas look. */
+  .atlas-map .react-flow__node { cursor: default; }
+  .atlas-map .react-flow__handle { opacity: 0; pointer-events: none; width: 1px; height: 1px; min-width: 0; min-height: 0; border: 0; }
+  .atlas-map .react-flow__edge-path { stroke: var(--atlas-edge); stroke-width: 1.5; }
+  .atlas-map .react-flow__edge.is-active .react-flow__edge-path { stroke: var(--primary); stroke-width: 2; }
+  .atlas-map .react-flow__attribution { display: none; }
+  .atlas-map .atlas-node--fixed { --atlas-tile: 32px; width: 224px; max-width: none; height: 60px; padding-left: calc(var(--atlas-tile-left) + var(--atlas-tile) + 11px); }
+  .atlas-map .atlas-node--fixed[data-kind='store'] { height: 80px; }
+  .atlas-map .atlas-node--fixed::after { mask-size: 18px 18px; }
+  .atlas-map .atlas-node--fixed .atlas-node-name { font-size: 15px; }
+  .atlas-map .atlas-node--fixed .atlas-node-meta { font-size: 12px; }
+  .atlas-map .atlas-edge { font-size: 12px; max-width: 220px; }
+  .atlas-map .atlas-edge-tech { font-size: 11.5px; }
+  .atlas-map .atlas-group { width: 100%; height: 100%; padding: 0; }
+  .atlas-map .react-flow__edgelabel-renderer .atlas-edge.is-active { border-color: var(--primary); }
+
+  /* Sketches: Mermaid's SVG, with mapped nodes tinted per kind and linked. */
+  .atlas-sketch svg { max-width: none !important; height: auto; overflow: visible; }
+  .atlas-sketch g[data-kind='actor'] { --atlas-kind: var(--atlas-kind-actor); }
+  .atlas-sketch g[data-kind='ui'] { --atlas-kind: var(--atlas-kind-ui); }
+  .atlas-sketch g[data-kind='service'] { --atlas-kind: var(--atlas-kind-service); }
+  .atlas-sketch g[data-kind='module'] { --atlas-kind: var(--atlas-kind-module); }
+  .atlas-sketch g[data-kind='store'] { --atlas-kind: var(--atlas-kind-store); }
+  .atlas-sketch g[data-kind='queue'] { --atlas-kind: var(--atlas-kind-queue); }
+  .atlas-sketch g[data-kind='external'] { --atlas-kind: var(--atlas-kind-external); }
+  .atlas-sketch g[data-kind] :is(rect, path, polygon, circle, ellipse):not(.atlas-sketch-badge *) {
+    fill: color-mix(in oklab, var(--atlas-kind) 12%, var(--card)) !important;
+    stroke: color-mix(in oklab, var(--atlas-kind) 60%, var(--border)) !important;
+    stroke-width: 1.5px !important;
+  }
+  .atlas-sketch .atlas-link { cursor: pointer; color: inherit; text-decoration: none; }
+  .atlas-sketch .atlas-link:hover :is(rect, path, polygon, circle, ellipse) { stroke: var(--primary) !important; }
+  .atlas-sketch .atlas-link:focus-visible { outline: none; }
+  .atlas-sketch .atlas-link:focus-visible :is(rect, path, polygon, circle, ellipse) { stroke: var(--primary) !important; stroke-width: 2.5px !important; }
+  .atlas-sketch g[data-atlas-status='changed'] :is(rect, path, polygon, circle, ellipse):not(.atlas-sketch-badge *),
+  .atlas-sketch g[data-atlas-status='missing'] :is(rect, path, polygon, circle, ellipse):not(.atlas-sketch-badge *),
+  .atlas-sketch g[data-atlas-status='ambiguous'] :is(rect, path, polygon, circle, ellipse):not(.atlas-sketch-badge *) {
+    stroke: var(--atlas-status) !important;
+    stroke-width: 2px !important;
+  }
+  .atlas-sketch-badge { overflow: visible; }
+
+  /* Flows. */
+  .atlas-flow-label {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    max-width: 180px;
+    padding: 0 4px 3px;
+    color: var(--foreground);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .atlas-flow-label .atlas-flow-note { display: block; color: var(--muted-foreground); font-style: italic; font-weight: 400; font-size: 11px; }
+  .atlas-flow-card {
+    position: absolute;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border: 1.5px solid color-mix(in oklab, var(--atlas-kind, var(--muted-foreground)) 55%, var(--border));
+    border-radius: 8px;
+    background: var(--card);
+    box-shadow: var(--atlas-shadow);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+  .atlas-flow-card[data-step-kind='async'] { border-style: dashed; }
+  .atlas-flow-card[data-step-kind='reply'] { border-style: dotted; background: color-mix(in oklab, var(--muted) 60%, var(--card)); }
+}
+
+/* The view's stage. With the Inspector open (w-80, over the right edge), the zoom controls move to its left; on a
+   stage too narrow to keep both, the Inspector covers the picture and the controls step aside. In the utilities layer
+   so these beat the controls' own position utilities (`right-3`) by specificity. */
+@layer utilities {
+  .atlas-view-stage { container-type: inline-size; }
+  .atlas-view-stage[data-inspector-open] .atlas-stage-controls { right: calc(20rem + 0.75rem); }
+  @container (width < 26rem) {
+    .atlas-view-stage[data-inspector-open] .atlas-stage-controls { display: none; }
+  }
+}

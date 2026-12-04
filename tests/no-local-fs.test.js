@@ -11,8 +11,14 @@ const sources = walk(SRC).filter((f) => f.endsWith('.js'));
 const rel = (f) => path.relative(SRC, f).split(path.sep).join('/');
 const importsFs = (text) => /from\s+['"](?:node:)?fs(?:\/promises)?['"]|require\(\s*['"](?:node:)?fs/.test(text);
 
-test('only the cross store and the helper loader import node:fs', () => {
-  assert.deepEqual(sources.filter((f) => importsFs(fs.readFileSync(f, 'utf8'))).map(rel).sort(), ['store/fsStore.js', 'store/opsScript.js']);
+test('only the cross store, the helper loader and the viewer\'s static server import node:fs', () => {
+  assert.deepEqual(sources.filter((f) => importsFs(fs.readFileSync(f, 'utf8'))).map(rel).sort(), ['http/static.js', 'store/fsStore.js', 'store/opsScript.js']);
+});
+
+test('the static server only reads, and only under the real dist directory', () => {
+  const text = fs.readFileSync(path.join(SRC, 'http/static.js'), 'utf8');
+  assert.deepEqual([...new Set(text.match(/fs\.\w+\(/g))].sort(), ['fs.readFile(', 'fs.realpath(', 'fs.stat(']);
+  assert.match(text, /real\.startsWith\(root \+ path\.sep\)/, 'every served file is confined to realpath(distDir)');
 });
 
 test('the helper loader reads exactly one file, relative to its own module URL', () => {

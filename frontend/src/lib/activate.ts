@@ -1,0 +1,53 @@
+// Element activation: the one click rule map nodes, flow participants, sketch nodes and canvas elements share
+// (docs/canvas.md → Toolkit behaviour): drill if the element has a drill view, else open its primary anchor in the
+// code editor, else just select it.
+import type { ViewContext } from './context';
+import type { Route } from './route';
+
+export interface Nav {
+  /** The current route. */
+  route: () => Route;
+  /** Navigates (pushState). */
+  go: (r: Route) => void;
+}
+
+/**
+ * Opens `href` (a `cc.internal` code-editor link) the way a link click does: cc's plugin bridge claims plain clicks on
+ * `cc.internal` links, whatever their target. `_blank` keeps the viewer when no bridge is there (standalone).
+ */
+export function openLink(href: string): void {
+  const a = document.createElement('a');
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.hidden = true;
+  document.body.appendChild(a);
+  try {
+    a.click();
+  } finally {
+    a.remove();
+  }
+}
+
+const atlasPart = (r: Route): Route => (r.atlas ? { atlas: r.atlas } : { project: r.project, ...(r.worktree ? { worktree: r.worktree } : {}) });
+
+/** Navigates to `ref`'s drill view, switching to its project's main checkout for a `<project>:<id>` element. False when it has none. */
+export function drill(ref: string, ctx: ViewContext, nav: Nav): boolean {
+  const d = ctx.elements[ref]?.drill;
+  if (!d) return false;
+  nav.go(d.project ? { project: d.project, view: d.view } : { ...atlasPart(nav.route()), view: d.view });
+  return true;
+}
+
+/** Selects `ref` in the current view (the Inspector shows it). */
+export function select(ref: string | undefined, nav: Nav): void {
+  const r = nav.route();
+  nav.go({ ...r, el: ref });
+}
+
+export function activateElement(ref: string, ctx: ViewContext, nav: Nav): void {
+  if (drill(ref, ctx, nav)) return;
+  const link = ctx.elements[ref]?.primary?.editorLink;
+  if (link) openLink(link);
+  select(ref, nav);
+}

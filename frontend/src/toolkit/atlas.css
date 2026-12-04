@@ -1,0 +1,4 @@
+/* The canvas toolkit's stylesheet (docs/canvas.md → CSS vocabulary): the fallback palette, then the vocabulary the
+   viewer itself uses. A canvas fragment's own unlayered styles win over both. */
+@import '../theme/cc-theme-fallback.css';
+@import '../theme/atlas.css';

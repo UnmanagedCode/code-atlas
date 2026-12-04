@@ -1,0 +1,58 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { activateElement, type Nav } from './activate';
+import type { ViewContext } from './context';
+import type { Route } from './route';
+
+const LINK = 'http://cc.internal/#plugin/code-editor/?ccPath=/r/src/api.js&ccLine=3';
+const ctx: ViewContext = {
+  elements: {
+    inner: { name: 'Inner', kind: 'service', status: 'ok', drill: { project: null, view: 'deep' }, primary: null },
+    far: { name: 'Far', kind: 'service', status: 'ok', drill: { project: 'shop', view: 'deep' }, primary: null },
+    code: { name: 'Code', kind: 'module', status: 'ok', drill: null, primary: { ref: 'src/api.js#get', owner: { element: 'code' }, status: 'ok', line: 3, endLine: 4, editorLink: LINK, reason: null } },
+    bare: { name: 'Bare', kind: 'module', status: 'ok', drill: null, primary: null },
+  },
+  anchors: {},
+};
+
+function nav(route: Route) {
+  const go = vi.fn();
+  return { nav: { route: () => route, go } as Nav, go };
+}
+
+describe('activateElement', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+
+  it('drills within the atlas', () => {
+    const { nav: n, go } = nav({ project: 'shop', worktree: 'wt', view: 'top' });
+    activateElement('inner', ctx, n);
+    expect(go).toHaveBeenCalledWith({ project: 'shop', worktree: 'wt', view: 'deep' });
+  });
+
+  it('drills into a project:id element\'s own project', () => {
+    const { nav: n, go } = nav({ atlas: 'cross', view: 'land' });
+    activateElement('far', ctx, n);
+    expect(go).toHaveBeenCalledWith({ project: 'shop', view: 'deep' });
+  });
+
+  it('opens the primary anchor through a transient link, then selects the element', () => {
+    const clicked: string[] = [];
+    document.addEventListener('click', (e) => {
+      const a = e.target as HTMLAnchorElement;
+      clicked.push(a.href);
+      expect(a.isConnected).toBe(true);
+      e.preventDefault();
+    }, { once: true });
+    const { nav: n, go } = nav({ project: 'shop', view: 'top' });
+    activateElement('code', ctx, n);
+    expect(clicked).toEqual([LINK]);
+    expect(document.querySelectorAll('a').length).toBe(0);
+    expect(go).toHaveBeenCalledWith({ project: 'shop', view: 'top', el: 'code' });
+  });
+
+  it('selects only when there is nothing to open', () => {
+    const { nav: n, go } = nav({ project: 'shop', view: 'top' });
+    activateElement('bare', ctx, n);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenCalledWith({ project: 'shop', view: 'top', el: 'bare' });
+  });
+});
