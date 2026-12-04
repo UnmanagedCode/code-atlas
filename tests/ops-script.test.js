@@ -305,3 +305,17 @@ test('read-atlas sends no L frame in the main checkout, for a linked worktree, o
   const plain = mkTmp(t);
   assert.equal(readAtlas(plain).main, null, 'outside git');
 });
+
+test('read-atlas L frame: a main checkout path with spaces and quotes is framed whole and parsed back', (t) => {
+  const main = path.join(mkTmp(t), "fr ame's box", "main 'x'");
+  fs.mkdirSync(main, { recursive: true });
+  git(main, 'init', '-q');
+  fs.appendFileSync(path.join(main, '.git/info/exclude'), '/.atlas\n');
+  write(main, 'a.txt', 'x\n');
+  git(main, 'add', '-A');
+  git(main, 'commit', '-q', '-m', 'init');
+  write(main, '.atlas/atlas.json', '{"atlas":1}\n');
+  const wt = path.join(path.dirname(main), "wt 'y'");
+  git(main, 'worktree', 'add', '-q', wt, '-b', 'feat');
+  assert.deepEqual(readAtlas(fs.realpathSync(wt)).main, { root: fs.realpathSync(main), hasAtlas: true, windows: false });
+});

@@ -76,3 +76,9 @@ test('"@main" with an explicit project is that project’s main checkout, whatev
   assert.deepEqual(await resolveTarget({ project: 'lib', worktree: '@main' }, { sessionId: 's-1' }, { ccUrl: fake.url }), { scope: 'project', project: 'lib', worktree: null });
   await assert.rejects(resolveTarget({ atlas: 'cross', worktree: '@main' }, {}, { ccUrl: fake.url }), { code: 'INVALID_ARGUMENT' });
 });
+
+test('"@main" with an explicit project needs no session lookup: it resolves with no cc URL and with cc down', async () => {
+  for (const ccUrl of [null, 'http://127.0.0.1:1']) {
+    assert.deepEqual(await resolveTarget({ project: 'app', worktree: '@main' }, { sessionId: 's-1' }, { ccUrl }), { scope: 'project', project: 'app', worktree: null }, String(ccUrl));
+  }
+});

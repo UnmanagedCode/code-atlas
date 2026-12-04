@@ -18,7 +18,7 @@ export async function resolveTarget(args, caller, { ccUrl }) {
     return { scope: 'cross', project: null, worktree: null };
   }
   const main = args.worktree === MAIN_CHECKOUT;
-  const explicit = args.project !== undefined && args.worktree !== undefined && !main;
+  const explicit = args.project !== undefined && args.worktree !== undefined;
   const session = caller?.sessionId && !explicit ? await findSession(ccUrl, caller.sessionId) : null;
   let project = args.project;
   let worktree = main ? null : args.worktree ?? null;
