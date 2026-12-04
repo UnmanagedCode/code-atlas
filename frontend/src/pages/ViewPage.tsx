@@ -6,7 +6,7 @@ import { LegendContent } from '@/components/Legend';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TierIcon } from '@/components/TierIcon';
 import { ViewProblems } from '@/components/ViewProblems';
-import { activateElement, drill, select } from '@/lib/activate';
+import { activateElement, drill, select, setFocus } from '@/lib/activate';
 import { viewContext } from '@/lib/context';
 import { TIER_LABEL, tierKey, viewsShowing } from '@/lib/derive';
 import { routeOf, targetKey } from '@/lib/route';
@@ -49,10 +49,10 @@ export function ViewPage({ target, read, viewId }: { target: Target; read: Atlas
     }
     return <div className="flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Loading view…</div>;
   }
-  return <LoadedView target={target} read={read} check={state.checks[targetKey(target)]?.data} reply={reply} selected={route.el} nav={nav} />;
+  return <LoadedView target={target} read={read} check={state.checks[targetKey(target)]?.data} reply={reply} selected={route.el} focus={route.focus === true} nav={nav} />;
 }
 
-function LoadedView({ target, read, check, reply, selected, nav }: { target: Target; read: AtlasReply; check: CheckReply | undefined; reply: ViewReply; selected: string | undefined; nav: ReturnType<typeof useApp>['nav'] }) {
+function LoadedView({ target, read, check, reply, selected, focus, nav }: { target: Target; read: AtlasReply; check: CheckReply | undefined; reply: ViewReply; selected: string | undefined; focus: boolean; nav: ReturnType<typeof useApp>['nav'] }) {
   const ctx = useMemo(() => viewContext(reply), [reply]);
   const docs = useMemo(() => new Map(reply.elements.map((e) => [e.id, e])), [reply]);
   const titleOf = (view: string) => read.views.find((v) => v.id === view)?.title ?? view;
@@ -64,7 +64,7 @@ function LoadedView({ target, read, check, reply, selected, nav }: { target: Tar
   const summary = read.views.find((v) => v.id === reply.status.id);
   const tier = doc ? tierKey(doc as { tier: string; type?: string }) : tierKey(summary ?? { tier: null });
 
-  const props: RendererProps = { reply, ctx, docs, selected, onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle };
+  const props: RendererProps = { reply, ctx, docs, selected, focus, onFocusChange: (on) => setFocus(on, nav), onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle };
 
   let inspector: InspectorData | null = null;
   if (selected && selected in ctx.elements) {

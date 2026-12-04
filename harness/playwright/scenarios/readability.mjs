@@ -2,6 +2,7 @@
 // cc-shaped project (fixtures/conductor.mjs): fit and mid-zoom legibility, neighbourhood focus on a hub and a leaf,
 // flow step labels, and a deep link that must render while the atlas list is still pending. Each step prints a
 // `metrics <step> {json}` line so a before/after pair can be compared; the assertions are the thresholds below.
+import { SYSTEM_MAP } from '../fixtures/conductor.mjs';
 import { flowMetrics, mapMetrics, viewportScale } from '../measure.mjs';
 
 const CONDUCTOR = '?project=conductor&view=system-map';
@@ -10,6 +11,8 @@ const HUB = 'agent-runner';
 const LEAF = 'scheduler';
 const MID_SCALE = 0.75;
 const DEEP_LINK_HOLD_MS = 3000;
+/** The smallest on-screen node name (px) a focused neighbourhood may have: every node of the map is held to it. */
+const FOCUS_MIN_PX = 10;
 
 const metric = (step, m) => console.log(`  metrics ${step} ${JSON.stringify(m)}`);
 const nodesReady = (app) => app.locator('.react-flow__node-element').first().waitFor();
@@ -48,6 +51,26 @@ export default async function readability(ctx) {
     await settle(page);
     metric(step, await mapMetrics(app(), viewQuery(CONDUCTOR)));
     await shot(`map-${step}`);
+  }
+
+  // Focus on every node (the layout does not depend on the theme: light only).
+  if (ctx.theme === 'light') {
+    const worst = { px: Infinity, ref: '' };
+    for (const ref of SYSTEM_MAP.nodes) {
+      const own = SYSTEM_MAP.edges.filter((e) => e.from === ref || e.to === ref);
+      const hood = new Set([ref, ...own.flatMap((e) => [e.from, e.to])]);
+      await ctx.open(`${CONDUCTOR}&el=${ref}&focus=1`);
+      await nodesReady(app());
+      await app().locator('.atlas-inspector').waitFor();
+      await settle(page);
+      const m = await mapMetrics(app(), viewQuery(CONDUCTOR));
+      if (m.namePx < worst.px) { worst.px = m.namePx; worst.ref = ref; }
+      check(m.nodes === hood.size && m.nodesClear === hood.size, `focus ${ref}: its ${hood.size} nodes render, all clear of the Inspector (${m.nodes} rendered, ${m.nodesClear} clear)`);
+      check(m.edges === own.length && m.visibleLabels === own.filter((e) => e.label || e.technology).length && m.labelLabel === 0 && m.truncatedLabels === 0, `focus ${ref}: its ${own.length} edge labels are all shown, whole and apart (${JSON.stringify({ shown: m.visibleLabels, overlaps: m.labelLabel, cut: m.truncatedLabels })})`);
+      if (m.namePx < FOCUS_MIN_PX) console.log(`  focus ${ref}: ${m.namePx}px is below ${FOCUS_MIN_PX}px`);
+    }
+    metric('focus-worst', worst);
+    check(worst.px >= FOCUS_MIN_PX, `every focused neighbourhood keeps node names at ${FOCUS_MIN_PX}px or more (worst ${worst.px}px, ${worst.ref})`);
   }
 
   // Flow step labels.

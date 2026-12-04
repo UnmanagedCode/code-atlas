@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ElkNode } from 'elkjs/lib/elk-api.js';
 import type { MapDoc } from '@/lib/types';
-import { GROUP_PREFIX, LABEL_CHROME_W, LABEL_MAX_W, LAYOUT_OPTIONS, NODE_H, STORE_H, fromElk, labelSize, orthogonal, toElkGraph } from './toElkGraph';
+import { FOCUS_LABEL_MAX_W, GROUP_PREFIX, LABEL_CHROME_W, LABEL_MAX_W, LAYOUT_OPTIONS, NODE_H, STORE_H, fromElk, labelSize, orthogonal, toElkGraph } from './toElkGraph';
 
 const map: MapDoc = {
   id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['ui', 'api', 'db', 'ext'],
@@ -80,5 +80,14 @@ describe('toElkGraph', () => {
     expect(labelSize('consumes', undefined, measure)).toEqual({ width: 80 + LABEL_CHROME_W, height: 22 });
     expect(labelSize('a', 'HTTPS', measure).width).toBe(70 + LABEL_CHROME_W);
     expect(labelSize('x'.repeat(100), undefined, measure).width).toBe(LABEL_MAX_W);
+  });
+
+  it('a label wrapped at a width never exceeds it and grows taller with every extra line', () => {
+    const measure = (t: string) => t.length * 8;
+    const one = labelSize('consumes', undefined, measure, FOCUS_LABEL_MAX_W);
+    const many = labelSize('assembles the system prompt from project conventions', undefined, measure, FOCUS_LABEL_MAX_W);
+    expect(one.width).toBeLessThanOrEqual(FOCUS_LABEL_MAX_W);
+    expect(many.width).toBeLessThanOrEqual(FOCUS_LABEL_MAX_W);
+    expect(many.height).toBeGreaterThan(one.height);
   });
 });

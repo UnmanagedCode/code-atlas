@@ -7,6 +7,9 @@ export interface RendererProps {
   ctx: ViewContext;
   docs: Map<string, ElementDoc>;
   selected: string | undefined;
+  /** Neighbourhood focus on the selected element (maps only). */
+  focus: boolean;
+  onFocusChange: (on: boolean) => void;
   onActivate: (ref: string) => void;
   /** The title of the view an element drills into, when known. */
   drillTitle: (ref: string) => string | null;

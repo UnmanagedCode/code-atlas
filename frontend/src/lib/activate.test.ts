@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { activateElement, type Nav } from './activate';
+import { activateElement, select, setFocus, type Nav } from './activate';
 import type { ViewContext } from './context';
 import type { Route } from './route';
 
@@ -54,5 +54,27 @@ describe('activateElement', () => {
     activateElement('bare', ctx, n);
     expect(go).toHaveBeenCalledTimes(1);
     expect(go).toHaveBeenCalledWith({ project: 'shop', view: 'top', el: 'bare' });
+  });
+});
+
+describe('focus follows the selection', () => {
+  it('selecting another element keeps focus; deselecting drops it', () => {
+    const { nav: n, go } = nav({ project: 'shop', view: 'top', el: 'bare', focus: true });
+    select('code', n);
+    expect(go).toHaveBeenLastCalledWith({ project: 'shop', view: 'top', el: 'code', focus: true });
+    select(undefined, n);
+    expect(go).toHaveBeenLastCalledWith({ project: 'shop', view: 'top', el: undefined, focus: undefined });
+  });
+
+  it('focus can be turned on only for a selected element, and off again', () => {
+    const on = nav({ project: 'shop', view: 'top', el: 'bare' });
+    setFocus(true, on.nav);
+    expect(on.go).toHaveBeenLastCalledWith({ project: 'shop', view: 'top', el: 'bare', focus: true });
+    const none = nav({ project: 'shop', view: 'top' });
+    setFocus(true, none.nav);
+    expect(none.go).toHaveBeenLastCalledWith({ project: 'shop', view: 'top', focus: undefined });
+    const off = nav({ project: 'shop', view: 'top', el: 'bare', focus: true });
+    setFocus(false, off.nav);
+    expect(off.go).toHaveBeenLastCalledWith({ project: 'shop', view: 'top', el: 'bare', focus: undefined });
   });
 });

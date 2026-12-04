@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_ZOOM, fitted } from './MapView';
+import { EDGE_LABEL_MIN_ZOOM, MIN_ZOOM, edgeLabelShown, fitted } from './MapView';
 
 const inside = (l: { width: number; height: number }, cw: number, ch: number) => {
   const v = fitted(l, cw, ch);
@@ -13,5 +13,25 @@ describe('the map fit', () => {
     expect(fitted(tall, 992, 179).zoom).toBeLessThan(0.15);
     expect(fitted({ width: 300, height: 200 }, 1152, 779).zoom).toBe(1);
     expect(MIN_ZOOM).toBeLessThanOrEqual(0.05);
+  });
+});
+
+describe('fitting beside a panel', () => {
+  it('fitted over a covered stage keeps the layout inside the uncovered width', () => {
+    const l = { width: 600, height: 500 };
+    const cover = 320;
+    const v = fitted(l, 1152, 779, cover);
+    expect(v.x).toBeGreaterThanOrEqual(0);
+    expect(v.x + l.width * v.zoom).toBeLessThanOrEqual(1152 - cover + 0.01);
+    // A panel that would leave too little of the stage (a phone) is ignored: the whole stage is used.
+    expect(fitted(l, 375, 651, 375)).toEqual(fitted(l, 375, 651));
+  });
+});
+
+describe('edge labels', () => {
+  it('edgeLabelShown: hidden below EDGE_LABEL_MIN_ZOOM unless active', () => {
+    expect(edgeLabelShown(EDGE_LABEL_MIN_ZOOM - 0.01, false)).toBe(false);
+    expect(edgeLabelShown(EDGE_LABEL_MIN_ZOOM - 0.01, true)).toBe(true);
+    expect(edgeLabelShown(EDGE_LABEL_MIN_ZOOM, false)).toBe(true);
   });
 });

@@ -4,7 +4,8 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Target } from './types';
 
-export interface Route { atlas?: 'cross'; project?: string; worktree?: string; view?: string; el?: string }
+/** `focus`: the map shows only `el` and its neighbours; it is meaningful (and kept) only with `el`. */
+export interface Route { atlas?: 'cross'; project?: string; worktree?: string; view?: string; el?: string; focus?: true }
 
 const val = (p: URLSearchParams, k: string) => {
   const v = p.get(k);
@@ -28,6 +29,7 @@ export function parseRoute(search: string): Route {
   if (view && (r.atlas || r.project)) r.view = view;
   const el = val(p, 'el');
   if (el && (r.atlas || r.project)) r.el = el;
+  if (r.el && p.get('focus') === '1') r.focus = true;
   return r;
 }
 
@@ -42,6 +44,7 @@ export function buildSearch(r: Route): string {
   if (r.atlas || r.project) {
     if (r.view) p.set('view', r.view);
     if (r.el) p.set('el', r.el);
+    if (r.el && r.focus) p.set('focus', '1');
   }
   const s = p.toString();
   return s ? `?${s}` : '';

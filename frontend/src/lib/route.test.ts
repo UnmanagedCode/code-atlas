@@ -10,6 +10,14 @@ describe('route', () => {
     expect(buildSearch({})).toBe('');
   });
 
+  it('focus is kept only with el, round-trips through buildSearch', () => {
+    expect(buildSearch({ project: 'shop', view: 'm', el: 'api', focus: true })).toBe('?project=shop&view=m&el=api&focus=1');
+    expect(parseRoute('?project=shop&view=m&el=api&focus=1')).toEqual({ project: 'shop', view: 'm', el: 'api', focus: true });
+    expect(parseRoute('?project=shop&view=m&focus=1')).toEqual({ project: 'shop', view: 'm' });
+    expect(buildSearch({ project: 'shop', view: 'm', focus: true })).toBe('?project=shop&view=m');
+    expect(parseRoute('?project=shop&el=api&focus=yes').focus).toBeUndefined();
+  });
+
   it('percent-encodes values', () => {
     const s = buildSearch({ project: 'a b&c', view: 'v' });
     expect(s).toBe('?project=a+b%26c&view=v');
