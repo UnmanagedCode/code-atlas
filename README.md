@@ -2,12 +2,13 @@
 
 A code-conductor (cc) plugin where agents describe a codebase as architecture views: an element catalogue with map (logical structure) and flow (functional steps) views, Mermaid sketches, and free-HTML canvases on a shared toolkit. Every view gets one consistent look, every element is anchored to real code (file + symbol), clickable into the code editor, and checked for drift.
 
-**Status:** the backend, the MCP tools and the viewer page are built; the project convention is not yet ([docs/roadmap.md](docs/roadmap.md)).
+**Status:** the backend, the MCP tools, the viewer page and the project convention are built; nothing further is planned ([docs/roadmap.md](docs/roadmap.md)).
 
 ## What it does
 
 - Agents call `code-atlas__put_elements` / `put_view` to describe what they built, and `code-atlas__check` (with `stamp: true`) to record that the views match the code.
 - Each element's anchors name code by path and qualified symbol (`src/api.js#Store.get`). `check` re-resolves them with tree-sitter and reports `changed`, `missing` or `ambiguous` when the description has drifted.
+- Projects can opt in to the **Code Atlas** convention, under which every worker keeps the atlas current ([docs/features.md](docs/features.md#project-convention)).
 - An atlas lives in a project checkout (`.atlas/`, so it travels with the branch) or in one cross-project atlas.
 - Humans browse every atlas on the **Code Atlas** page in cc: maps, flows, sketches and canvases in one look, stale badges, drill-down and links into code-editor ([docs/features.md → The viewer page](docs/features.md#the-viewer-page-for-humans)).
 
@@ -59,4 +60,4 @@ The viewer (`frontend/`) is React, Vite, Tailwind and radix-ui, as in cc's other
 | [docs/canvas.md](docs/canvas.md) | canvas toolkit, viewer host API, Mermaid sketch rendering |
 | [docs/security.md](docs/security.md) | the trusted stance and the defences that remain |
 | [docs/architecture.md](docs/architecture.md) | components, the viewer's layout, lifecycle, on-disk state, tests, the visual harness |
-| [docs/roadmap.md](docs/roadmap.md) | the v1 units not yet built |
+| [docs/roadmap.md](docs/roadmap.md) | units still to build (none planned) |

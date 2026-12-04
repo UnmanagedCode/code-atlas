@@ -114,3 +114,41 @@ test('menu items: an Atlas entry on project and worktree rows, inside cc\'s rule
     assert.ok(!item.path.split('/').some((s) => s === '.' || s === '..'));
   }
 });
+
+// cc's validateConventions rules (src/plugins/manifest.ts) and slug grammar (src/identifiers.ts).
+const SLUG_RE = /^[a-z][a-z0-9-]*$/;
+const SLUG_MAX = 40;
+const CONVENTION_KEYS = new Set(['slug', 'name', 'description', 'file', 'scope', 'scaffold']);
+const CONVENTION_SCOPES = ['project', 'conductor'];
+
+function assertFragmentPath(rel, what) {
+  assert.equal(typeof rel, 'string', what);
+  assert.ok(rel.length > 0 && !rel.startsWith('/') && !rel.split('/').includes('..'), `${what}: relative, no ..`);
+  assert.ok(rel.endsWith('.md'), `${what}: .md`);
+  assert.ok(fs.statSync(path.join(ROOT, rel)).isFile(), `${what}: exists (cc's checkFragmentFiles)`);
+}
+
+test('the conventions entry is one cc’s validateConventions accepts, and its files exist', () => {
+  assert.ok(Array.isArray(manifest.conventions) && manifest.conventions.length > 0);
+  const slugs = new Set();
+  for (const c of manifest.conventions) {
+    assert.ok(c && typeof c === 'object' && !Array.isArray(c));
+    for (const k of Object.keys(c)) assert.ok(CONVENTION_KEYS.has(k), `convention key ${k}`);
+    assert.match(c.slug, SLUG_RE);
+    assert.ok(c.slug.length <= SLUG_MAX);
+    assert.ok(!slugs.has(c.slug), `duplicate slug ${c.slug}`);
+    slugs.add(c.slug);
+    assert.ok(c.name.trim() && c.description.trim());
+    assert.ok(CONVENTION_SCOPES.includes(c.scope));
+    assert.ok(c.file !== undefined || c.scaffold !== undefined, 'a file or a scaffold');
+    if (c.file !== undefined) assertFragmentPath(c.file, `${c.slug}.file`);
+    if (c.scaffold !== undefined) {
+      const keys = Object.keys(c.scaffold);
+      assert.ok(keys.length === 1 && (keys[0] === 'text' || keys[0] === 'file'), 'scaffold has exactly one of text/file');
+      if (keys[0] === 'file') assertFragmentPath(c.scaffold.file, `${c.slug}.scaffold.file`);
+    }
+  }
+  const atlas = manifest.conventions.find((c) => c.slug === 'atlas');
+  assert.equal(atlas?.scope, 'project');
+  assert.ok(atlas.scaffold, 'the atlas convention ships a scaffold');
+});

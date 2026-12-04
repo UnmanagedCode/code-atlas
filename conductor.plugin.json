@@ -3,6 +3,18 @@
   "name": "Code Atlas",
   "version": "0.1.0",
   "pluginApi": 1,
+  "conventions": [
+    {
+      "slug": "atlas",
+      "name": "Code Atlas",
+      "description": "Keep the code atlas (.atlas/) current: update the elements and views a change affects, check drift and stamp before hand-off. In-tree or linked.",
+      "file": "conventions/atlas.md",
+      "scope": "project",
+      "scaffold": {
+        "file": "scaffolds/atlas.md"
+      }
+    }
+  ],
   "backend": {
     "start": "node server.js",
     "healthPath": "/api/health"

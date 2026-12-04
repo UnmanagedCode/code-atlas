@@ -26,7 +26,7 @@ Where an atlas lives and which one a call means. Model: [schema.md](schema.md). 
 | `linked` | a link to the main checkout's `.atlas` | untracked; `/.atlas` in `info/exclude` |
 | `absent` | nothing yet | — |
 
-- **Linked mode** relies on cc worktree hooks in the **target project** (the one whose atlas it is): its `.code-conductor/post-worktree-create.sh` links every name in its `LINKS` list from the parent checkout and adds it to `info/exclude`, and `pre-worktree-delete.sh` removes the links. code-atlas does not ship these hooks; the scaffold unit adds `.atlas` to a project's hooks when the project picks linked mode ([roadmap.md](roadmap.md)).
+- **Linked mode** relies on cc worktree hooks in the **target project** (the one whose atlas it is): its `.code-conductor/post-worktree-create.sh` links every name in its `LINKS` list from the parent checkout and adds it to `info/exclude`, and `pre-worktree-delete.sh` removes the links. code-atlas does not ship these hooks; the scaffold (`scaffolds/atlas.md`) adds `.atlas` to `LINKS` and installs the delete hook when the project picks linked mode.
 - **Known limitation:** in linked mode every worktree shares one atlas, so views do not travel with a branch.
 - **Absent** degrades gracefully: the first write creates a real `.atlas` directory (in-tree).
 - Reads and writes go through cc's `POST /api/exec` on the project's own System, so remote projects work like local ones.
