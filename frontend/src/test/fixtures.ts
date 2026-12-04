@@ -59,7 +59,7 @@ export const SHOP_MAP_VIEW: ViewReply = {
   view: { id: 'map', title: 'System map', tier: 'schema', type: 'map', nodes: ['api', 'db', 'queue'], edges: [{ from: 'api', to: 'db', label: 'reads' }] },
   source: null,
   elements: [...SHOP.elements, { id: 'queue', kind: 'queue', name: 'Order queue' }],
-  status: { id: 'map', status: 'ok', verifiedAt: null, elements: [], anchors: [], problems: [] },
+  status: { id: 'map', status: 'ok', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], anchors: [], problems: [] },
 };
 
 /** A fetch that answers the REST routes from the fixtures; with `listPending`, `api/atlases` never answers. */
