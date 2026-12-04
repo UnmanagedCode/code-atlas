@@ -5,7 +5,7 @@ import { Refusal } from '../refusals.js';
 import { grammarFor } from './languages.js';
 import { diffLines, unifiedHunks } from './lineDiff.js';
 import { parse } from './parser.js';
-import { definitions, fileBody, marksOf, normalizeDefinition } from './symbols.js';
+import { definitions, fileBody, marksOf, normalizeDefinition, rowAt } from './symbols.js';
 
 const unknown = (why) => ({ why: `size unknown: ${why}` });
 
@@ -50,15 +50,35 @@ async function describeOne(item, bytes, parseOptions) {
   if (old.why) return old;
   const now = item.now;
   const { added, removed, ops } = diffLines(old.body.lines, now.body.lines);
+  // The source row of each changed line: for a replacement, that of the first differing character, which on a line joined
+  // across a multi-line comment may lie on a later row than the line's start.
+  const aRows = [...old.body.rows];
+  const bRows = [...now.body.rows];
+  for (let i = 0; i < ops.length;) {
+    if (ops[i].t === ' ') { i++; continue; }
+    let end = i;
+    while (end < ops.length && ops[end].t !== ' ') end++;
+    const dels = ops.slice(i, end).filter((o) => o.t === '-');
+    const adds = ops.slice(i, end).filter((o) => o.t === '+');
+    for (let k = 0; k < Math.max(dels.length, adds.length); k++) {
+      const before = dels[k] ? old.body.lines[dels[k].ai] : '';
+      const afterLine = adds[k] ? now.body.lines[adds[k].bi] : '';
+      let col = 0;
+      if (dels[k] && adds[k]) while (col < before.length && col < afterLine.length && before[col] === afterLine[col]) col++;
+      if (dels[k]) aRows[dels[k].ai] = rowAt(old.body, dels[k].ai, col);
+      if (adds[k]) bRows[adds[k].bi] = rowAt(now.body, adds[k].bi, col);
+    }
+    i = end;
+  }
   const touched = new Set();
   let nextKept = 0; // the current-side line a deletion sits before
   for (const o of ops) {
     if (o.t !== '-') nextKept = o.bi + 1;
     if (o.t === ' ') continue;
     const bi = o.t === '+' ? o.bi : Math.min(nextKept, now.body.lines.length - 1);
-    if (bi >= 0 && item.symbol) touched.add(innermost(now.body.rows[bi], now.members, item.symbol));
+    if (bi >= 0 && item.symbol) touched.add(innermost(bRows[bi], now.members, item.symbol));
   }
-  const { diff, truncated } = capDiff(unifiedHunks(ops, old.body.lines, now.body.lines, old.body.rows, now.body.rows));
+  const { diff, truncated } = capDiff(unifiedHunks(ops, old.body.lines, now.body.lines, aRows, bRows));
   return {
     change: {
       added, removed,

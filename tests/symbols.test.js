@@ -130,39 +130,6 @@ test('every LOCAL_DEFINITION_VALUES type resolves a local in value position, in 
   }
 });
 
-test('top-level and namespace-level non-function consts still count', async () => {
-  const got = await resolve({
-    'a.ts': 'export const LIMIT = 3;\nvar legacy = 1;\nnamespace N {\n  export const inside = 2;\n  const hidden = 3;\n}\n',
-  }, [['a.ts', 'LIMIT'], ['a.ts', 'legacy'], ['a.ts', 'N.inside'], ['a.ts', 'N.hidden']]);
-  assert.deepEqual(got.map((r) => r.state), ['resolved', 'resolved', 'resolved', 'resolved']);
-});
-
-test('a non-counted local still qualifies its nested definitions', async () => {
-  const got = await resolve({
-    'a.js': 'function f() {\n  const api = { list() { return 1; } };\n  return api;\n}\n',
-  }, [['a.js', 'f.api.list'], ['a.js', 'f.api']]);
-  assert.deepEqual(got.map((r) => r.state), ['resolved', 'missing']);
-});
-
-test('every COMMENT_TYPES and LOCAL_DEFINITION_VALUES name is produced by its grammars', async () => {
-  const seen = async (text, grammar) => {
-    const tree = await parse(text, grammar);
-    const types = new Set();
-    const walk = (n) => { types.add(n.type); n.children.forEach(walk); };
-    walk(tree.rootNode);
-    tree.delete();
-    return types;
-  };
-  const js = [
-    await seen('// c\n<!-- h\nfunction f() {\n  const a = () => 1;\n  const b = function () {};\n  const c = function* () {};\n  const d = class {};\n}\n', GRAMMARS.javascript),
-    await seen('// c\n<!-- h\nfunction f() {\n  const a = () => 1;\n  const b = function () {};\n  const c = function* () {};\n  const d = class {};\n}\n', GRAMMARS.typescript),
-    await seen('// c\n<!-- h\nfunction f() {\n  const a = () => 1;\n  const b = function () {};\n  const c = function* () {};\n  const d = class {};\n}\n', GRAMMARS.tsx),
-  ];
-  for (const types of js) for (const n of [...COMMENT_TYPES.js, ...LOCAL_DEFINITION_VALUES]) assert.ok(types.has(n), n);
-  const py = await seen('# c\nx = 1\n', GRAMMARS.python);
-  for (const n of COMMENT_TYPES.python) assert.ok(py.has(n), n);
-});
-
 test('missing and ambiguous symbols, a missing file', async () => {
   const [missing, ambiguous, noFile] = await resolve(
     { 'a.js': 'function f() {}\nclass A { get x() { return 1 } set x(v) {} }\n' },

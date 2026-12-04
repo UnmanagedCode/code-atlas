@@ -104,7 +104,8 @@ const CUT_RUN = /([ \t]*)((?:\u0000[ \t]*)+)/g;
  * where two word characters would otherwise join, and nothing else; a comment spanning lines joins its two halves.
  * `keeps` (string content ranges) hold newlines that are content: those lines keep every character and are never
  * dropped. Everywhere else CRLF becomes LF, trailing whitespace is stripped and blank lines are dropped.
- * `rows[i]` is the 1-based source line on which `lines[i]` starts, `firstRow` that of the first line of `text`.
+ * `rows[i]` is the 1-based source line on which `lines[i]` starts, `firstRow` that of the first line of `text`; `segs[i]`
+ * is null, or for a line joined across a multi-line comment the `[{col, row}]` source row of each part (`rowAt`).
  */
 export function normalize(text, cuts = [], firstRow = 1, keeps = []) {
   const keepNl = new Set();
@@ -123,21 +124,29 @@ export function normalize(text, cuts = [], firstRow = 1, keeps = []) {
 
   const lines = [];
   const rows = [];
+  const segs = [];
   let row = firstRow;
   let marker = 0;
   const emit = (line, kept) => {
-    let spanned = 0;
-    for (let k = (line.match(/\u0000/g) ?? []).length; k > 0; k--) spanned += cutNewlines[marker++];
-    let out = line.replace(CUT_RUN, (m, lead, _cuts, off) => {
-      if (off === 0) return lead;
-      const after = line.slice(off + m.length);
-      if (after === '') return '';
-      const glue = /[\w$]/.test(line[off - 1]) && /^[\w$]/.test(after);
-      return /[ \t]/.test(m) || glue ? ' ' : '';
-    });
+    let out = '';
+    let last = 0;
+    let at = row; // the source row of the text being copied
+    const starts = [{ col: 0, row }];
+    CUT_RUN.lastIndex = 0;
+    for (let m = CUT_RUN.exec(line); m; m = CUT_RUN.exec(line)) {
+      const [run, lead] = m;
+      out += line.slice(last, m.index);
+      for (let k = (run.match(/\u0000/g) ?? []).length; k > 0; k--) at += cutNewlines[marker++];
+      const after = line.slice(m.index + run.length);
+      if (m.index === 0) out += lead;
+      else if (after !== '') out += /[ \t]/.test(run) || (/[\w$]/.test(line[m.index - 1]) && /^[\w$]/.test(after)) ? ' ' : '';
+      last = m.index + run.length;
+      if (at !== starts[starts.length - 1].row) starts.push({ col: out.length, row: at });
+    }
+    out += line.slice(last);
     if (!kept) out = out.replace(/[ \t\r\f\v]+$/, '');
-    if (kept || out !== '') { lines.push(out); rows.push(row); }
-    row += 1 + spanned;
+    if (kept || out !== '') { lines.push(out); rows.push(row); segs.push(starts.length > 1 ? starts : null); }
+    row = at + 1;
   };
   let start = 0;
   for (let i = 0; i < t.length; i++) {
@@ -146,14 +155,21 @@ export function normalize(text, cuts = [], firstRow = 1, keeps = []) {
     start = i + 1;
   }
   emit(t.slice(start), false);
-  return { lines, rows };
+  return { lines, rows, segs };
+}
+
+/** The source row of column `col` of line `i` of a normalised body: a line joined across a multi-line comment spans several rows. */
+export function rowAt(body, i, col) {
+  let row = body.rows[i];
+  for (const s of body.segs?.[i] ?? []) if (s.col <= col) row = s.row;
+  return row;
 }
 
 /** `text` of a whole file with a grammar, as hashed: only CRLF → LF and no trailing blank lines. Without a parse strings cannot be told from code, so no other whitespace is normalised. */
 function exactLines(text) {
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   while (lines.length && lines[lines.length - 1] === '') lines.pop();
-  return { lines, rows: lines.map((_, i) => i + 1) };
+  return { lines, rows: lines.map((_, i) => i + 1), segs: lines.map(() => null) };
 }
 
 /** The normalised lines of a whole file (a file-level anchor): `normalize` for a file with no grammar, else `exactLines`. */

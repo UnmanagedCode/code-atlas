@@ -105,6 +105,19 @@ test('an edit after a multi-line comment and a template is placed on its source 
   assert.match(r.change.diff, /^\+    return 2;$/m);
 });
 
+test('a change after a multi-line comment that splits a line is attributed to its own source row', async () => {
+  // Repro A: the changed `+ 2` is on source row 3; the joined line starts on row 2. Pinned through the hunk header, which names the changed line's row.
+  const a = (tail) => `const x = a /* one\n   two */ + ${tail};\n`;
+  const ra = await change(a('2'), a('3'), 'x');
+  assert.match(ra.change.diff, /^@@ -2,1 \+2,1 @@/, 'the hunk starts at the source row of the changed text');
+  // Repro B: the changed m2 shares a joined line with m1 (row 2) but is on row 3, so it is m2 that changed.
+  const b = (v) => `class C {\n  m1() { return 1; } /* one\n  two */ m2() { return ${v}; }\n}\n`;
+  const rb = await change(b('1'), b('2'), 'C');
+  assert.deepEqual(rb.change.in, ['C.m2']);
+  const rb1 = await change(b('1'), b('1').replace('m1() { return 1; }', 'm1() { return 9; }'), 'C');
+  assert.deepEqual(rb1.change.in, ['C.m1'], 'a change in the first part of the same line is still m1');
+});
+
 test('the size is unknown, with the reason, when the stamped bytes are not recoverable', async () => {
   const gone = await change(CLASS('1'), CLASS('2'), 'Store', { blobs: {} });
   assert.equal(gone.why, 'size unknown: the stamped file is not in git');
