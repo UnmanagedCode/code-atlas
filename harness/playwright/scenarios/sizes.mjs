@@ -1,13 +1,13 @@
 // Layout at the sizes people use, measured rather than eyeballed. Standalone, so the page falls back to the system font:
 // wider than cc's Geist, the worst case for overflow. Each check names its viewport and route.
+import { overflowX } from '../measure.mjs';
+
 const PHONE_AND_TABLET = [[320, 568], [375, 812], [768, 1024]];
 const ROUTES = [
   { name: 'overview', q: '?project=shop', ready: (app) => app.getByText('Drifted views').waitFor() },
   { name: 'map', q: '?project=shop&view=system-map', ready: (app) => app.locator('.react-flow__node-element').first().waitFor() },
   { name: 'canvas', q: '?project=shop&view=release-board', ready: (app) => app.locator('iframe').waitFor() },
 ];
-
-const overflowX = (frame) => frame.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 async function canvasFrame(ctx) {
   for (let i = 0; i < 100; i++) {

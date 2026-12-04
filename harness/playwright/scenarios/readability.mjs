@@ -9,12 +9,12 @@ const CONDUCTOR = '?project=conductor&view=system-map';
 const FLOW = '?project=conductor&view=session-flow';
 const HUB = 'agent-runner';
 const LEAF = 'scheduler';
-const MID_SCALE = 0.75;
+export const MID_SCALE = 0.75;
 const DEEP_LINK_HOLD_MS = 3000;
 /** The smallest on-screen node name (px) a focused neighbourhood may have: every node of the map is held to it. */
-const FOCUS_MIN_PX = 10;
+export const FOCUS_MIN_PX = 10;
 /** MapView's EDGE_LABEL_MIN_ZOOM: below it a map shows no edge labels. */
-const EDGE_LABEL_MIN_ZOOM = 0.6;
+export const EDGE_LABEL_MIN_ZOOM = 0.6;
 /** The conductor map's fit before the readability work (compare/readability/before/metrics.txt): the layout must not cross or hit more. */
 const BEFORE = { crossings: 31, throughNodes: 0, shopFitScale: 0.602 };
 
