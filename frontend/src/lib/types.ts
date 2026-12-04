@@ -1,0 +1,36 @@
+// The REST replies (docs/protocol.md → Shapes, REST surface). Documents are the stored JSON (docs/schema.md).
+
+export type Scope = 'project' | 'cross';
+export type Mode = 'in-tree' | 'linked' | 'absent';
+export type Status = 'missing' | 'ambiguous' | 'changed' | 'unreachable' | 'unsupported' | 'unverified' | 'ok';
+export type ViewStatusName = 'invalid' | Status;
+
+export interface AtlasInfo { scope: Scope; project: string | null; worktree: string | null; root: string; mode: Mode }
+export interface Anchor { project?: string; path: string; symbol?: string; hash?: string }
+export interface ElementDoc { id: string; kind: string; name: string; description?: string; technology?: string; tags?: string[]; anchors?: Anchor[]; drill?: string }
+export interface VerifiedAt { commit: string | null; at: string }
+export interface ViewSummary { id: string; title: string | null; tier: string | null; type?: string; verifiedAt?: VerifiedAt }
+export interface Problem { severity: 'error' | 'warning'; code: string; file: string; path: string; message: string }
+
+export interface Group { id: string; label: string; kind: 'boundary' | 'layer'; members?: string[]; groups?: Group[] }
+export interface Edge { from: string; to: string; label?: string; technology?: string }
+export interface Step { from: string; to: string; label: string; kind?: 'sync' | 'async' | 'reply'; note?: string; anchor?: Anchor }
+interface ViewBase { id: string; title: string; description?: string; verifiedAt?: VerifiedAt }
+export interface MapDoc extends ViewBase { tier: 'schema'; type: 'map'; nodes: string[]; groups?: Group[]; edges?: Edge[] }
+export interface FlowDoc extends ViewBase { tier: 'schema'; type: 'flow'; style?: 'sequence' | 'swimlane'; participants: string[]; steps: Step[] }
+export interface SketchDoc extends ViewBase { tier: 'sketch'; nodes: Record<string, { element?: string; anchor?: Anchor }> }
+export interface CanvasDoc extends ViewBase { tier: 'canvas' }
+export type ViewDoc = MapDoc | FlowDoc | SketchDoc | CanvasDoc;
+
+export interface AnchorOwner { element?: string; view?: string; step?: number; node?: string }
+export interface AnchorStatus { ref: string; owner: AnchorOwner; status: Status; line: number | null; endLine: number | null; editorLink: string | null; reason: string | null }
+export interface ViewStatus { id: string; status: ViewStatusName; verifiedAt: VerifiedAt | null; elements: { ref: string; status: Status }[]; anchors: AnchorStatus[]; problems: Problem[] }
+
+export interface AtlasReply { atlas: AtlasInfo; elements: ElementDoc[]; views: ViewSummary[]; problems: Problem[] }
+export interface ViewReply { atlas: AtlasInfo; view: ViewDoc | null; source: string | null; elements: ElementDoc[]; status: ViewStatus }
+export interface CheckReply { atlas: AtlasInfo; valid: boolean; problems: Problem[]; views: ViewStatus[]; stamped: null }
+export interface ProjectRow { name: string; system: string; unreachable: string | null; worktrees: string[] }
+export interface AtlasesReply { projects: ProjectRow[]; cross: { available: boolean } }
+
+/** Which atlas: the cross atlas, or a project's checkout (worktree null = the main checkout). */
+export type Target = { scope: 'cross' } | { scope: 'project'; project: string; worktree: string | null };

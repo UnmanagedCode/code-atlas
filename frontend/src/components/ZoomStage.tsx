@@ -1,0 +1,119 @@
+// Pan and zoom over a fixed-size picture (flows, sketches): wheel zooms around the pointer, a drag pans, and the
+// controls zoom or fit. Starts fitted (never above 100%). The map renderer uses React Flow's own viewport with the same controls.
+import { Maximize, Minus, Plus } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+
+const MIN = 0.2;
+const MAX = 2.5;
+const PAD = 40;
+const clamp = (k: number) => Math.min(MAX, Math.max(MIN, k));
+
+export function StageControls({ onZoomIn, onZoomOut, onFit }: { onZoomIn: () => void; onZoomOut: () => void; onFit: () => void }) {
+  const btn = 'flex size-8 items-center justify-center text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-4';
+  return (
+    <div className="absolute right-3 bottom-3 z-10 flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm" role="group" aria-label="Zoom">
+      <button type="button" className={btn} onClick={onZoomIn} aria-label="Zoom in"><Plus /></button>
+      <button type="button" className={cn(btn, 'border-t')} onClick={onZoomOut} aria-label="Zoom out"><Minus /></button>
+      <button type="button" className={cn(btn, 'border-t')} onClick={onFit} aria-label="Fit to view"><Maximize /></button>
+    </div>
+  );
+}
+
+export function ZoomStage({ width, height, children, className, label }: { width: number; height: number; children: ReactNode; className?: string; label: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [t, setT] = useState({ x: 0, y: 0, k: 1 });
+  const touched = useRef(false);
+  const drag = useRef<{ x: number; y: number; tx: number; ty: number; moved: boolean; id: number } | null>(null);
+  const dragged = useRef(false);
+  const [grabbing, setGrabbing] = useState(false);
+
+  const fit = useCallback(() => {
+    const el = box.current;
+    if (!el || !width || !height) return;
+    const cw = el.clientWidth;
+    const ch = el.clientHeight;
+    const k = clamp(Math.min(1, (cw - PAD * 2) / width, (ch - PAD * 2) / height));
+    setT({ k, x: Math.max(PAD, (cw - width * k) / 2), y: height * k > ch - PAD * 2 ? PAD : (ch - height * k) / 2 });
+  }, [width, height]);
+
+  useLayoutEffect(() => {
+    touched.current = false;
+    fit();
+  }, [fit]);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => { if (!touched.current) fit(); });
+    ro.observe(el);
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      touched.current = true;
+      const r = el.getBoundingClientRect();
+      const mx = e.clientX - r.left;
+      const my = e.clientY - r.top;
+      setT((p) => {
+        const k = clamp(p.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+        return { k, x: mx - ((mx - p.x) * k) / p.k, y: my - ((my - p.y) * k) / p.k };
+      });
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('wheel', wheel);
+    };
+  }, [fit]);
+
+  const zoomBy = (f: number) => {
+    touched.current = true;
+    const el = box.current!;
+    const cx = el.clientWidth / 2;
+    const cy = el.clientHeight / 2;
+    setT((p) => {
+      const k = clamp(p.k * f);
+      return { k, x: cx - ((cx - p.x) * k) / p.k, y: cy - ((cy - p.y) * k) / p.k };
+    });
+  };
+
+  return (
+    <div
+      ref={box}
+      role="region"
+      aria-label={label}
+      className={cn('atlas-stage relative h-full w-full touch-none overflow-hidden select-none', className)}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        dragged.current = false;
+        drag.current = { x: e.clientX, y: e.clientY, tx: t.x, ty: t.y, moved: false, id: e.pointerId };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        const dx = e.clientX - d.x;
+        const dy = e.clientY - d.y;
+        if (!d.moved && Math.hypot(dx, dy) < 4) return;
+        if (!d.moved) {
+          d.moved = true;
+          dragged.current = true;
+          touched.current = true;
+          setGrabbing(true);
+          box.current?.setPointerCapture(d.id);
+        }
+        setT((p) => ({ ...p, x: d.tx + dx, y: d.ty + dy }));
+      }}
+      onPointerUp={() => { drag.current = null; setGrabbing(false); }}
+      onPointerCancel={() => { drag.current = null; setGrabbing(false); }}
+      onClickCapture={(e) => {
+        // A drag that ends over a link is a pan, not a click.
+        if (dragged.current) e.stopPropagation();
+      }}
+      style={{ cursor: grabbing ? 'grabbing' : undefined }}
+    >
+      <div className="absolute top-0 left-0 origin-top-left" style={{ width, height, transform: `translate(${t.x}px, ${t.y}px) scale(${t.k})` }}>
+        {children}
+      </div>
+      <StageControls onZoomIn={() => zoomBy(1.25)} onZoomOut={() => zoomBy(0.8)} onFit={() => { touched.current = false; fit(); }} />
+    </div>
+  );
+}

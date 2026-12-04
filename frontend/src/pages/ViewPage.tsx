@@ -1,0 +1,125 @@
+import { ChevronDown, FileQuestion, Loader2, OctagonAlert, Shapes } from 'lucide-react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { EmptyState } from '@/components/EmptyState';
+import { Inspector, anchorRows, type InspectorData } from '@/components/Inspector';
+import { LegendContent } from '@/components/Legend';
+import { StatusBadge } from '@/components/StatusBadge';
+import { TierIcon } from '@/components/TierIcon';
+import { activateElement, drill, select } from '@/lib/activate';
+import { viewContext } from '@/lib/context';
+import { TIER_LABEL, tierKey, viewsShowing } from '@/lib/derive';
+import { routeOf, targetKey } from '@/lib/route';
+import type { AtlasReply, CheckReply, Target, ViewReply } from '@/lib/types';
+import { cn, relativeTime, shortDate } from '@/lib/utils';
+import { viewKey } from '@/state/atlasStore';
+import { useApp } from '@/state/appContext';
+import { CanvasView } from '@/renderers/canvas/CanvasView';
+import { FlowView } from '@/renderers/flow/FlowView';
+import { SketchView } from '@/renderers/sketch/SketchView';
+import type { RendererProps } from '@/renderers/types';
+
+const MapView = lazy(() => import('@/renderers/map/MapView'));
+
+function DockedLegend({ tier }: { tier: 'map' | 'flow' | null }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-5rem)]">
+      {open && (
+        <div id="atlas-docked-legend" className="mb-2 max-h-[60vh] w-[21rem] max-w-full overflow-y-auto rounded-xl border bg-card p-4 shadow-lg animate-in fade-in-0 slide-in-from-bottom-2">
+          <LegendContent tier={tier} />
+        </div>
+      )}
+      <button type="button" aria-expanded={open} aria-controls="atlas-docked-legend" onClick={() => setOpen(!open)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-xs font-medium text-muted-foreground shadow-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <Shapes className="size-3.5" />Legend<ChevronDown className={cn('size-3.5 transition-transform', !open && 'rotate-180')} />
+      </button>
+    </div>
+  );
+}
+
+export function ViewPage({ target, read, viewId }: { target: Target; read: AtlasReply; viewId: string }) {
+  const { state, route, nav } = useApp();
+  const load = state.views[viewKey(target, viewId)];
+  const reply = load?.data;
+  if (!reply) {
+    if (load?.status === 'error') {
+      return load.error?.code === 'VIEW_UNKNOWN'
+        ? <EmptyState icon={FileQuestion} title={`No view “${viewId}”`}>This atlas has no view with that id. It may have been deleted or renamed.</EmptyState>
+        : <EmptyState icon={OctagonAlert} tone="destructive" title="This view could not be loaded">{load.error?.message}</EmptyState>;
+    }
+    return <div className="flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Loading view…</div>;
+  }
+  return <LoadedView target={target} read={read} check={state.checks[targetKey(target)]?.data} reply={reply} selected={route.el} nav={nav} />;
+}
+
+function LoadedView({ target, read, check, reply, selected, nav }: { target: Target; read: AtlasReply; check: CheckReply | undefined; reply: ViewReply; selected: string | undefined; nav: ReturnType<typeof useApp>['nav'] }) {
+  const ctx = useMemo(() => viewContext(reply), [reply]);
+  const docs = useMemo(() => new Map(reply.elements.map((e) => [e.id, e])), [reply]);
+  const titleOf = (view: string) => read.views.find((v) => v.id === view)?.title ?? view;
+  const drillTitle = (ref: string) => {
+    const d = ctx.elements[ref]?.drill;
+    return d ? (d.project ? `${d.view} in ${d.project}` : titleOf(d.view)) : null;
+  };
+  const doc = reply.view;
+  const summary = read.views.find((v) => v.id === reply.status.id);
+  const tier = doc ? tierKey(doc as { tier: string; type?: string }) : tierKey(summary ?? { tier: null });
+
+  const props: RendererProps = { reply, ctx, docs, selected, onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle };
+
+  let inspector: InspectorData | null = null;
+  if (selected && selected in ctx.elements) {
+    const d = docs.get(selected);
+    inspector = {
+      ref: selected, doc: d, status: ctx.elements[selected].status,
+      anchors: anchorRows(selected, d, reply.status.anchors),
+      drill: ctx.elements[selected].drill, drillTitle: drillTitle(selected),
+      shownIn: viewsShowing(check, selected).filter((id) => id !== reply.status.id).map((id) => ({ id, title: titleOf(id) })),
+    };
+  }
+
+  const verified = reply.status.verifiedAt;
+  return (
+    <div className="flex h-full flex-col">
+      <div className="shrink-0 border-b bg-background px-5 py-3">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h2 className="min-w-0 truncate text-base font-semibold">{doc?.title ?? summary?.title ?? reply.status.id}</h2>
+          <span className="inline-flex items-center gap-1 rounded-md border bg-card px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"><TierIcon tier={tier} className="size-3" />{TIER_LABEL[tier].one}{doc && 'style' in doc && doc.style === 'swimlane' ? ' · swimlane' : ''}</span>
+          <StatusBadge status={reply.status.status} />
+          <span className="flex-1" />
+          <span className="text-xs text-muted-foreground" title={verified ? `${verified.at}${verified.commit ? ` at ${verified.commit}` : ''}` : undefined}>
+            {verified ? <>Verified {shortDate(verified.at)} <span className="opacity-70">({relativeTime(verified.at)})</span>{verified.commit && <> · <code className="font-mono">{verified.commit.slice(0, 7)}</code></>}</> : 'Never verified'}
+          </span>
+        </div>
+        {doc?.description && <p className="mt-1 line-clamp-2 max-w-4xl text-sm text-muted-foreground">{doc.description}</p>}
+      </div>
+      <div className="relative min-h-0 flex-1">
+        {!doc ? (
+          <div className="h-full overflow-y-auto">
+            <EmptyState icon={OctagonAlert} tone="destructive" title="This view can't be read">Its file does not parse or is over its size cap.</EmptyState>
+            <ul className="mx-auto max-w-xl space-y-2 px-6 pb-10">
+              {reply.status.problems.map((p, i) => <li key={i} className="rounded-lg border bg-card px-3 py-2 text-sm"><code className="mr-2 rounded bg-muted px-1 font-mono text-xs">{p.code}</code>{p.message}<div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{p.file}</div></li>)}
+            </ul>
+          </div>
+        ) : doc.tier === 'schema' && doc.type === 'map' ? (
+          <Suspense fallback={<div className="atlas-stage flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Loading map…</div>}>
+            <MapView {...props} />
+          </Suspense>
+        ) : doc.tier === 'schema' && doc.type === 'flow' ? (
+          <FlowView {...props} />
+        ) : doc.tier === 'sketch' ? (
+          <SketchView {...props} />
+        ) : (
+          <CanvasView {...props} target={target} />
+        )}
+        {doc && doc.tier !== 'canvas' && <DockedLegend tier={tier === 'map' || tier === 'flow' ? tier : null} />}
+        {inspector && (
+          <Inspector
+            data={inspector}
+            onClose={() => select(undefined, nav)}
+            onDrill={() => drill(inspector!.ref, ctx, nav)}
+            onView={(id) => nav.go({ ...routeOf(target), view: id })}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

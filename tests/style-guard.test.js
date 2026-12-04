@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { VIEW_STATUSES } from '../src/anchors/drift.js';
+import { KINDS } from '../src/model/schema.js';
+
+// The viewer's palette derives from cc's theme tokens only, and its fallback copy of them is complete (docs/canvas.md →
+// CSS vocabulary). Set CC_CHECKOUT to a code-conductor checkout to also check the fallback against cc's own file.
+const WEB = path.join(import.meta.dirname, '..', 'frontend', 'src');
+const read = (rel) => fs.readFileSync(path.join(WEB, rel), 'utf8');
+const FALLBACK = 'theme/cc-theme-fallback.css';
+const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** `selector → {token: value}` for the custom-property blocks of a token sheet. */
+function tokenBlocks(css) {
+  const out = {};
+  for (const m of stripComments(css).matchAll(/(:root|\.dark)\s*\{([^{}]*)\}/g)) {
+    const map = (out[m[1]] ??= {});
+    for (const d of m[2].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) map[d[1]] = d[2].trim();
+  }
+  return out;
+}
+
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+
+test('the fallback is one @layer base holding :root and .dark', () => {
+  const css = stripComments(read(FALLBACK)).trim();
+  assert.match(css, /^@layer base \{[\s\S]*\}$/);
+  assert.equal(css.match(/@layer/g).length, 1);
+  const blocks = tokenBlocks(css);
+  assert.ok(Object.keys(blocks[':root'] ?? {}).length > 0);
+  assert.ok(Object.keys(blocks['.dark'] ?? {}).length > 0);
+});
+
+test('every cc token the stylesheets use is in the fallback; colour tokens in both themes', () => {
+  const blocks = tokenBlocks(read(FALLBACK));
+  const used = new Set();
+  for (const rel of ['index.css', 'theme/atlas.css']) for (const m of read(rel).matchAll(/var\((--[\w-]+)/g)) used.add(m[1]);
+  for (const t of used) {
+    if (t.startsWith('--atlas-') || t.startsWith('--tw-') || t.startsWith('--xy-')) continue;
+    assert.ok(t in blocks[':root'], `${t} is declared in the fallback`);
+    const v = blocks[':root'][t];
+    if (/oklch\(/.test(v)) assert.ok(t in blocks['.dark'], `${t} has a dark value`);
+  }
+});
+
+test('every kind and status has its token and its rule', () => {
+  const css = read('theme/atlas.css');
+  for (const k of KINDS) {
+    assert.match(css, new RegExp(`--atlas-kind-${k}:`), `--atlas-kind-${k}`);
+    assert.match(css, new RegExp(`\\[data-kind='${k}'\\]`), `[data-kind='${k}']`);
+  }
+  for (const s of VIEW_STATUSES) {
+    assert.match(css, new RegExp(`--atlas-status-${s}:`), `--atlas-status-${s}`);
+    assert.match(css, new RegExp(`\\[data-status='${s}'\\]`), `badge rule for ${s}`);
+  }
+});
+
+// A hex colour (#rgb, #rgba, #rrggbb, #rrggbbaa) or a colour function; `color-mix(in oklch, …)` names a space, not a colour.
+export const LITERAL_COLOUR = /(?<![\w&])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\w-])|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(/;
+
+test('no literal colour anywhere in the frontend outside the fallback', () => {
+  const files = walk(WEB).filter((f) => /\.(css|tsx?)$/.test(f) && !f.endsWith(FALLBACK.split('/').join(path.sep)));
+  for (const f of files) {
+    const text = stripComments(fs.readFileSync(f, 'utf8'));
+    assert.doesNotMatch(text, LITERAL_COLOUR, path.relative(WEB, f));
+  }
+});
+
+test('the fallback is cc\'s token sheet exactly (CC_CHECKOUT)', { skip: !process.env.CC_CHECKOUT && 'set CC_CHECKOUT to a code-conductor checkout' }, () => {
+  const cc = fs.readFileSync(path.join(process.env.CC_CHECKOUT, 'web/src/themeTokens.css'), 'utf8');
+  assert.deepEqual(tokenBlocks(read(FALLBACK)), tokenBlocks(cc));
+});

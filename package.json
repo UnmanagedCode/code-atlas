@@ -8,8 +8,12 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test \"tests/*.test.js\"",
-    "typecheck": "tsc -p tsconfig.json"
+    "prepare": "vite build --config frontend/vite.config.ts && vite build --config frontend/vite.toolkit.config.ts",
+    "dev": "vite --config frontend/vite.config.ts",
+    "test": "node --test \"tests/*.test.js\" && vitest run --config frontend/vitest.config.ts",
+    "test:web": "vitest run --config frontend/vitest.config.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p frontend",
+    "harness": "node harness/playwright/run.mjs"
   },
   "dependencies": {
     "@vscode/tree-sitter-wasm": "^0.3.1"
