@@ -1,0 +1,49 @@
+// What a stale badge says: the size of a change (one edited line in a large class), its diff, a stamp taken over uncommitted
+// changes, and a stamp whose commit a rebase orphaned. Standalone. All in the `drift` project (seed.mjs).
+export default async function driftDetail(ctx) {
+  const { check } = ctx;
+  const app = () => ctx.app();
+  const text = (loc) => loc.innerText();
+  const mapReady = () => app().locator('.react-flow__node-element').first().waitFor();
+
+  // The inspector on the large class: a size line, then the diff behind a toggle.
+  await ctx.open('?project=drift&view=store-map&el=store');
+  const inspector = app().getByRole('complementary', { name: 'Element Row store' });
+  await inspector.waitFor();
+  await mapReady();
+  const size = await text(inspector);
+  check(/\+1 −0 of \d+ lines, in Store\.method27/.test(size), `the inspector says how much changed and where (${size.match(/\+1[^\n]*/)?.[0]})`);
+  check(await inspector.getByText('Show diff').isVisible(), 'the diff is offered behind a toggle');
+  await ctx.shot('inspector-size');
+  await inspector.getByText('Show diff').click();
+  const diff = inspector.locator('details pre');
+  await diff.waitFor();
+  check(/\+\s+audit\(id\);/.test(await text(diff)), 'the diff shows the added line');
+  const box = await diff.boundingBox();
+  const panel = await inspector.boundingBox();
+  check(!!box && !!panel && box.x >= panel.x - 1 && box.x + box.width <= panel.x + panel.width + 1, 'the diff stays inside the inspector');
+  await ctx.shot('inspector-diff');
+
+  // A stamp whose commit a rebase orphaned: the sha is muted and says so; the diff still comes from the blob.
+  await ctx.open('?project=drift&view=report-map&el=reports');
+  await app().getByRole('complementary', { name: 'Element Reports' }).waitFor();
+  await mapReady();
+  const orphaned = await text(app().getByText(/Verified/));
+  check(/not on this branch/.test(orphaned), `the header flags an orphaned stamp commit (${orphaned})`);
+  check(/\+2 −1 of \d+ lines, in build/.test(await text(app().getByRole('complementary', { name: 'Element Reports' }))), 'its changed anchor still reports a size');
+  await ctx.shot('orphaned');
+
+  // A stamp over an untracked file.
+  await ctx.open('?project=drift&view=audit-map');
+  await mapReady();
+  const dirty = await text(app().getByText(/Verified/));
+  check(/\+ uncommitted/.test(dirty) && !/not on this branch/.test(dirty), `the header flags a stamp over uncommitted changes (${dirty})`);
+  await ctx.shot('uncommitted');
+
+  // The drift tab lists the size beside each changed anchor.
+  await ctx.open('?project=drift');
+  await app().getByRole('tab', { name: /Drift/ }).click();
+  const drift = await text(app().getByRole('tabpanel'));
+  check(/\+1 −0 of \d+ lines, in Store\.method27/.test(drift), 'the drift tab shows the size of the change');
+  await ctx.shot('drift-tab');
+}
