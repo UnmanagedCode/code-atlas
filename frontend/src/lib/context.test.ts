@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { viewContext } from './context';
 import type { AnchorStatus, ViewReply } from './types';
 
-const anchor = (ref: string, owner: AnchorStatus['owner'], status: AnchorStatus['status'] = 'ok'): AnchorStatus => ({ ref, owner, status, line: 1, endLine: 2, editorLink: `http://cc.internal/#plugin/code-editor/?ccPath=/r/${ref}&ccLine=1`, reason: null });
+const anchor = (ref: string, owner: AnchorStatus['owner'], status: AnchorStatus['status'] = 'ok'): AnchorStatus => ({ ref, owner, status, line: 1, endLine: 2, editorLink: `http://cc.internal/#plugin/code-editor/?ccPath=/r/${ref}&ccLine=1`, reason: null, change: null });
 
 const reply = (scope: 'project' | 'cross', elements: ViewReply['elements'], statusElements: ViewReply['status']['elements'], anchors: AnchorStatus[]): ViewReply => ({
   atlas: { scope, project: scope === 'cross' ? null : 'shop', worktree: null, root: '/r', mode: 'in-tree' },
   view: { id: 'v', title: 'V', tier: 'schema', type: 'map', nodes: statusElements.map((e) => e.ref) },
   source: null,
   elements,
-  status: { id: 'v', status: 'ok', verifiedAt: null, elements: statusElements, anchors, problems: [] },
+  status: { id: 'v', status: 'ok', verifiedAt: null, commitReachable: null, elements: statusElements, anchors, problems: [] },
 });
 
 describe('viewContext', () => {

@@ -74,6 +74,13 @@ export function InspectorBody({ data, onDrill, onView }: { data: InspectorData; 
                     <span>not checked</span>
                   ) : null}
                 </div>
+                {status?.status === 'changed' && status.editorLink && status.reason && <p className="mt-1 text-xs text-foreground/80">{status.reason}</p>}
+                {status?.change?.diff ? (
+                  <details className="mt-1.5 text-xs">
+                    <summary className="cursor-pointer text-atlas-link hover:underline">Show diff</summary>
+                    <pre className="mt-1 max-h-60 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-[11px] leading-4 whitespace-pre">{status.change.diff}{status.change.truncated ? '\n…' : ''}</pre>
+                  </details>
+                ) : null}
               </li>
             ))}
           </ul>

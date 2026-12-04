@@ -86,8 +86,8 @@ function LoadedView({ target, read, check, reply, selected, nav }: { target: Tar
           <span className="inline-flex items-center gap-1 rounded-md border bg-card px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"><TierIcon tier={tier} className="size-3" />{TIER_LABEL[tier].one}{doc && 'style' in doc && doc.style === 'swimlane' ? ' · swimlane' : ''}</span>
           <StatusBadge status={reply.status.status} />
           <span className="flex-1" />
-          <span className="text-xs text-muted-foreground" title={verified ? `${verified.at}${verified.commit ? ` at ${verified.commit}` : ''}` : undefined}>
-            {verified ? <>Verified {shortDate(verified.at)} <span className="opacity-70">({relativeTime(verified.at)})</span>{verified.commit && <> · <code className="font-mono">{verified.commit.slice(0, 7)}</code></>}</> : 'Never verified'}
+          <span className="text-xs text-muted-foreground" title={verified ? `${verified.at}${verified.commit ? ` at ${verified.commit}` : ''}${verified.dirty ? ', with uncommitted changes in a stamped file' : ''}${reply.status.commitReachable === false ? '. The stamped commit is not reachable from HEAD' : ''}` : undefined}>
+            {verified ? <>Verified {shortDate(verified.at)} <span className="opacity-70">({relativeTime(verified.at)})</span>{verified.commit && <> · <code className={cn('font-mono', reply.status.commitReachable === false && 'opacity-60')}>{verified.commit.slice(0, 7)}</code>{verified.dirty && ' + uncommitted'}{reply.status.commitReachable === false && <span className="opacity-70"> (not on this branch)</span>}</>}</> : 'Never verified'}
           </span>
         </div>
         {doc?.description && <p className="mt-1 line-clamp-2 max-w-4xl text-sm text-muted-foreground">{doc.description}</p>}

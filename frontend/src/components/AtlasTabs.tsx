@@ -200,7 +200,7 @@ function DriftList({ target, check, read }: { target: Target; check: CheckReply 
                   <div className="mt-0.5 pl-3.5 text-[11px] text-muted-foreground">
                     {STATUS_INFO[a.status].label}
                     {a.owner.element ? ` · ${a.owner.element}` : a.owner.step !== undefined ? ` · step ${a.owner.step + 1}` : a.owner.node ? ` · node ${a.owner.node}` : ' · canvas link'}
-                    {a.reason && !a.editorLink ? ` · ${a.reason}` : ''}
+                    {a.reason && (!a.editorLink || a.status === 'changed') ? ` · ${a.reason}` : ''}
                   </div>
                 </li>
               ))}

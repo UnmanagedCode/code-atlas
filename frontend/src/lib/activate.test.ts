@@ -8,7 +8,7 @@ const ctx: ViewContext = {
   elements: {
     inner: { name: 'Inner', kind: 'service', status: 'ok', drill: { project: null, view: 'deep' }, primary: null },
     far: { name: 'Far', kind: 'service', status: 'ok', drill: { project: 'shop', view: 'deep' }, primary: null },
-    code: { name: 'Code', kind: 'module', status: 'ok', drill: null, primary: { ref: 'src/api.js#get', owner: { element: 'code' }, status: 'ok', line: 3, endLine: 4, editorLink: LINK, reason: null } },
+    code: { name: 'Code', kind: 'module', status: 'ok', drill: null, primary: { ref: 'src/api.js#get', owner: { element: 'code' }, status: 'ok', line: 3, endLine: 4, editorLink: LINK, reason: null, change: null } },
     bare: { name: 'Bare', kind: 'module', status: 'ok', drill: null, primary: null },
   },
   anchors: {},

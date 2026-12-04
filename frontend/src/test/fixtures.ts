@@ -1,4 +1,4 @@
-import type { AtlasReply, AtlasesReply, CheckReply } from '@/lib/types';
+import type { AnchorStatus, AtlasReply, AtlasesReply, CheckReply, ViewReply } from '@/lib/types';
 
 const info = (project: string, mode: 'in-tree' | 'absent' = 'in-tree') => ({ scope: 'project' as const, project, worktree: null, root: `/srv/${project}`, mode });
 
@@ -17,12 +17,32 @@ export const SHOP: AtlasReply = {
   problems: [{ severity: 'warning', code: 'FILE_UNEXPECTED', file: 'views/old.mmd', path: '$', message: 'ignored' }],
 };
 
+/** An anchor whose code changed since the stamp: it resolves (so it has an editor link) and carries the size of the change. */
+export const CHANGED_ANCHOR: AnchorStatus = {
+  ref: 'src/api.js#listItems', owner: { element: 'api' }, status: 'changed', line: 4, endLine: 40,
+  editorLink: 'http://cc.internal/#plugin/code-editor/?ccPath=/srv/shop/src/api.js&ccLine=4&ccEndLine=40',
+  reason: '+1 −0 of 37 lines, in listItems',
+  change: { added: 1, removed: 0, lines: 37, in: ['listItems'], diff: '@@ -10,2 +10,3 @@\n   a();\n+  audit();\n   b();', truncated: false },
+};
+
 export const SHOP_CHECK: CheckReply = {
   atlas: info('shop'), valid: true, problems: SHOP.problems, stamped: null,
   views: [
-    { id: 'map', status: 'changed', verifiedAt: null, elements: [{ ref: 'api', status: 'changed' }], anchors: [], problems: [] },
-    { id: 'flow', status: 'ok', verifiedAt: null, elements: [{ ref: 'api', status: 'ok' }], anchors: [], problems: [] },
+    { id: 'map', status: 'changed', verifiedAt: null, commitReachable: null, elements: [{ ref: 'api', status: 'changed' }], anchors: [CHANGED_ANCHOR], problems: [] },
+    { id: 'flow', status: 'ok', verifiedAt: null, commitReachable: null, elements: [{ ref: 'api', status: 'ok' }], anchors: [], problems: [] },
   ],
+};
+
+/** The checkout flow, stamped over an uncommitted edit at a commit a rebase has since orphaned. */
+export const SHOP_FLOW: ViewReply = {
+  atlas: info('shop'),
+  view: { id: 'flow', title: 'Checkout', tier: 'schema', type: 'flow', participants: ['api', 'db'], steps: [] },
+  source: null,
+  elements: SHOP.elements,
+  status: {
+    id: 'flow', status: 'changed', verifiedAt: { commit: '53d601e9a1b2c3d4e5f60718293a4b5c6d7e8f90', at: '2026-01-02T03:04:05.000Z', dirty: true }, commitReachable: false,
+    elements: [{ ref: 'api', status: 'changed' }, { ref: 'db', status: 'ok' }], anchors: [CHANGED_ANCHOR], problems: [],
+  },
 };
 
 export const BILLING: AtlasReply = { atlas: info('billing', 'absent'), elements: [], views: [], problems: [] };
@@ -36,6 +56,7 @@ export function fakeFetch(): typeof fetch {
     if (url.pathname === '/api/atlases') return json(ATLASES);
     if (url.pathname === '/api/atlas') return json(project === 'billing' ? BILLING : SHOP);
     if (url.pathname === '/api/check') return json(SHOP_CHECK);
+    if (url.pathname === '/api/view' && url.searchParams.get('view') === 'flow') return json(SHOP_FLOW);
     return json({ error: 'not found', code: 'VIEW_UNKNOWN' }, 404);
   }) as typeof fetch;
 }
