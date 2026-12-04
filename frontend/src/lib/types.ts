@@ -5,7 +5,7 @@ export type Mode = 'in-tree' | 'out-of-tree' | 'absent';
 export type Status = 'missing' | 'ambiguous' | 'changed' | 'unreachable' | 'unsupported' | 'unverified' | 'ok';
 export type ViewStatusName = 'invalid' | Status;
 
-export interface AtlasInfo { scope: Scope; project: string | null; worktree: string | null; root: string; mode: Mode }
+export interface AtlasInfo { scope: Scope; project: string | null; worktree: string | null; root: string; mode: Mode; ignored?: boolean; /** Writes reach every checkout of the project at once (docs/storage.md). */ shared?: boolean }
 export interface Anchor { project?: string; path: string; symbol?: string; hash?: string; blob?: string }
 export interface ElementDoc { id: string; kind: string; name: string; description?: string; technology?: string; tags?: string[]; anchors?: Anchor[]; drill?: string }
 export interface VerifiedAt { commit: string | null; at: string; dirty?: true; worktree?: string; arrangement?: string }

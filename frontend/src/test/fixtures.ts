@@ -53,13 +53,13 @@ export const SHOP_REARRANGED: ViewReply = {
 
 export const BILLING: AtlasReply = { atlas: info('billing', 'absent'), elements: [], views: [], problems: [] };
 
-/** A fetch that answers the REST routes from the fixtures. */
-export function fakeFetch(): typeof fetch {
+/** A fetch that answers the REST routes from the fixtures; with `listPending`, `api/atlases` never answers. */
+export function fakeFetch({ listPending = false }: { listPending?: boolean } = {}): typeof fetch {
   return (async (input: RequestInfo | URL) => {
     const url = new URL(String(input), 'http://x/');
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
     const project = url.searchParams.get('project');
-    if (url.pathname === '/api/atlases') return json(ATLASES);
+    if (url.pathname === '/api/atlases') return listPending ? new Promise<Response>(() => {}) : json(ATLASES);
     if (url.pathname === '/api/atlas') return json(project === 'billing' ? BILLING : SHOP);
     if (url.pathname === '/api/check') return json(SHOP_CHECK);
     if (url.pathname === '/api/view' && url.searchParams.get('view') === 'flow') return json(SHOP_FLOW);

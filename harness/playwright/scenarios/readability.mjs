@@ -13,6 +13,10 @@ const MID_SCALE = 0.75;
 const DEEP_LINK_HOLD_MS = 3000;
 /** The smallest on-screen node name (px) a focused neighbourhood may have: every node of the map is held to it. */
 const FOCUS_MIN_PX = 10;
+/** MapView's EDGE_LABEL_MIN_ZOOM: below it a map shows no edge labels. */
+const EDGE_LABEL_MIN_ZOOM = 0.6;
+/** The conductor map's fit before the readability work (compare/readability/before/metrics.txt): the layout must not cross or hit more. */
+const BEFORE = { crossings: 31, throughNodes: 0, shopFitScale: 0.602 };
 
 const metric = (step, m) => console.log(`  metrics ${step} ${JSON.stringify(m)}`);
 const nodesReady = (app) => app.locator('.react-flow__node-element').first().waitFor();
@@ -38,9 +42,13 @@ export default async function readability(ctx) {
   const fit = await mapMetrics(app(), viewQuery(CONDUCTOR));
   metric('map-fit', fit);
   await shot('map-fit');
+  check(fit.scale >= EDGE_LABEL_MIN_ZOOM || fit.visibleLabels === 0, `fit (scale ${fit.scale}): no edge label is shown below ${EDGE_LABEL_MIN_ZOOM}`);
+  check(fit.labelLabel === 0, 'fit: no two edge labels overlap');
+  check(fit.crossings <= BEFORE.crossings && fit.throughNodes <= BEFORE.throughNodes, `fit: edges cross no more than before (${fit.crossings} <= ${BEFORE.crossings}) and run through no more nodes (${fit.throughNodes})`);
   await zoomInTo(ctx, MID_SCALE);
   const mid = await mapMetrics(app(), viewQuery(CONDUCTOR));
   metric('map-mid', mid);
+  check(mid.labelLabel === 0 && mid.labelNode === 0, `mid zoom (${mid.scale}): edge labels overlap neither each other nor a node (${mid.labelLabel}, ${mid.labelNode})`);
   await shot('map-mid');
 
   // Focus on a hub and on a leaf.
@@ -107,6 +115,7 @@ export default async function readability(ctx) {
   const firstNodeMs = Date.now() - t0;
   metric('deeplink', { renderedWhileListHeld: rendered, firstNodeMs });
   await shot('deeplink');
+  check(rendered, `the map rendered while api/atlases was held (first node after ${firstNodeMs}ms)`);
   release();
   await app().getByRole('heading', { level: 1, name: 'Code Atlas' }).waitFor();
 
@@ -114,7 +123,9 @@ export default async function readability(ctx) {
   await ctx.open('?project=shop&view=system-map');
   await nodesReady(app());
   await settle(page);
-  metric('shop-fit', await mapMetrics(app(), 'project=shop&view=system-map'));
+  const shop = await mapMetrics(app(), 'project=shop&view=system-map');
+  metric('shop-fit', shop);
+  check(shop.scale >= BEFORE.shopFitScale, `the shop map fits no smaller than before (${shop.scale} >= ${BEFORE.shopFitScale})`);
   await ctx.open('?atlas=cross&view=landscape');
   await nodesReady(app());
   await settle(page);
