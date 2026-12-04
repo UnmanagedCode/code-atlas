@@ -525,11 +525,26 @@ test('put_elements and put_view reply with each written anchor’s resolution', 
   assert.deepEqual(canvas.anchors.map((a) => [a.ref, a.owner]), [['src/App.tsx#App', { view: 'cv' }]]);
 });
 
-test('a put that cannot resolve its anchors writes nothing', async (t) => {
+test('a put’s anchors are resolved against the code as it is before the write', async (t) => {
+  // Resolution cannot throw for a valid anchor (an unreadable source becomes `unreachable`), so the ordering is pinned
+  // through what it can observe: an element anchored to its own, not yet written, file reads `missing`.
+  const { repo, call } = await setup(t);
+  const self = { id: 'self', kind: 'module', name: 'Self', anchors: [{ path: '.atlas/elements/self.json' }] };
+  const first = await call('put_elements', { elements: [self] });
+  assert.deepEqual(first.anchors.map((a) => a.status), ['missing'], 'the file did not exist when the anchor was resolved');
+  assert.ok(fs.existsSync(path.join(repo, '.atlas/elements/self.json')), 'and the write still happened');
+  const again = await call('put_elements', { elements: [self] });
+  assert.deepEqual(again.anchors.map((a) => a.status), ['unverified'], 'now the file exists');
+});
+
+test('a refused put writes nothing', async (t) => {
   const { repo, call } = await setup(t);
   const r = await call('put_elements', { elements: [{ id: 'bad', kind: 'module', name: 'Bad', anchors: [{ path: '../escape.js' }] }] });
-  assert.ok(r.code, 'refused');
+  assert.equal(r.code, 'ATLAS_INVALID');
   assert.ok(!fs.existsSync(path.join(repo, '.atlas/elements/bad.json')));
+  const v = await call('put_view', { view: { id: 'bad', title: 'B', tier: 'schema', type: 'map', nodes: ['ghost'] } });
+  assert.equal(v.code, 'ATLAS_INVALID');
+  assert.ok(!fs.existsSync(path.join(repo, '.atlas/views/bad.json')));
 });
 
 test('check’s json reply is identical with and without verbose; a non-boolean verbose is INVALID_ARGUMENT', async (t) => {

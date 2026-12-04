@@ -69,6 +69,16 @@ test('a status the renderer does not know is counted and listed without a render
   assert.match(views.check(check([view('v', 'stale-ish')]), {}), /views \(1\): stale-ish 1/);
 });
 
+test('listed lines keep first-seen order among different unknown statuses; only histograms sort them alphabetically', () => {
+  const zeta = anchor('src/z.js#Z', { element: 'z' }, 'zeta');
+  const alpha = anchor('src/a.js#A', { element: 'a' }, 'alpha');
+  const text = views.check(check([view('vz', 'zeta', [zeta, alpha]), view('va', 'alpha')]), {});
+  assert.ok(text.indexOf('src/z.js#Z') < text.indexOf('src/a.js#A'), 'anchors: first seen first');
+  assert.ok(text.indexOf(' vz ') < text.indexOf(' va '), 'views: first seen first');
+  assert.match(text, /views \(2\): alpha 1, zeta 1/);
+  assert.match(text, /anchors \(2\): alpha 1, zeta 1/);
+});
+
 test('verbose lists every anchor of every view', () => {
   const a = anchor('src/a.js#A', { element: 'a' }, 'ok');
   const b = anchor('src/b.js#B', { view: 'map', node: 'N' }, 'unverified');

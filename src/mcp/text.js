@@ -19,11 +19,13 @@ const problemsBlock = (ps) => (ps.length ? [`problems (${ps.length}):`, ...ps.ma
 
 /** Index in VIEW_STATUSES (which holds every anchor status too); a status it lacks sorts after the known ones. */
 const rank = (status) => { const i = VIEW_STATUSES.indexOf(status); return i < 0 ? VIEW_STATUSES.length : i; };
-const byStatus = (x, y) => rank(x) - rank(y) || (rank(x) === VIEW_STATUSES.length ? (x < y ? -1 : x > y ? 1 : 0) : 0);
+const byStatus = (x, y) => rank(x) - rank(y);
+/** Histograms only: unknown statuses, which share a rank, follow alphabetically. */
+const byStatusThenName = (x, y) => byStatus(x, y) || (x < y ? -1 : x > y ? 1 : 0);
 const histogram = (statuses) => {
   const counts = new Map();
   for (const st of statuses) counts.set(st, (counts.get(st) ?? 0) + 1);
-  return [...counts].sort(([x], [y]) => byStatus(x, y)).map(([st, n]) => `${st} ${n}`).join(', ');
+  return [...counts].sort(([x], [y]) => byStatusThenName(x, y)).map(([st, n]) => `${st} ${n}`).join(', ');
 };
 /** Stable: worst first, equal statuses in the order given. */
 const worstFirst = (list, statusOf) => list.map((x, i) => [x, i]).sort(([x, i], [y, j]) => byStatus(statusOf(x), statusOf(y)) || i - j).map(([x]) => x);
