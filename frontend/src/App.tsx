@@ -76,7 +76,7 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
   }
   const tier = viewSummary ? tierKey(viewSummary) : null;
 
-  const ctx: AppCtx = useMemo(() => ({ route, target, nav, state, store }), [route.atlas, route.project, route.worktree, route.view, route.el, state, store]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ctx: AppCtx = useMemo(() => ({ route, target, nav, state, store }), [route.atlas, route.project, route.worktree, route.view, route.el, route.focus, state, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectTarget = (t: Target) => {
     nav.go(routeOf(t));
