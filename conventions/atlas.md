@@ -67,8 +67,8 @@ Build a canvas from the toolkit classes that `code-atlas__put_view`'s `source` d
 `code-atlas__put_elements` and `code-atlas__put_view` replace whole documents. To change one field, read, edit and write back in one `run_code` program, where the tools are `cc.code_atlas.*` and reply in JSON. A put there is a validated atlas tool write into your own checkout's atlas, not a file edit. The puts refuse the stamp fields `code-atlas__check` writes, so drop them.
 
 ```js
-const STAMP = ['hash', 'blob', 'verifiedAt', 'anchorHashes', 'anchorBlobs'];
-const unstamped = (doc) => JSON.parse(JSON.stringify(doc, (k, v) => (STAMP.includes(k) ? undefined : v)));
+const STAMP = ['hash', 'blob']; // an anchor's, always strings; a sketch node's id can be `hash` or `blob`, and its value is an object
+const unstamped = ({ verifiedAt, anchorHashes, anchorBlobs, ...doc }) => JSON.parse(JSON.stringify(doc, (k, v) => (STAMP.includes(k) && typeof v === 'string' ? undefined : v)));
 const { elements } = await cc.code_atlas.read_atlas({});
 const el = unstamped(elements.find((e) => e.id === 'orders'));
 const { anchors } = await cc.code_atlas.put_elements({ elements: [{ ...el, drill: 'order-states' }] });

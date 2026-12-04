@@ -5,11 +5,18 @@ import path from 'node:path';
 import test from 'node:test';
 import { SOURCES, addWorktree, git, makeRepo, mkTmp, startApp, write } from './_fixtures.js';
 import { validate } from './_jsonSchemaSubset.js';
-import { ARRANGEMENT_RE } from '../src/model/schema.js';
+import { ARRANGEMENT_RE, HASH_RE } from '../src/model/schema.js';
 
 // The tools end to end: the backend app against a fake cc whose exec runs on real temp checkouts.
 
 const skill = fs.readFileSync(path.join(import.meta.dirname, '..', 'conventions/atlas.md'), 'utf8');
+
+/** The skill's `unstamped` recipe, extracted from conventions/atlas.md and run as written. */
+function skillUnstamped() {
+  const lines = /const STAMP = .*\nconst unstamped = .*\n/.exec(skill)?.[0];
+  assert.ok(lines, 'the skill carries the STAMP and unstamped lines');
+  return new Function(`${lines}return unstamped;`)();
+}
 const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'conductor.plugin.json'), 'utf8'));
 const OUTPUT = Object.fromEntries(manifest.mcp.tools.map((t) => [t.name, t.outputSchema]));
 
@@ -929,9 +936,7 @@ test('the skill\'s unstamped recipe makes stamped documents put-able and keeps a
   const { call } = await setup(t);
   await populate(call);
   await call('check', { stamp: true });
-  const lines = /const STAMP = .*\nconst unstamped = .*\n/.exec(skill)?.[0];
-  assert.ok(lines, 'the skill carries the STAMP and unstamped lines');
-  const unstamped = new Function(`${lines}return unstamped;`)();
+  const unstamped = skillUnstamped();
 
   const before = (await call('read_atlas')).elements.find((e) => e.id === 'api');
   assert.ok(before.anchors[0].hash, 'the stamped element carries anchor hashes');
@@ -958,6 +963,27 @@ const MATERIAL = [
   ['a sketch node remapped to another element', { view: { ...SKETCH, nodes: { ...SKETCH.nodes, A: { element: 'svc' } } }, source: SKETCH_SRC }, 'sk'],
   ['a canvas’s changed source', { view: CANVAS, source: `${CANVAS_SRC}<p>more</p>` }, 'cv'],
 ];
+
+test('the skill\'s unstamped recipe keeps sketch nodes whose ids are stamp-field names', async (t) => {
+  const { call } = await setup(t);
+  await populate(call);
+  const unstamped = skillUnstamped();
+  const nodes = { ...SKETCH.nodes, hash: { element: 'svc' }, blob: { anchor: { path: 'src/api.js', symbol: 'listItems' } }, verifiedAt: { element: 'api' } };
+  const source = `${SKETCH_SRC}  A --> hash[H]\n  A --> blob[B]\n  A --> verifiedAt[V]\n`;
+  const first = await call('put_view', { view: { ...SKETCH, nodes }, source });
+  assert.equal(first.view, 'sk', JSON.stringify(first));
+  await call('check', { stamp: true });
+
+  const got = await call('get_view', { view: 'sk' });
+  assert.match(got.view.nodes.blob.anchor.hash ?? '', HASH_RE, 'the node named blob carries a stamped anchor');
+  const r = await call('put_view', { view: unstamped(got.view), source: got.source });
+  assert.equal(r.view, 'sk', JSON.stringify(r));
+  const after = await call('get_view', { view: 'sk' });
+  assert.deepEqual(after.view.nodes, got.view.nodes, 'every node mapping survives the re-put, and the anchor keeps its stamp');
+  assert.deepEqual(after.view.verifiedAt, got.view.verifiedAt, 'the view keeps its stamp');
+  const c = (await call('check', { views: ['sk'] })).views[0];
+  assert.deepEqual([c.status, c.rearranged], ['ok', false], 'nothing material was lost');
+});
 
 test('a put_view that changes a stamped view’s arrangement reads unverified (rearranged) until stamped again', async (t) => {
   for (const [what, put, id] of MATERIAL) {
