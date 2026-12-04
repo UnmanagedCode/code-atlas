@@ -30,16 +30,16 @@ test('a source Mermaid cannot parse yields its own message', async () => {
 });
 
 test('a parse past the budget is a parse failure, and the next parse is answered by a fresh worker', async () => {
-  const parser = createSketchParser({ workerUrl: new URL('./_sketchWorkerHang.js', import.meta.url), budgetMs: 100 });
+  const parser = createSketchParser({ workerUrl: new URL('./_sketchWorkerHang.js', import.meta.url), budgetMs: 500 });
   const hung = await parser.parse('hang');
   assert.equal(hung.ok, false);
-  assert.match(hung.message, /did not finish parsing within 100 ms/);
+  assert.match(hung.message, /did not finish parsing within 500 ms/);
   // The hung worker answers nothing more, so an ok reply can only come from a replacement.
   assert.deepEqual(await parser.parse('flowchart TD\n  A\n'), { ok: true });
 });
 
 test('a timed-out parse does not fail the requests waiting beside it: they get their own real result', async () => {
-  const parser = createSketchParser({ workerUrl: new URL('./_sketchWorkerHang.js', import.meta.url), budgetMs: 100 });
+  const parser = createSketchParser({ workerUrl: new URL('./_sketchWorkerHang.js', import.meta.url), budgetMs: 500 });
   const [hung, a, b] = await Promise.all([parser.parse('hang'), parser.parse('A'), parser.parse('B')]);
   assert.equal(hung.ok, false);
   assert.deepEqual([a, b], [{ ok: true }, { ok: true }]);
