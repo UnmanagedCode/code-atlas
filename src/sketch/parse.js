@@ -10,6 +10,7 @@ import { problem } from '../model/validate.js';
 export function createSketchParser({ workerUrl = new URL('./worker.js', import.meta.url), budgetMs = SKETCH_PARSE_BUDGET_MS } = {}) {
   let worker = null;
   let nextId = 0;
+  // id → {source, worker, resolve, reject, timer}: the requests awaiting a reply.
   const pending = new Map();
 
   // The worker holds the process open only while a parse is awaited. Attaching a `message` listener refs it, so this
@@ -19,52 +20,64 @@ export function createSketchParser({ workerUrl = new URL('./worker.js', import.m
     else w.unref();
   };
 
-  const drop = (w, err) => {
-    if (worker === w) worker = null;
-    w.terminate();
-    for (const [id, p] of [...pending]) {
-      if (p.worker !== w) continue;
-      pending.delete(id);
-      clearTimeout(p.timer);
-      err ? p.reject(err) : p.resolve({ ok: false, message: p.timeoutMessage });
-    }
-  };
-
-  const settle = (id, w, fn) => {
+  const settle = (id, fn) => {
     const p = pending.get(id);
     if (!p) return;
     pending.delete(id);
     clearTimeout(p.timer);
     fn(p);
-    idle(w);
+    idle(p.worker);
+  };
+
+  // The parser itself failed: every request on `w` rejects. Events of a worker already replaced are ignored.
+  const fail = (w, err) => {
+    if (worker !== w) return;
+    worker = null;
+    w.terminate();
+    for (const id of [...pending.keys()]) if (pending.get(id).worker === w) settle(id, (p) => p.reject(err));
   };
 
   const spawn = () => {
     const w = new Worker(workerUrl);
     w.on('message', (m) => {
-      settle(m.id, w, (p) => (m.crash !== undefined ? p.reject(new Error(`sketch parser worker crashed: ${m.crash}`)) : p.resolve(m.ok ? { ok: true } : { ok: false, message: m.message })));
+      if (worker !== w) return;
+      settle(m.id, (p) => (m.crash !== undefined ? p.reject(new Error(`sketch parser worker crashed: ${m.crash}`)) : p.resolve(m.ok ? { ok: true } : { ok: false, message: m.message })));
     });
-    w.on('error', (e) => drop(w, new Error(`sketch parser worker failed: ${e?.message ?? e}`)));
-    w.on('exit', (code) => drop(w, new Error(`sketch parser worker exited with code ${code}`)));
+    w.on('error', (e) => fail(w, new Error(`sketch parser worker failed: ${e?.message ?? e}`)));
+    w.on('exit', (code) => fail(w, new Error(`sketch parser worker exited with code ${code}`)));
     w.unref();
     return w;
   };
 
+  const dispatch = (id) => {
+    const p = pending.get(id);
+    worker ??= spawn();
+    p.worker = worker;
+    p.timer = setTimeout(() => timeout(id), budgetMs);
+    idle(worker);
+    worker.postMessage({ id, source: p.source });
+  };
+
+  // Only the timed-out request is a parse failure. Its worker is terminated (a hung parse blocks everything behind it),
+  // and the requests that were waiting on it go to a fresh worker, each with a new budget of its own.
+  const timeout = (id) => {
+    const hung = pending.get(id).worker;
+    settle(id, (p) => p.resolve({ ok: false, message: `Mermaid did not finish parsing within ${budgetMs} ms` }));
+    if (worker === hung) worker = null;
+    hung.terminate();
+    for (const [other, p] of [...pending]) {
+      if (p.worker !== hung) continue;
+      clearTimeout(p.timer);
+      dispatch(other);
+    }
+  };
+
   return {
     parse(source) {
-      worker ??= spawn();
-      const w = worker;
-      const id = ++nextId;
       return new Promise((resolve, reject) => {
-        const timeoutMessage = `Mermaid did not finish parsing within ${budgetMs} ms`;
-        // A timed-out worker is terminated: the one that hung cannot serve the next call.
-        const timer = setTimeout(() => {
-          settle(id, w, (p) => p.resolve({ ok: false, message: timeoutMessage }));
-          drop(w, new Error('sketch parser worker terminated'));
-        }, budgetMs);
-        pending.set(id, { worker: w, resolve, reject, timer, timeoutMessage });
-        idle(w);
-        w.postMessage({ id, source });
+        const id = ++nextId;
+        pending.set(id, { source, worker: null, resolve, reject, timer: null });
+        dispatch(id);
       });
     },
   };
