@@ -15,7 +15,7 @@ Where an atlas lives and which one a call means. Model: [schema.md](schema.md). 
 
 - Only names matching `ATLAS_FILE_RE` (`src/store/files.js`, mirrored by `check_rel`/`safe_base` in `src/store/ops.sh`) are read or written. Other names in the directory are skipped silently.
 - One file per element and per view, so parallel worktrees adding different elements touch different files and do not conflict on merge.
-- **Canonical form** (`serialize`, `src/store/files.js`): keys in `CANONICAL_KEYS` order (unknown keys after, sorted), maps (sketch `nodes`, `anchorHashes`) sorted by key, arrays in their given order, 2-space indent, trailing newline. The same document always writes the same bytes.
+- **Canonical form** (`serialize`, `src/store/files.js`): keys in `CANONICAL_KEYS` order (unknown keys after, sorted), maps (sketch `nodes`, `anchorHashes`, `anchorBlobs`) sorted by key, arrays in their given order, 2-space indent, trailing newline. The same document always writes the same bytes.
 - **Writes** are atomic: a temp file (`.code-atlas-*`) in the same directory, then a rename. Concurrent writers: last writer wins per file.
 
 ## Project atlas — `<checkout>/.atlas/`

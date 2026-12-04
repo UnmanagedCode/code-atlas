@@ -12,7 +12,7 @@ How an anchor (`{project?, path, symbol?}`, [schema.md](schema.md#anchor)) is fo
 
 ## Language table
 
-Owned by `LANGUAGES` (extension → grammar) and `DEFINITION_TYPES` (grammar family → definition node types) in `src/anchors/languages.js`. Any other extension anchors at file level only; a `symbol` on it is `unsupported`.
+Owned by `LANGUAGES` (extension → grammar), `DEFINITION_TYPES` (grammar family → definition node types), `COMMENT_TYPES` (comment node types, stripped before hashing) and `LOCAL_DEFINITION_VALUES` (the values that make a block-scoped local a definition) in `src/anchors/languages.js`. Any other extension anchors at file level only; a `symbol` on it is `unsupported`.
 
 ## Qualified names
 
@@ -22,18 +22,30 @@ The definition node types are `DEFINITION_TYPES.js` and `DEFINITION_TYPES.python
 
 | Family | Rule |
 |---|---|
-| JS/TS/TSX | the name is the node's `name` field (`property` for `field_definition`); a `variable_declarator` counts only with an identifier name (no destructuring) |
+| JS/TS/TSX | the name is the node's `name` field (`property` for `field_definition`); a `variable_declarator` counts only with an identifier name (no destructuring), and only at the top of a module or namespace or when its value is one of `LOCAL_DEFINITION_VALUES` |
 | Python | a `function_definition`/`class_definition` inside a `decorated_definition` takes that node's range, decorators included; an `assignment` counts only to an identifier at module or class level |
 
 - `const api = { list() {} }` gives `api` and `api.list`; `class A { #p = 1 }` gives `A.#p`; `namespace N { function f() {} }` gives `N.f`.
-- Local variables inside functions count in JS/TS (`top.inner`); function-local assignments do not count in Python.
+- A `variable_declarator` inside a function or block counts only when it holds a function or class: `function f() { const run = () => 1 }` gives `f.run`, but `const data = 1` gives no `f.data`. Two branches that each declare `const data` therefore never make an anchor `ambiguous`. An anchor naming such a data local is `missing`; anchor the enclosing function instead.
+- A local that does not count still qualifies the definitions nested in it: `function f() { const api = { list() {} } }` gives `f.api.list` and no `f.api`.
+- Function-local assignments do not count in Python.
 - Computed and string-literal member names are not definitions.
 - Matching is exact. There is no suffix matching: `get` does not find `Store.get`. A missing symbol's reason only suggests near definitions (below); a suggestion never resolves an anchor.
 - A getter and setter of the same name share a qualified name, so they are `ambiguous`.
 
 ## Hash
 
-`bodyHash`: sha256 of the definition node's text after CRLF→LF and stripping trailing whitespace from every line, truncated to the length `HASH_RE` requires. With no `symbol`, the whole file is hashed and the anchor points at line 1.
+`bodyHash` (`src/anchors/symbols.js`): `v2:` + the first 16 hex characters of the sha256 of the normalised body (`HASH_RE`). `normalize` turns the definition node's text into lines:
+
+1. each comment node (`COMMENT_TYPES`) inside the body is replaced by the newlines it held; a JSX expression holding only a comment goes with it;
+2. CRLF becomes LF and trailing whitespace is stripped from every line;
+3. lines that are now empty are dropped.
+
+So a comment-only or blank-line-only edit is not drift. Indentation still is (Python needs it); text inside a string that looks like a comment is code.
+
+- With no `symbol`, the whole file is hashed after steps 2–3 only, and the anchor points at line 1. No parse is needed, so file-level anchors do not strip comments.
+- Python docstrings are string nodes, not comments: editing one is drift.
+- tree-sitter node indexes are UTF-16 code units, the unit of a JS string, so comment cuts land correctly after non-ASCII text (`tests/symbols.test.js`).
 
 The **body hash is the drift signal**, not a commit diff:
 
@@ -41,7 +53,17 @@ The **body hash is the drift signal**, not a commit diff:
 - Agents stamp before committing, so a commit diff would flag their own change.
 - A symbol hash ignores edits elsewhere in the same file, and moving the symbol does not change it.
 
-`verifiedAt.commit` is recorded for display and the later review lens; it is never compared.
+`verifiedAt.commit` is never compared. It is recorded for display; `ViewStatus.commitReachable` reports whether it is still an ancestor of the checkout's HEAD (`ops.sh commits`), which a rebase or squash makes false. What changed since a stamp comes from the blob ids the stamp records, not from the commit ([What changed](#what-changed)).
+
+### Old-scheme hashes
+
+The one exception to "application code assumes the current format only". Stamps travel with branches, so an atlas stamped before comments were stripped can arrive at any time and no startup migration can reach it.
+
+- A stored hash without the `v2:` marker is an old-scheme hash (`isLegacyHash`, `src/model/schema.js`): sha256 of the body text with CRLF and trailing whitespace normalised, comments and blank lines kept (`legacyBodyHash`).
+- `resolveLocations` computes `legacyHash` only for an anchor whose stored hash is unmarked. `anchorStatus` compares an unmarked hash with `legacyHash` and a `v2:` hash with `hash`; the two are never compared across schemes, so there is no false `ok`.
+- An unmarked anchor whose code is unchanged stays `ok`. One whose code changed is `changed` with the reason `size unknown: the stamp predates blob ids`.
+- Any stamp rewrites the anchors it reaches as `v2:` hashes with a blob id; once every anchor of an atlas has been re-stamped nothing computes `legacyHash` for it.
+- `FORMAT_VERSION` is unchanged and there is no file migration ([architecture.md](architecture.md#format-version-and-migrations)).
 
 ## Statuses
 
@@ -51,7 +73,7 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 |---|---|
 | `missing` | the file is missing, not a regular file, or resolves outside its checkout; or no definition has that name (the reason then suggests up to `SUGGESTIONS_MAX` near definitions of that file, from `nearDefinitions` in `src/anchors/suggest.js`: same tail first, then case-only, then within `SUGGEST_EDITS_MAX` edits) |
 | `ambiguous` | more than one definition has that qualified name |
-| `changed` | resolved, and the hash differs from the stored one |
+| `changed` | resolved, and the hash differs from the stored one; the `reason` is the size of the change ([What changed](#what-changed)) |
 | `unreachable` | the project is unknown, its System is down, cc is unavailable, or the read timed out |
 | `unsupported` | no grammar for a symbol's file, the file is over `SOURCE_MAX_BYTES`, or the parse ran past `PARSE_BUDGET_MS` |
 | `unverified` | resolved, but no hash is stored |
@@ -61,6 +83,37 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 - An **element**'s status is the worst of its anchors; an element without anchors is `ok` (nothing can drift). An element a view shows that does not exist is `missing`; one in a project whose atlas could not be read is `unreachable`.
 - A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes, canvas `data-atlas-anchor`), and at best `unverified` while the view has no `verifiedAt`: its own arrangement was never reviewed, even if its elements were stamped through another view. Drift still shows over `unverified`. A view is `invalid` (`VIEW_STATUSES`) when its own files (a sketch source Mermaid cannot parse included), or the file of an element of this atlas it shows, have an error problem (a conflicted or unparsable element file included).
 
+## What changed
+
+A `changed` anchor says how much changed and where, so a one-line edit in a 4,000-line class does not read like a rewrite. Code: `src/anchors/change.js`, `src/anchors/lineDiff.js`.
+
+1. A stamp records each anchor's file as a git **blob id** (the `sha1` git would give those bytes, computed from the bytes the check read), in the anchor's `blob`, or a canvas view's `anchorBlobs`.
+2. On a `changed` anchor, `check` and `get_view` read that blob back from the checkout's git (`ops.sh read-blobs`, one batch per checkout), parse it like the current file, find the one definition with the same qualified name (or take the whole file), and normalise it as in [Hash](#hash).
+3. The old and current normalised lines are diffed: common prefix and suffix are trimmed, then a longest-common-subsequence diff runs on the middle. A middle with a side over `CHANGE_DIFF_LINES_MAX` lines is counted wholesale.
+4. Each changed current line (a pure deletion counts as the next kept line) maps to the innermost definition nested in the anchored symbol that holds it, else to the symbol itself.
+
+Result, on `AnchorStatus` ([protocol.md](protocol.md#shapes)):
+
+- `reason` = `+a −b of N lines, in x, y, z`: `N` is the symbol's current line count, at most three names are listed, then `(+n more)`. Text replies show only this line.
+- `change` = `{added, removed, lines, in, diff, truncated}`: `in` lists at most `CHANGE_MEMBERS_MAX` names; `diff` is a unified diff, two context lines, hunk headers carrying source line numbers of each side, cut at a line to `CHANGE_DIFF_BYTES_MAX` bytes (`truncated`).
+- The status stays `changed`.
+
+When the size cannot be computed, `change` is null and `reason` is `size unknown: <why>`:
+
+| Why | Case |
+|---|---|
+| the stamp predates blob ids | no `blob` stored (a stamp from an older code-atlas) |
+| the stamped file is not in git | the blob is absent or garbage-collected, the stamp was taken over uncommitted changes (`verifiedAt.dirty`), or there is no git on the System |
+| the stamped file is larger than `SOURCE_MAX_BYTES` | |
+| parsing the stamped file took longer than `PARSE_BUDGET_MS` | |
+| the stamped file has no / N definitions named X | the symbol was renamed or duplicated since |
+
+Limits:
+
+- Blob ids are SHA-1; a SHA-256 repository never has them, so the size is unknown there.
+- A git clean/smudge filter (CRLF conversion, LFS) makes git store different bytes than the working file, so the id is not found.
+- The recompute right after a stamp does not describe changes: nothing it stamped is `changed`.
+
 ## Stamp — `check {stamp: true}`
 
 "I reviewed these views against the code."
@@ -69,9 +122,10 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 - **Refused** `ATLAS_INVALID` (details: `TOO_LARGE` problems) if a stamped file would exceed its byte cap; every stamped file is serialised and checked before any is written.
 - **Otherwise writes:**
   - the current hash into every resolved anchor the views reach: the anchors of their elements in this atlas, flow step anchors, sketch anchor nodes;
-  - canvas `anchorHashes`, rebuilt from the current `data-atlas-anchor` values (stale keys dropped);
-  - each targeted view's `verifiedAt` = `{commit: HEAD of the target checkout or null, at: now}`.
-- Anchors that are `unreachable` or `unsupported` keep whatever hash they had.
+  - the file's git blob id beside each hash: `blob` on the anchor;
+  - canvas `anchorHashes` and `anchorBlobs`, rebuilt together from the current `data-atlas-anchor` values (stale keys dropped from both);
+  - each targeted view's `verifiedAt` = `{commit: HEAD of the target checkout or null, at: now}`, plus `dirty: true` when one of the checkout's files the view's resolved anchors point at (its elements' included) has uncommitted changes (staged, unstaged or untracked). One `ops.sh head <rel>...` call reads HEAD and the dirtiness of every such file; outside git there is no flag.
+- Anchors that are `unreachable` or `unsupported` keep whatever hash and blob they had. A re-stamped old-scheme anchor is rewritten as `v2:`.
 - An element's anchor is the truth about the element: stamping it through one view clears its staleness in every view.
 - Elements shown in the cross atlas via `<project>:<id>` are not written by a cross-atlas stamp; they are stamped from their own project's atlas.
 - `stamped.anchors` counts each anchor written once, however many views reach it.
