@@ -5,7 +5,7 @@ import {
 import { parseAnchor } from './anchorString.js';
 import { parseRef, scanCanvas } from './refs.js';
 import {
-  CANONICAL_KEYS, FLOW_STYLES, GROUP_KINDS, HASH_RE, KINDS, MERMAID_ID_RE, STEP_KINDS, TIERS, VIEW_COMMON_KEYS,
+  BLOB_RE, CANONICAL_KEYS, FLOW_STYLES, GROUP_KINDS, HASH_RE, KINDS, MERMAID_ID_RE, STEP_KINDS, TIERS, VIEW_COMMON_KEYS,
   VIEW_TIER_KEYS, VIEW_TYPES, anchorPathProblem, cleanVerifiedAt, isId, isProjectName, isSymbol,
 } from './schema.js';
 
@@ -104,6 +104,7 @@ function checkAnchor(c, a, path, scope) {
   }
   if (a.symbol !== undefined && !isSymbol(a.symbol)) c.add('ANCHOR_SYMBOL_INVALID', `${path}.symbol`, "'symbol' must be a dotted qualified name (Class.method, #private allowed)");
   if (a.hash !== undefined && (typeof a.hash !== 'string' || !HASH_RE.test(a.hash))) c.add('FIELD_INVALID', `${path}.hash`, "'hash' must be a stamped hash (HASH_RE)");
+  if (a.blob !== undefined && (typeof a.blob !== 'string' || !BLOB_RE.test(a.blob))) c.add('FIELD_INVALID', `${path}.blob`, "'blob' must be a git blob id (BLOB_RE)");
 }
 
 /** Problems of an anchor in string form (canvas attributes, anchorHashes keys). */
@@ -254,6 +255,16 @@ function checkCanvas(c, v, source, ctx, sc) {
       }
     }
   }
+  if (v.anchorBlobs !== undefined) {
+    if (!isObj(v.anchorBlobs)) c.add('FIELD_INVALID', '$.anchorBlobs', "'anchorBlobs' must be an object");
+    else {
+      for (const [k, b] of Object.entries(v.anchorBlobs)) {
+        const kp = `$.anchorBlobs[${JSON.stringify(k)}]`;
+        checkAnchorString(c, k, kp, ctx.scope);
+        if (typeof b !== 'string' || !BLOB_RE.test(b)) c.add('FIELD_INVALID', kp, 'a blob must be a git blob id (BLOB_RE)');
+      }
+    }
+  }
   if (typeof source !== 'string') return;
   const { elements, anchors } = scanCanvas(source);
   if (elements.length > VIEW_ITEMS_MAX || anchors.length > VIEW_ITEMS_MAX) sc.add('COUNT_EXCEEDED', '$', `at most ${VIEW_ITEMS_MAX} data-atlas-el and ${VIEW_ITEMS_MAX} data-atlas-anchor attributes`);
@@ -269,7 +280,7 @@ function checkView(c, v, fileId, source, ctx, sc) {
   c.str(v, 'title', '$', { required: true, max: TITLE_MAX });
   c.str(v, 'description', '$', { max: DESCRIPTION_MAX });
   if (v.verifiedAt !== undefined) {
-    if (!cleanVerifiedAt(v.verifiedAt)) c.add('FIELD_INVALID', '$.verifiedAt', "'verifiedAt' must be exactly {commit: string|null, at: ISO 8601 date-time}");
+    if (!cleanVerifiedAt(v.verifiedAt)) c.add('FIELD_INVALID', '$.verifiedAt', "'verifiedAt' must be exactly {commit: string|null, at: ISO 8601 date-time, dirty?: true}");
   }
   c.oneOf(v, 'tier', '$', TIERS, { required: true });
   let shape = null;

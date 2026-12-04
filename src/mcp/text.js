@@ -36,7 +36,7 @@ function anchorLine(a, indent = '  ', inViews = null) {
   return `${indent}${a.status.padEnd(11)} ${a.ref}${loc} — ${ownerLabel(a.owner)}${inViews ? ` (in ${inViews.join(', ')})` : ''}${a.reason ? ` — ${a.reason}` : ''}`;
 }
 
-const verifiedClause = (s) => (s.verifiedAt ? `verified ${s.verifiedAt.at}${s.verifiedAt.commit ? ` at ${s.verifiedAt.commit.slice(0, 12)}` : ''}` : 'never verified');
+const verifiedClause = (s) => (s.verifiedAt ? `verified ${s.verifiedAt.at}${s.verifiedAt.commit ? ` at ${s.verifiedAt.commit.slice(0, 12)}` : ''}${s.verifiedAt.dirty ? ' + uncommitted' : ''}${s.commitReachable === false ? ', not reachable from HEAD' : ''}` : 'never verified');
 
 function viewStatusBlock(s) {
   const lines = [`view ${s.id}: ${s.status} (${verifiedClause(s)})`];

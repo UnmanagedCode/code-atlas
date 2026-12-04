@@ -6,7 +6,7 @@ import { execStore } from '../src/store/execStore.js';
 import { serialize } from '../src/store/files.js';
 import { fsStore } from '../src/store/fsStore.js';
 import { fakeCc } from './_fakeCc.js';
-import { mkTmp } from './_fixtures.js';
+import { git, mkTmp } from './_fixtures.js';
 
 // One contract, three backings: the project store over cc exec (a local and an emulated-remote project) and the
 // cross store over the data dir behave the same for write, read and remove.
@@ -53,16 +53,32 @@ test('every store refuses a name outside the layout', async (t) => {
   }
 });
 
-test('the exec store reads sources and the HEAD of its checkout', async (t) => {
-  const [local, remote] = await backings(t);
-  for (const { store, root } of [local, remote]) {
+test('head(paths), commitStates and readBlobs follow the store contract', async (t) => {
+  const [local, remote, cross] = await backings(t);
+  for (const { name, store, root } of [local, remote]) {
     fs.writeFileSync(path.join(root, 'a.js'), 'x');
     const { root: r, results } = await store.readSources(['a.js', 'b.js']);
-    assert.equal(r, root);
-    assert.equal(results.get('a.js').bytes.toString(), 'x');
-    assert.equal(results.get('b.js').status, 'missing');
-    assert.equal(await store.head(), null, 'not a git checkout');
+    assert.equal(r, root, name);
+    assert.equal(results.get('a.js').bytes.toString(), 'x', name);
+    assert.equal(results.get('b.js').status, 'missing', name);
+    assert.deepEqual(await store.head(['a.js']), { commit: null, dirty: null }, `${name}: not a git checkout`);
+    git(root, 'init', '-q');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-q', '-m', 'x');
+    const sha = git(root, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(root, 'b.js'), 'new');
+    assert.deepEqual(await store.head(['a.js', 'b.js']), { commit: sha, dirty: ['b.js'] }, name);
+    assert.deepEqual([...(await store.commitStates([sha, '1'.repeat(40)]))], [[sha, 'reachable'], ['1'.repeat(40), 'unreachable']], name);
+    assert.deepEqual([...(await store.commitStates([]))], [], name);
+    const blob = git(root, 'rev-parse', 'HEAD:a.js');
+    const got = await store.readBlobs([blob, '2'.repeat(40)]);
+    assert.equal(got.root, root, name);
+    assert.equal(got.results.get(blob).bytes.toString(), 'x', name);
+    assert.equal(got.results.get('2'.repeat(40)).status, 'missing', name);
   }
+  assert.deepEqual(await cross.store.head(['a.js']), { commit: null, dirty: null });
+  assert.deepEqual([...(await cross.store.commitStates(['a'.repeat(40)]))], [['a'.repeat(40), null]]);
+  await assert.rejects(cross.store.readBlobs(['a'.repeat(40)]), { code: 'INTERNAL' });
 });
 
 test('the cross store needs an absolute data dir', async () => {

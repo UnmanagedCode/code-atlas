@@ -138,14 +138,88 @@ test('delete: removes named files, skips missing ones, refuses non-layout names'
   assert.equal(run(mkTmp(t), 'delete', ['views/v.json']).code, 0, 'no atlas: nothing to delete');
 });
 
-test('head: the commit sha in git, nothing outside', (t) => {
+const commitAll = (d, msg = 'x') => { git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', msg); return git(d, 'rev-parse', 'HEAD'); };
+
+/** PATH of a directory holding the tools ops.sh needs, but no git. */
+function noGitPath(t) {
+  const bin = mkTmp(t, 'bin-');
+  for (const tool of ['sh', 'realpath', 'mktemp', 'cat', 'wc', 'rm', 'chmod', 'mv', 'mkdir', 'tr', 'dirname']) {
+    const found = spawnSync('sh', ['-c', `command -v ${tool}`]).stdout.toString().trim();
+    if (found) fs.symlinkSync(found, path.join(bin, tool));
+  }
+  return bin;
+}
+
+test('head with paths: D for modified, staged and untracked files, C for clean ones, nothing outside git', (t) => {
   const d = mkTmp(t);
-  assert.equal(run(d, 'head').out.toString(), '');
-  write(d, 'f', 'x');
+  assert.equal(run(d, 'head', ['a.js']).out.toString(), '', 'outside git: nothing');
+  write(d, 'a.js', 'x');
+  write(d, 'b.js', 'x');
+  write(d, 'c.js', 'x');
   git(d, 'init', '-q');
-  git(d, 'add', '-A');
-  git(d, 'commit', '-q', '-m', 'x');
-  assert.match(run(d, 'head').out.toString().trim(), /^[0-9a-f]{40}$/);
+  assert.equal(run(d, 'head', ['a.js']).out.toString(), '', 'no HEAD yet: nothing');
+  const sha = commitAll(d);
+  assert.equal(run(d, 'head').out.toString(), `${sha}\n`, 'no paths: the sha alone');
+  write(d, 'a.js', 'changed');
+  write(d, 'b.js', 'staged');
+  git(d, 'add', 'b.js');
+  write(d, 'new.js', 'untracked');
+  write(d, 'dir/deep.js', 'untracked in a directory');
+  assert.equal(run(d, 'head', ['a.js', 'b.js', 'c.js', 'new.js', 'dir/deep.js']).out.toString(), `${sha}\nD\nD\nC\nD\nD\n`);
+});
+
+test('head treats pathspec magic literally', (t) => {
+  const d = mkTmp(t);
+  write(d, 'clean.js', 'x');
+  git(d, 'init', '-q');
+  const sha = commitAll(d);
+  write(d, 'dirty.js', 'untracked');
+  // `*.js` would match dirty.js as a glob; literally it names a file that does not exist.
+  assert.equal(run(d, 'head', ['*.js', ':(top)dirty.js', 'dirty.js']).out.toString(), `${sha}\nC\nC\nD\n`);
+});
+
+test('commits: A for an ancestor, U for a commit orphaned by a rebase, M for unknown or malformed, N without git', (t) => {
+  const d = mkTmp(t);
+  write(d, 'f', '1');
+  git(d, 'init', '-q');
+  const first = commitAll(d, 'one');
+  write(d, 'f', '2');
+  const second = commitAll(d, 'two');
+  git(d, 'commit', '-q', '--amend', '-m', 'two again', '--date', '2001-01-01T00:00:00');
+  const amended = git(d, 'rev-parse', 'HEAD');
+  assert.notEqual(second, amended);
+  const out = (...a) => run(d, 'commits', a).out.toString();
+  assert.equal(out(first, second, amended), 'A\nU\nA\n');
+  assert.equal(out('0'.repeat(40), 'zz', first.toUpperCase(), '', 'HEAD', `${first}^{commit}`, '-x'), 'M\nM\nM\nM\nM\nM\nM\n');
+  assert.equal(out(git(d, 'rev-parse', 'HEAD^{tree}')), 'M\n', 'a tree is not a commit');
+  const blank = run(mkTmp(t), 'commits', [first]);
+  assert.equal(blank.out.toString(), 'M\n', 'outside a repository nothing resolves');
+  const r = spawnSync('sh', ['-c', OPS_SCRIPT, 'code-atlas', 'commits', first, second], { cwd: d, env: { PATH: noGitPath(t), LC_ALL: 'C' } });
+  assert.equal(r.stdout.toString(), 'N\nN\n');
+});
+
+test('read-blobs frames a blob by id; M for unknown, malformed or non-blob; B over max; N without git', (t) => {
+  const d = mkTmp(t);
+  write(d, 'f.txt', 'hello\nworld');
+  write(d, 'big.txt', 'x'.repeat(50));
+  git(d, 'init', '-q');
+  commitAll(d);
+  const f = git(d, 'rev-parse', 'HEAD:f.txt');
+  const big = git(d, 'rev-parse', 'HEAD:big.txt');
+  const tree = git(d, 'rev-parse', 'HEAD^{tree}');
+  const read = (args, cwd = d, env = {}) => {
+    const r = spawnSync('sh', ['-c', OPS_SCRIPT, 'code-atlas', 'read-blobs', ...args], { cwd, env: { ...process.env, LC_ALL: 'C', ...env } });
+    return r.stdout;
+  };
+  const r = parseFileFrames(read(['20', f, big, tree, '0'.repeat(40), 'nothex', f]), 6, { blobs: true });
+  assert.equal(r.root, d);
+  assert.equal(r.results[0].bytes.toString(), 'hello\nworld');
+  assert.deepEqual(r.results.slice(1, 5).map((x) => x.status), ['too-large', 'missing', 'missing', 'missing']);
+  assert.equal(r.results[1].size, 50);
+  assert.equal(r.results[5].bytes.toString(), 'hello\nworld', 'a blob can be read twice');
+  assert.deepEqual(parseFileFrames(read(['20', f], mkTmp(t)), 1, { blobs: true }).results.map((x) => x.status), ['missing'], 'outside a repository nothing resolves');
+  const bare = read(['20', f, f], d, { PATH: noGitPath(t) });
+  assert.deepEqual(parseFileFrames(bare, 2, { blobs: true }).results.map((x) => x.status), ['no-git', 'no-git']);
 });
 
 // The `I` frame: git's verdict on `.atlas`, computed in the target checkout.

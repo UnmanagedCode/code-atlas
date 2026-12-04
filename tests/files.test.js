@@ -28,6 +28,10 @@ test('reordered input gives byte-identical output', () => {
   assert.equal(serialize.view(shuffle(sketch)), serialize.view(sketch));
   const canvas = { id: 'c', title: 'C', tier: 'canvas', anchorHashes: { 'b.js': '1111111111111111', 'a.js': '2222222222222222' } };
   assert.equal(serialize.view(shuffle(canvas)), serialize.view(canvas));
+  const stamped = { id: 'c', title: 'C', tier: 'canvas', verifiedAt: { dirty: true, at: '2026-01-01T00:00:00Z', commit: 'abc' }, anchorBlobs: { 'b.js': 'b'.repeat(40), 'a.js': 'a'.repeat(40) }, anchorHashes: canvas.anchorHashes };
+  assert.equal(serialize.view(shuffle(stamped)), serialize.view(stamped));
+  assert.deepEqual(Object.keys(JSON.parse(serialize.view(stamped)).anchorBlobs), ['a.js', 'b.js'], 'anchorBlobs are written sorted');
+  assert.deepEqual(Object.keys(JSON.parse(serialize.view(stamped)).verifiedAt), ['commit', 'at', 'dirty']);
   const map = { id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['b', 'a'], groups: [{ members: ['a'], kind: 'layer', label: 'L', id: 'g', groups: [{ members: ['b'], kind: 'layer', label: 'K', id: 'h' }] }], edges: [{ to: 'a', from: 'b' }] };
   assert.equal(serialize.view(shuffle(map)), serialize.view(map));
 });

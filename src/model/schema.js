@@ -20,6 +20,8 @@ export const isSymbol = (v) => typeof v === 'string' && v.length <= SYMBOL_MAX &
 // Old-scheme hashes), compared only through the old-scheme hash and never written.
 export const HASH_RE = /^(?:v2:)?[0-9a-f]{16}$/;
 export const LEGACY_HASH_RE = /^[0-9a-f]{16}$/;
+// A git blob id (SHA-1, 40 hex): the stamped file's bytes, from which a later check recovers what changed.
+export const BLOB_RE = /^[0-9a-f]{40}$/;
 export const isLegacyHash = (h) => typeof h === 'string' && LEGACY_HASH_RE.test(h);
 
 // An ISO 8601 UTC-or-offset date-time with seconds, as `Date.prototype.toISOString` writes it (fraction optional).
@@ -29,9 +31,10 @@ export const isIsoTime = (v) => typeof v === 'string' && ISO_TIME_RE.test(v) && 
 /** A stored `verifiedAt` exactly as the schema allows it, or null for any other value. */
 export function cleanVerifiedAt(va) {
   if (!va || typeof va !== 'object' || Array.isArray(va)) return null;
-  if (Object.keys(va).some((k) => k !== 'commit' && k !== 'at')) return null;
+  if (Object.keys(va).some((k) => !CANONICAL_KEYS.verifiedAt.includes(k))) return null;
   if (!(va.commit === null || typeof va.commit === 'string') || !isIsoTime(va.at)) return null;
-  return { commit: va.commit, at: va.at };
+  if (va.dirty !== undefined && va.dirty !== true) return null;
+  return { commit: va.commit, at: va.at, ...(va.dirty ? { dirty: true } : {}) };
 }
 
 // A Mermaid node id a sketch may map: identifier characters only, so a token boundary is unambiguous.
@@ -66,9 +69,9 @@ export function anchorPathProblem(p) {
 export const CANONICAL_KEYS = {
   meta: ['atlas', 'title'],
   element: ['id', 'kind', 'name', 'description', 'technology', 'tags', 'anchors', 'drill'],
-  anchor: ['project', 'path', 'symbol', 'hash'],
-  view: ['id', 'title', 'description', 'tier', 'type', 'style', 'verifiedAt', 'nodes', 'groups', 'edges', 'participants', 'steps', 'anchorHashes'],
-  verifiedAt: ['commit', 'at'],
+  anchor: ['project', 'path', 'symbol', 'hash', 'blob'],
+  view: ['id', 'title', 'description', 'tier', 'type', 'style', 'verifiedAt', 'nodes', 'groups', 'edges', 'participants', 'steps', 'anchorHashes', 'anchorBlobs'],
+  verifiedAt: ['commit', 'at', 'dirty'],
   group: ['id', 'label', 'kind', 'members', 'groups'],
   edge: ['from', 'to', 'label', 'technology'],
   step: ['from', 'to', 'label', 'kind', 'note', 'anchor'],
@@ -81,7 +84,7 @@ export const VIEW_TIER_KEYS = {
   map: ['type', 'nodes', 'groups', 'edges'],
   flow: ['type', 'style', 'participants', 'steps'],
   sketch: ['nodes'],
-  canvas: ['anchorHashes'],
+  canvas: ['anchorHashes', 'anchorBlobs'],
 };
 
 /** The sibling source extension per tier; schema views have none. */

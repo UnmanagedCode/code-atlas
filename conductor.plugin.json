@@ -177,6 +177,10 @@
                       },
                       "at": {
                         "type": "string"
+                      },
+                      "dirty": {
+                        "type": "boolean",
+                        "description": "The stamp was taken while a stamped file had uncommitted changes."
                       }
                     }
                   }
@@ -358,6 +362,7 @@
                 "id",
                 "status",
                 "verifiedAt",
+                "commitReachable",
                 "elements",
                 "anchors",
                 "problems"
@@ -398,6 +403,10 @@
                     },
                     "at": {
                       "type": "string"
+                    },
+                    "dirty": {
+                      "type": "boolean",
+                      "description": "The stamp was taken while a stamped file had uncommitted changes."
                     }
                   }
                 },
@@ -441,7 +450,8 @@
                       "line",
                       "endLine",
                       "editorLink",
-                      "reason"
+                      "reason",
+                      "change"
                     ],
                     "properties": {
                       "ref": {
@@ -503,7 +513,46 @@
                           "string",
                           "null"
                         ],
-                        "description": "Why the anchor did not resolve."
+                        "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                      },
+                      "change": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "additionalProperties": false,
+                        "required": [
+                          "added",
+                          "removed",
+                          "lines",
+                          "in",
+                          "diff",
+                          "truncated"
+                        ],
+                        "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff capped at CHANGE_DIFF_BYTES_MAX; null otherwise or when the stamped file is not in git.",
+                        "properties": {
+                          "added": {
+                            "type": "integer"
+                          },
+                          "removed": {
+                            "type": "integer"
+                          },
+                          "lines": {
+                            "type": "integer"
+                          },
+                          "in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "diff": {
+                            "type": "string"
+                          },
+                          "truncated": {
+                            "type": "boolean"
+                          }
+                        }
                       }
                     }
                   }
@@ -544,6 +593,13 @@
                       }
                     }
                   }
+                },
+                "commitReachable": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Whether verifiedAt.commit is an ancestor of the checkout's HEAD; false after a rebase or squash orphaned it; null without a commit or git."
                 }
               }
             }
@@ -552,7 +608,7 @@
       },
       {
         "name": "put_elements",
-        "description": "Create or replace elements (the nodes views show), each a whole document: {id, kind, name, description?, technology?, tags?, anchors?: [{project?, path, symbol?}], drill?}. Anchor code by file path and qualified symbol name (Class.method), never by line. The reply resolves every anchor written against the code now (status, lines, reason; a missing symbol's reason suggests near definitions in that file): re-anchor any that is missing or ambiguous. Refused ATLAS_INVALID (details.problems) only when the change adds error problems; a stored anchor hash carries over while (project, path, symbol) is unchanged. See docs/schema.md.",
+        "description": "Create or replace elements (the nodes views show), each a whole document: {id, kind, name, description?, technology?, tags?, anchors?: [{project?, path, symbol?}], drill?}. Anchor code by file path and qualified symbol name (Class.method), never by line. The reply resolves every anchor written against the code now (status, lines, reason; a missing symbol's reason suggests near definitions in that file): re-anchor any that is missing or ambiguous. Refused ATLAS_INVALID (details.problems) only when the change adds error problems; a stored anchor hash and blob id carry over while (project, path, symbol) is unchanged. See docs/schema.md.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -682,7 +738,8 @@
                   "line",
                   "endLine",
                   "editorLink",
-                  "reason"
+                  "reason",
+                  "change"
                 ],
                 "properties": {
                   "ref": {
@@ -744,7 +801,46 @@
                       "string",
                       "null"
                     ],
-                    "description": "Why the anchor did not resolve."
+                    "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                  },
+                  "change": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "required": [
+                      "added",
+                      "removed",
+                      "lines",
+                      "in",
+                      "diff",
+                      "truncated"
+                    ],
+                    "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff capped at CHANGE_DIFF_BYTES_MAX; null otherwise or when the stamped file is not in git.",
+                    "properties": {
+                      "added": {
+                        "type": "integer"
+                      },
+                      "removed": {
+                        "type": "integer"
+                      },
+                      "lines": {
+                        "type": "integer"
+                      },
+                      "in": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "diff": {
+                        "type": "string"
+                      },
+                      "truncated": {
+                        "type": "boolean"
+                      }
+                    }
                   }
                 }
               }
@@ -754,7 +850,7 @@
       },
       {
         "name": "put_view",
-        "description": "Create or replace one view. Pick the most structured tier that fits: tier `schema` with type `map` (nodes, groups, edges: logical structure) or `flow` (participants, ordered steps: a functional flow); tier `sketch` (Mermaid in `source`, `nodes` maps Mermaid node ids to {element} or {anchor}; no click directives); tier `canvas` (an HTML body fragment in `source`, with data-atlas-el / data-atlas-anchor attributes). The reply resolves the view's own anchors (flow steps, sketch nodes, canvas attributes) as put_elements does. Refused SKETCH_PARSE_ERROR, with Mermaid's message, when a sketch's source does not parse; refused ATLAS_INVALID only for new error problems; verifiedAt and hashes are kept from the stored view. See docs/schema.md.",
+        "description": "Create or replace one view. Pick the most structured tier that fits: tier `schema` with type `map` (nodes, groups, edges: logical structure) or `flow` (participants, ordered steps: a functional flow); tier `sketch` (Mermaid in `source`, `nodes` maps Mermaid node ids to {element} or {anchor}; no click directives); tier `canvas` (an HTML body fragment in `source`, with data-atlas-el / data-atlas-anchor attributes). The reply resolves the view's own anchors (flow steps, sketch nodes, canvas attributes) as put_elements does. Refused SKETCH_PARSE_ERROR, with Mermaid's message, when a sketch's source does not parse; refused ATLAS_INVALID only for new error problems; verifiedAt, hashes and blob ids are kept from the stored view. See docs/schema.md.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -879,7 +975,8 @@
                   "line",
                   "endLine",
                   "editorLink",
-                  "reason"
+                  "reason",
+                  "change"
                 ],
                 "properties": {
                   "ref": {
@@ -941,7 +1038,46 @@
                       "string",
                       "null"
                     ],
-                    "description": "Why the anchor did not resolve."
+                    "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                  },
+                  "change": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "required": [
+                      "added",
+                      "removed",
+                      "lines",
+                      "in",
+                      "diff",
+                      "truncated"
+                    ],
+                    "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff capped at CHANGE_DIFF_BYTES_MAX; null otherwise or when the stamped file is not in git.",
+                    "properties": {
+                      "added": {
+                        "type": "integer"
+                      },
+                      "removed": {
+                        "type": "integer"
+                      },
+                      "lines": {
+                        "type": "integer"
+                      },
+                      "in": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "diff": {
+                        "type": "string"
+                      },
+                      "truncated": {
+                        "type": "boolean"
+                      }
+                    }
                   }
                 }
               }
@@ -1085,7 +1221,7 @@
       },
       {
         "name": "check",
-        "description": "Validate the atlas (sketch Mermaid included) and resolve every anchor the views reach against the code now: each view's status is the worst of its elements and anchors (missing, ambiguous, changed = stale), `invalid` when its files have error problems, and at best `unverified` until the view itself is stamped. Text replies list only the views and anchors that need action; verbose:true lists every anchor. With stamp:true, records that you reviewed these views against the code: writes the current body hashes and each view's verifiedAt; refused STAMP_REFUSED (details.causes give each anchor's reason) while a view has error problems or a missing/ambiguous anchor. Run it, and stamp, before hand-off.",
+        "description": "Validate the atlas (sketch Mermaid included) and resolve every anchor the views reach against the code now: each view's status is the worst of its elements and anchors (missing, ambiguous, changed = stale), `invalid` when its files have error problems, and at best `unverified` until the view itself is stamped. A `changed` anchor's reason gives the size of the change (`+a −b of N lines, in <symbol>`); json carries the hunk in `change.diff`. Comments and blank lines are not drift. Text replies list only the views and anchors that need action; verbose:true lists every anchor. With stamp:true, records that you reviewed these views against the code: writes the current body hashes, the stamped files' git blob ids and each view's verifiedAt (marked `dirty` when a stamped file has uncommitted changes); refused STAMP_REFUSED (details.causes give each anchor's reason) while a view has error problems or a missing/ambiguous anchor. Run it, and stamp, before hand-off.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1098,7 +1234,7 @@
             },
             "stamp": {
               "type": "boolean",
-              "description": "Write the current hashes and verifiedAt."
+              "description": "Write the current hashes, blob ids and verifiedAt."
             },
             "atlas": {
               "type": "string",
@@ -1245,6 +1381,7 @@
                   "id",
                   "status",
                   "verifiedAt",
+                  "commitReachable",
                   "elements",
                   "anchors",
                   "problems"
@@ -1285,6 +1422,10 @@
                       },
                       "at": {
                         "type": "string"
+                      },
+                      "dirty": {
+                        "type": "boolean",
+                        "description": "The stamp was taken while a stamped file had uncommitted changes."
                       }
                     }
                   },
@@ -1328,7 +1469,8 @@
                         "line",
                         "endLine",
                         "editorLink",
-                        "reason"
+                        "reason",
+                        "change"
                       ],
                       "properties": {
                         "ref": {
@@ -1390,7 +1532,46 @@
                             "string",
                             "null"
                           ],
-                          "description": "Why the anchor did not resolve."
+                          "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                        },
+                        "change": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": false,
+                          "required": [
+                            "added",
+                            "removed",
+                            "lines",
+                            "in",
+                            "diff",
+                            "truncated"
+                          ],
+                          "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff capped at CHANGE_DIFF_BYTES_MAX; null otherwise or when the stamped file is not in git.",
+                          "properties": {
+                            "added": {
+                              "type": "integer"
+                            },
+                            "removed": {
+                              "type": "integer"
+                            },
+                            "lines": {
+                              "type": "integer"
+                            },
+                            "in": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "diff": {
+                              "type": "string"
+                            },
+                            "truncated": {
+                              "type": "boolean"
+                            }
+                          }
                         }
                       }
                     }
@@ -1431,6 +1612,13 @@
                         }
                       }
                     }
+                  },
+                  "commitReachable": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ],
+                    "description": "Whether verifiedAt.commit is an ancestor of the checkout's HEAD; false after a rebase or squash orphaned it; null without a commit or git."
                   }
                 }
               }
