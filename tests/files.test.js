@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ATLAS_FILE_RE, fromFiles, serialize } from '../src/store/files.js';
+
+// Canonical serialisation: the same document always writes the same bytes, whatever order its keys arrived in.
+
+const VIEW = {
+  id: 'v', title: 'V', tier: 'schema', type: 'flow', style: 'swimlane',
+  verifiedAt: { commit: null, at: '2026-01-01T00:00:00.000Z' },
+  participants: ['a', 'b'],
+  steps: [{ from: 'a', to: 'b', label: 'x', kind: 'async', anchor: { path: 'a.js', symbol: 'f', hash: '0123456789abcdef' } }],
+};
+
+function shuffle(v) {
+  if (Array.isArray(v)) return v.map(shuffle);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).reverse().map((k) => [k, shuffle(v[k])]));
+  return v;
+}
+
+test('key order, indent and trailing newline', () => {
+  const text = serialize.element({ name: 'A', id: 'a', anchors: [{ symbol: 's', path: 'p.js' }], kind: 'module' });
+  assert.equal(text, '{\n  "id": "a",\n  "kind": "module",\n  "name": "A",\n  "anchors": [\n    {\n      "path": "p.js",\n      "symbol": "s"\n    }\n  ]\n}\n');
+});
+
+test('reordered input gives byte-identical output', () => {
+  assert.equal(serialize.view(shuffle(VIEW)), serialize.view(VIEW));
+  const sketch = { id: 's', title: 'S', tier: 'sketch', nodes: { B: { element: 'b' }, A: { anchor: { symbol: 'x', path: 'y.js' } } } };
+  assert.equal(serialize.view(shuffle(sketch)), serialize.view(sketch));
+  const canvas = { id: 'c', title: 'C', tier: 'canvas', anchorHashes: { 'b.js': '1111111111111111', 'a.js': '2222222222222222' } };
+  assert.equal(serialize.view(shuffle(canvas)), serialize.view(canvas));
+  const map = { id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['b', 'a'], groups: [{ members: ['a'], kind: 'layer', label: 'L', id: 'g', groups: [{ members: ['b'], kind: 'layer', label: 'K', id: 'h' }] }], edges: [{ to: 'a', from: 'b' }] };
+  assert.equal(serialize.view(shuffle(map)), serialize.view(map));
+});
+
+test('parse(serialise(x)) is x, and arrays keep their order', () => {
+  assert.deepEqual(JSON.parse(serialize.view(VIEW)), VIEW);
+  const m = fromFiles([{ rel: 'views/v.json', text: serialize.view(VIEW) }]);
+  assert.deepEqual(m.views.get('v').doc, VIEW);
+});
+
+test('only layout names are atlas files', () => {
+  for (const ok of ['atlas.json', 'elements/a-b.json', 'views/x1.mmd', 'views/x.html']) assert.match(ok, ATLAS_FILE_RE);
+  for (const bad of ['elements/A.json', 'views/x.txt', 'elements/../x.json', 'other/x.json', 'views/.x.json', 'views/-x.json']) assert.doesNotMatch(bad, ATLAS_FILE_RE);
+});
+
+test('a file over its cap is a problem and is not parsed', () => {
+  const m = fromFiles([{ rel: 'elements/big.json', size: 10 ** 7, tooLarge: true }]);
+  assert.equal(m.elements.get('big').doc, null);
+  assert.equal(m.problems[0].code, 'TOO_LARGE');
+});
