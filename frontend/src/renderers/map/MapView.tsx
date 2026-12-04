@@ -12,13 +12,13 @@ import type { RendererProps } from '../types';
 import { layout as runElk } from './elk';
 import { focusDoc } from './focus';
 import { edgeTextMeasurer } from './measure';
-import { FOCUS_LABEL_MAX_W, FOCUS_LAYOUT_OPTIONS, LAYOUT_OPTIONS, fromElk, mapNodes, roundedPath, toElkGraph, type LaidGroup, type MapLayout } from './toElkGraph';
+import { FOCUS_LABEL_WRAP, FOCUS_LAYOUT_OPTIONS, LABEL_WRAP, LAYOUT_OPTIONS, fromElk, mapNodes, roundedPath, toElkGraph, type LabelWrap, type LaidGroup, type MapLayout } from './toElkGraph';
 
 const cache = new Map<string, MapLayout>();
 
 type ElementData = { ref: string; props: RendererProps; drillTitle: string | null };
 type GroupData = { group: LaidGroup };
-type EdgeData = { points: [number, number][]; label: string | undefined; technology: string | undefined; box: MapLayout['edges'][number]['label']; active: boolean; /** Labels always shown (a focused neighbourhood is small). */ labelsAlways: boolean; wrap: boolean };
+type EdgeData = { points: [number, number][]; label: string | undefined; technology: string | undefined; box: MapLayout['edges'][number]['label']; active: boolean; /** Labels always shown (a focused neighbourhood is small). */ labelsAlways: boolean; /** The label's measured lines, drawn one per row. */ lines: string[] };
 
 function ElementNode({ data }: NodeProps<Node<ElementData>>) {
   const { ref, props, drillTitle } = data;
@@ -58,7 +58,7 @@ function AtlasEdge({ id, data }: EdgeProps<Edge<EdgeData>>) {
       {box && (
         <EdgeLabelRenderer>
           <div className={cn('atlas-edge nodrag nopan absolute', data.active && 'is-active')} title={[data.label, data.technology && `[${data.technology}]`].filter(Boolean).join(' ')} style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, minHeight: box.height, zIndex: 3 }}>
-            {data.label && <span className={data.wrap ? 'block break-words whitespace-normal' : 'block truncate'}>{data.label}</span>}
+            {data.lines.map((l, i) => <span key={i} className="block truncate">{l}</span>)}
             {data.technology && <span className="atlas-edge-tech truncate">[{data.technology}]</span>}
           </div>
         </EdgeLabelRenderer>
@@ -127,7 +127,7 @@ function Controls({ layout, box, clearOverlays, focus }: { layout: MapLayout; bo
 }
 
 /** `variant` names how `doc` is laid out (the whole map, or the neighbourhood of one element), so the two never share a cached layout. */
-function useLayout(doc: MapDoc, kindOf: (ref: string) => string | undefined, variant: string, options: Record<string, string>, wrapLabelsAt?: number) {
+function useLayout(doc: MapDoc, kindOf: (ref: string) => string | undefined, variant: string, options: Record<string, string>, wrap: LabelWrap) {
   const key = `${doc.id}:${variant}:${hashString(JSON.stringify(doc))}:${hashString(mapNodes(doc).map((n) => kindOf(n) ?? '').join(','))}`;
   const [state, setState] = useState<{ key: string; layout?: MapLayout; error?: string }>(() => ({ key, layout: cache.get(key) }));
   useEffect(() => {
@@ -137,7 +137,7 @@ function useLayout(doc: MapDoc, kindOf: (ref: string) => string | undefined, var
     // Labels are measured in the fonts the map renders with, so wait for them (cc's Geist) first.
     (async () => {
       await document.fonts?.ready;
-      return runElk(toElkGraph(doc, kindOf, edgeTextMeasurer().measure, options, wrapLabelsAt));
+      return runElk(toElkGraph(doc, kindOf, edgeTextMeasurer().measure, options, wrap));
     })().then(
       (out) => { const l = fromElk(out, doc); cache.set(key, l); if (live) setState({ key, layout: l }); },
       (e: unknown) => { if (live) setState({ key, error: String((e as Error)?.message ?? e) }); },
@@ -161,7 +161,7 @@ function MapCanvas(props: RendererProps) {
   const focusRef = props.focus && props.selected && mapNodes(whole).includes(props.selected) ? props.selected : null;
   const doc = useMemo(() => (focusRef ? focusDoc(whole, focusRef) : whole), [whole, focusRef]);
   const kindOf = (ref: string) => props.docs.get(ref)?.kind;
-  const { layout, error } = useLayout(doc, kindOf, focusRef ? `focus:${focusRef}` : 'whole', focusRef ? FOCUS_LAYOUT_OPTIONS : LAYOUT_OPTIONS, focusRef ? FOCUS_LABEL_MAX_W : undefined);
+  const { layout, error } = useLayout(doc, kindOf, focusRef ? `focus:${focusRef}` : 'whole', focusRef ? FOCUS_LAYOUT_OPTIONS : LAYOUT_OPTIONS, focusRef ? FOCUS_LABEL_WRAP : LABEL_WRAP);
   const [hovered, setHovered] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
@@ -181,7 +181,7 @@ function MapCanvas(props: RendererProps) {
     return layout.edges.map((e): Edge<EdgeData> => {
       const { from, to, label, technology } = e.edge;
       const active = focus.has(from) || focus.has(to);
-      return { id: e.id, source: from, target: to, type: 'atlas', className: active ? 'is-active' : undefined, zIndex: active ? 15 : 10, data: { points: e.points, label: str(label) || undefined, technology: str(technology) || undefined, box: e.label, active, labelsAlways: focusRef !== null, wrap: focusRef !== null }, selectable: false, focusable: false };
+      return { id: e.id, source: from, target: to, type: 'atlas', className: active ? 'is-active' : undefined, zIndex: active ? 15 : 10, data: { points: e.points, label: str(label) || undefined, technology: str(technology) || undefined, box: e.label, active, labelsAlways: focusRef !== null, lines: e.label?.lines ?? [] }, selectable: false, focusable: false };
     });
   }, [layout, hovered, props.selected, focusRef]);
 
