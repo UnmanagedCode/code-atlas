@@ -29,6 +29,8 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
     const b = body as { error?: string; code?: string } | null;
     throw new ApiError(b?.error ?? `HTTP ${res.status}`, res.status, b?.code ?? null);
   }
+  // A 200 whose body did not parse (a page navigating away mid-read) is an error, not data every caller would have to null-check.
+  if (body === null) throw new ApiError('The Code Atlas backend sent an unreadable reply.', res.status, null);
   return body as T;
 }
 
