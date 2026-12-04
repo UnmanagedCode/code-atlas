@@ -151,3 +151,28 @@ export function flowMetrics(frame) {
     return { labels: labels.length, clipped, overlaps, overArrows, pastLifeline, texts: labels.map((e) => (e.querySelector('span')?.textContent ?? '').trim()) };
   });
 }
+
+/** The frame's horizontal overflow in px (document scrollWidth over clientWidth). */
+export function overflowX(frame) {
+  return frame.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+}
+
+/**
+ * Whether the flow's picture lies inside its stage horizontally: its first child carries the ZoomStage transform, so its
+ * client rect is the picture on screen. `outsideX` is the px it extends past the stage's left or right edge.
+ */
+export function flowFit(frame) {
+  return frame.evaluate(() => {
+    const region = document.querySelector('[role="region"][aria-label$=": flow"]');
+    const svg = region?.firstElementChild; // the picture: ZoomStage's transformed layer
+    if (!region || !svg) return null;
+    const s = region.getBoundingClientRect();
+    const p = svg.getBoundingClientRect();
+    return {
+      scale: Number((p.width / svg.offsetWidth || 0).toFixed(3)),
+      stage: [Math.round(s.width), Math.round(s.height)],
+      picture: [Math.round(p.width), Math.round(p.height)],
+      outsideX: Math.round(Math.max(0, s.left - p.left) + Math.max(0, p.right - s.right)),
+    };
+  });
+}
