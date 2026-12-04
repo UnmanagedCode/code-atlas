@@ -101,7 +101,7 @@ const fitIn = (layout: MapLayout, el: HTMLElement, clearOverlays: boolean) => {
 };
 
 /** Fits on first show and on every resize until the user pans or zooms; the controls zoom or re-fit. */
-function Controls({ layout, box, clearOverlays, focus }: { layout: MapLayout; box: React.RefObject<HTMLDivElement | null>; clearOverlays: boolean; focus: FocusControl }) {
+function Controls({ layout, box, clearOverlays, focus }: { layout: MapLayout; box: React.RefObject<HTMLDivElement | null>; clearOverlays: boolean; focus: FocusControl | undefined }) {
   const rf = useReactFlow();
   const touched = useRef(false);
   useEffect(() => {
@@ -221,7 +221,7 @@ function MapCanvas(props: RendererProps) {
           onNodeMouseLeave={() => setHovered(null)}
           zoomOnDoubleClick={false}
         >
-          <Controls layout={layout} box={box} clearOverlays={focusRef !== null} focus={{ active: focusRef !== null, enabled: !!props.selected && mapNodes(whole).includes(props.selected), onToggle: () => props.onFocusChange(focusRef === null) }} />
+          <Controls layout={layout} box={box} clearOverlays={focusRef !== null} focus={props.focusAvailable ? { active: focusRef !== null, enabled: !!props.selected && mapNodes(whole).includes(props.selected), onToggle: () => props.onFocusChange(focusRef === null) } : undefined} />
         </ReactFlow>
       </div>
     </ReactFlowProvider>

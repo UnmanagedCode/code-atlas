@@ -104,14 +104,16 @@ export default async function readability(ctx) {
   await settle(page);
   check((await mapMetrics(app(), viewQuery(CONDUCTOR))).nodes === SYSTEM_MAP.nodes.length, 'the Focus toggle turns focus off again');
 
-  // On a short stage the focused map still clears the banner: its top node is not under it.
+  // A stage below FOCUS_MIN_STAGE offers no focus: the control is hidden and a focus=1 link shows the whole map.
   await page.setViewportSize({ width: 1440, height: 600 });
   await ctx.open(`${CONDUCTOR}&el=${HUB}&focus=1`);
   await nodesReady(app());
-  await app().locator('.atlas-focus-banner').waitFor();
+  await app().locator('.atlas-inspector').waitFor();
   await settle(page);
-  const short = await mapMetrics(app(), viewQuery(CONDUCTOR));
-  check(short.nodes === hubHood.size && short.nodesClear === hubHood.size, `1440×600: every focused node is clear of the banner and the Inspector (${short.nodesClear} of ${short.nodes})`);
+  const small = await mapMetrics(app(), viewQuery(CONDUCTOR));
+  check(small.nodes === SYSTEM_MAP.nodes.length && (await app().locator('.atlas-focus-banner').count()) === 0, '1440×600 (stage too short for focus): the focus link renders the whole map, no banner');
+  check(!(await ctx.search()).includes('focus'), '...and focus leaves the URL');
+  check((await app().getByRole('button', { name: 'Focus on neighbours' }).count()) === 0, '...and the Focus control is hidden');
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // Flow step labels.

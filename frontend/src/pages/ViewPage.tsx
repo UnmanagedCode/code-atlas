@@ -1,5 +1,5 @@
 import { ChevronDown, FileQuestion, Loader2, OctagonAlert, Shapes } from 'lucide-react';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Inspector, anchorRows, type InspectorData } from '@/components/Inspector';
 import { LegendContent } from '@/components/Legend';
@@ -9,7 +9,7 @@ import { ViewProblems } from '@/components/ViewProblems';
 import { activateElement, drill, select, setFocus } from '@/lib/activate';
 import { viewContext } from '@/lib/context';
 import { TIER_LABEL, tierKey, viewsShowing } from '@/lib/derive';
-import { routeOf, targetKey } from '@/lib/route';
+import { replaceRoute, routeOf, targetKey } from '@/lib/route';
 import type { AtlasReply, CheckReply, Target, ViewReply } from '@/lib/types';
 import { cn, relativeTime, shortDate } from '@/lib/utils';
 import { viewKey } from '@/state/atlasStore';
@@ -17,6 +17,7 @@ import { useApp } from '@/state/appContext';
 import { CanvasView } from '@/renderers/canvas/CanvasView';
 import { FlowView } from '@/renderers/flow/FlowView';
 import { SketchView } from '@/renderers/sketch/SketchView';
+import { focusFits } from '@/renderers/map/focus';
 import type { RendererProps } from '@/renderers/types';
 
 const MapView = lazy(() => import('@/renderers/map/MapView'));
@@ -37,6 +38,21 @@ function DockedLegend({ tier }: { tier: 'map' | 'flow' | null }) {
   );
 }
 
+/** The size of the element `ref` names, once measured, and on every resize. */
+function useSize(ref: React.RefObject<HTMLElement | null>) {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return size;
+}
+
 export function ViewPage({ target, read, viewId }: { target: Target; read: AtlasReply; viewId: string }) {
   const { state, route, nav } = useApp();
   const load = state.views[viewKey(target, viewId)];
@@ -53,6 +69,12 @@ export function ViewPage({ target, read, viewId }: { target: Target; read: Atlas
 }
 
 function LoadedView({ target, read, check, reply, selected, focus, nav }: { target: Target; read: AtlasReply; check: CheckReply | undefined; reply: ViewReply; selected: string | undefined; focus: boolean; nav: ReturnType<typeof useApp>['nav'] }) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const stage = useSize(stageRef);
+  const focusAvailable = !!stage && focusFits(stage);
+  // A stage too small for focus (a deep link, or a window resized while focus is on) leaves focus: the route drops it in place.
+  const focusRequested = focus;
+  useEffect(() => { if (focusRequested && stage && !focusAvailable) replaceRoute({ ...nav.route(), focus: undefined }); }, [focusRequested, stage, focusAvailable, nav]);
   const ctx = useMemo(() => viewContext(reply), [reply]);
   const docs = useMemo(() => new Map(reply.elements.map((e) => [e.id, e])), [reply]);
   const titleOf = (view: string) => read.views.find((v) => v.id === view)?.title ?? view;
@@ -64,7 +86,7 @@ function LoadedView({ target, read, check, reply, selected, focus, nav }: { targ
   const summary = read.views.find((v) => v.id === reply.status.id);
   const tier = doc ? tierKey(doc as { tier: string; type?: string }) : tierKey(summary ?? { tier: null });
 
-  const props: RendererProps = { reply, ctx, docs, selected, focus, onFocusChange: (on) => setFocus(on, nav), onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle };
+  const props: RendererProps = { reply, ctx, docs, selected, focus: focus && focusAvailable, focusAvailable, onFocusChange: (on) => setFocus(on, nav), onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle };
 
   let inspector: InspectorData | null = null;
   if (selected && selected in ctx.elements) {
@@ -93,7 +115,7 @@ function LoadedView({ target, read, check, reply, selected, focus, nav }: { targ
         {doc?.description && <p className="mt-1 line-clamp-2 max-w-4xl text-sm text-muted-foreground">{doc.description}</p>}
       </div>
       {doc && <ViewProblems problems={reply.status.problems} />}
-      <div className="atlas-view-stage relative min-h-0 flex-1" data-inspector-open={inspector ? '' : undefined}>
+      <div ref={stageRef} className="atlas-view-stage relative min-h-0 flex-1" data-inspector-open={inspector ? '' : undefined}>
         {!doc ? (
           <div className="h-full overflow-y-auto">
             <EmptyState icon={OctagonAlert} tone="destructive" title="This view can't be read">Its file does not parse or is over its size cap.</EmptyState>

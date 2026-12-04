@@ -9,6 +9,8 @@ export interface RendererProps {
   selected: string | undefined;
   /** Neighbourhood focus on the selected element (maps only). */
   focus: boolean;
+  /** Whether the stage is large enough to offer focus (`focusFits`); the control is hidden when not. */
+  focusAvailable: boolean;
   onFocusChange: (on: boolean) => void;
   onActivate: (ref: string) => void;
   /** The title of the view an element drills into, when known. */

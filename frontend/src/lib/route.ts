@@ -99,6 +99,13 @@ export function navigate(r: Route): void {
   emit();
 }
 
+/** Replaces the current history entry with `r` (no new entry: Back must not return to a route the viewer just left). */
+export function replaceRoute(r: Route): void {
+  if (buildSearch(r) === location.search) return;
+  history.replaceState(null, '', urlFor(r));
+  emit();
+}
+
 function subscribe(onChange: () => void): () => void {
   listeners.add(onChange);
   window.addEventListener('popstate', onChange);
