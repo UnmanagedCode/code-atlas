@@ -16,6 +16,13 @@ export const DEFINITION_TYPES = {
   python: ['function_definition', 'class_definition', 'assignment'],
 };
 
+// The comment node types per grammar family: stripped before hashing, so a comment edit is not drift (symbols.js).
+export const COMMENT_TYPES = { js: ['comment', 'html_comment'], python: ['comment'] };
+
+// The `variable_declarator` value types that make a local (not top-level) `const x = …` a definition: only what holds
+// code. A data local would otherwise make an anchor ambiguous when two branches declare the same name.
+export const LOCAL_DEFINITION_VALUES = ['arrow_function', 'function_expression', 'function', 'generator_function', 'class'];
+
 export const GRAMMARS = {
   javascript: { name: 'javascript', family: 'js', wasm: wasm('javascript') },
   typescript: { name: 'typescript', family: 'js', wasm: wasm('typescript') },

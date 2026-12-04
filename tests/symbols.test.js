@@ -5,7 +5,8 @@ import { parse } from '../src/anchors/parser.js';
 import { resolveLocations } from '../src/anchors/resolve.js';
 import { nearDefinitions } from '../src/anchors/suggest.js';
 import { SUGGESTIONS_MAX } from '../src/limits.js';
-import { bodyHash, definitions } from '../src/anchors/symbols.js';
+import { COMMENT_TYPES, LOCAL_DEFINITION_VALUES } from '../src/anchors/languages.js';
+import { bodyHash, definitions, legacyBodyHash, normalize } from '../src/anchors/symbols.js';
 import { SOURCES } from './_fixtures.js';
 
 // Anchors resolve by qualified name in every supported language, and the hash moves only with the anchored body.
@@ -55,14 +56,62 @@ test('a JS private member and class fields', async () => {
   assert.equal(f.state, 'resolved');
 });
 
-test('locals inside functions count in JS and TS; Python counts class-level, not function-local, assignments', async () => {
+test('a block-scoped non-function local is not a definition', async () => {
   const got = await resolve({
-    'a.js': 'export function top() {\n  const inner = 1;\n  return inner;\n}\n',
+    'a.js': 'export function top() {\n  const data = 1;\n  return data;\n}\n',
     'b.ts': 'function outer(): number {\n  let local: number = 2;\n  return local;\n}\n',
     'c.py': 'class K:\n    y: int = 2\n    def m(self):\n        z = 3\n',
-  }, [['a.js', 'top.inner'], ['b.ts', 'outer.local'], ['c.py', 'K.y'], ['c.py', 'K.m.z']]);
-  assert.deepEqual(got.map((r) => r.state), ['resolved', 'resolved', 'resolved', 'missing']);
-  assert.deepEqual([got[0].line, got[2].line], [2, 2]);
+  }, [['a.js', 'top.data'], ['b.ts', 'outer.local'], ['c.py', 'K.y'], ['c.py', 'K.m.z']]);
+  assert.deepEqual(got.map((r) => r.state), ['missing', 'missing', 'resolved', 'missing'], 'Python counts class-level, not function-local, assignments');
+  assert.equal(got[2].line, 2);
+});
+
+test('a second const of the same name in another branch does not make an anchor ambiguous', async () => {
+  const [r, f] = await resolve({
+    'a.js': 'function f(x) {\n  if (x) {\n    const v = 1;\n    return v;\n  }\n  const v = 2;\n  return v;\n}\n',
+  }, [['a.js', 'f.v'], ['a.js', 'f']]);
+  assert.equal(r.state, 'missing');
+  assert.equal(f.state, 'resolved');
+});
+
+test('function-, arrow-, generator- and class-valued locals still resolve', async () => {
+  const got = await resolve({
+    'a.js': 'function f() {\n  const a = () => 1;\n  const b = function () {};\n  const c = function* () {};\n  const d = class {};\n  const e = function named() {};\n}\n',
+  }, ['a', 'b', 'c', 'd', 'e'].map((n) => ['a.js', `f.${n}`]));
+  assert.deepEqual(got.map((r) => r.state), ['resolved', 'resolved', 'resolved', 'resolved', 'resolved']);
+});
+
+test('top-level and namespace-level non-function consts still count', async () => {
+  const got = await resolve({
+    'a.ts': 'export const LIMIT = 3;\nvar legacy = 1;\nnamespace N {\n  export const inside = 2;\n  const hidden = 3;\n}\n',
+  }, [['a.ts', 'LIMIT'], ['a.ts', 'legacy'], ['a.ts', 'N.inside'], ['a.ts', 'N.hidden']]);
+  assert.deepEqual(got.map((r) => r.state), ['resolved', 'resolved', 'resolved', 'resolved']);
+});
+
+test('a non-counted local still qualifies its nested definitions', async () => {
+  const got = await resolve({
+    'a.js': 'function f() {\n  const api = { list() { return 1; } };\n  return api;\n}\n',
+  }, [['a.js', 'f.api.list'], ['a.js', 'f.api']]);
+  assert.deepEqual(got.map((r) => r.state), ['resolved', 'missing']);
+});
+
+test('every COMMENT_TYPES and LOCAL_DEFINITION_VALUES name is produced by its grammars', async () => {
+  const seen = async (text, grammar) => {
+    const tree = await parse(text, grammar);
+    const types = new Set();
+    const walk = (n) => { types.add(n.type); n.children.forEach(walk); };
+    walk(tree.rootNode);
+    tree.delete();
+    return types;
+  };
+  const js = [
+    await seen('// c\n<!-- h\nfunction f() {\n  const a = () => 1;\n  const b = function () {};\n  const c = function* () {};\n  const d = class {};\n}\n', GRAMMARS.javascript),
+    await seen('// c\n<!-- h\nfunction f() {\n  const a = () => 1;\n  const b = function () {};\n  const c = function* () {};\n  const d = class {};\n}\n', GRAMMARS.typescript),
+    await seen('// c\n<!-- h\nfunction f() {\n  const a = () => 1;\n  const b = function () {};\n  const c = function* () {};\n  const d = class {};\n}\n', GRAMMARS.tsx),
+  ];
+  for (const types of js) for (const n of [...COMMENT_TYPES.js, ...LOCAL_DEFINITION_VALUES]) assert.ok(types.has(n), n);
+  const py = await seen('# c\nx = 1\n', GRAMMARS.python);
+  for (const n of COMMENT_TYPES.python) assert.ok(py.has(n), n);
 });
 
 test('missing and ambiguous symbols, a missing file', async () => {
@@ -130,8 +179,54 @@ test('the hash ignores trailing whitespace and CRLF, moves with the body, not wi
   assert.equal(await h(base.replace('function g() {}', 'function g() { return 2; }')), h0);
   assert.equal(await h(`// header\n${base}`), h0, 'moving the symbol does not change it');
   assert.notEqual(await h(base.replace('return 1', 'return 2')), h0);
-  assert.match(h0, /^[0-9a-f]{16}$/);
-  assert.equal(bodyHash('a \r\nb\t\n'), bodyHash('a\nb\n'));
+  assert.match(h0, /^v2:[0-9a-f]{16}$/);
+  assert.equal(bodyHash(normalize('a \r\nb\t\n').lines), bodyHash(normalize('a\nb\n').lines));
+});
+
+test('a comment-only edit leaves the body hash unchanged', async () => {
+  const code = { 'a.js': 'function f() {\n  return 1;\n}\n', 'a.ts': 'function f(): number {\n  return 1;\n}\n', 'a.tsx': 'function f() {\n  return <b>1</b>;\n}\n', 'a.py': 'def f():\n    return 1\n' };
+  const commented = {
+    'a.js': '/** doc */\nfunction f() {\n  // line\n  /* block\n     spanning */\n  return 1; // trailing\n}\n',
+    'a.ts': 'function f(): number { // t\n  /** jsdoc */\n  return 1;\n}\n',
+    'a.tsx': 'function f() {\n  return <b>{/* jsx */}1</b>;\n}\n',
+    'a.py': 'def f():\n    # note\n    return 1  # trailing\n',
+  };
+  for (const p of Object.keys(code)) {
+    const [a, b] = await Promise.all([resolve({ [p]: code[p] }, [[p, 'f']]), resolve({ [p]: commented[p] }, [[p, 'f']])]);
+    assert.equal(a[0].hash, b[0].hash, p);
+  }
+});
+
+test('a blank-line-only edit leaves the body hash unchanged; a code edit changes it; re-indenting Python changes it', async () => {
+  const h = async (p, text) => (await resolve({ [p]: text }, [[p, 'f']]))[0].hash;
+  const js = 'function f() {\n  const a = 1;\n  return a;\n}\n';
+  assert.equal(await h('a.js', 'function f() {\n\n  const a = 1;\n\n\n  return a;\n}\n'), await h('a.js', js));
+  assert.notEqual(await h('a.js', js.replace('const a = 1', 'const a = 2')), await h('a.js', js));
+  const py = 'def f():\n    if x:\n        return 1\n    return 2\n';
+  assert.notEqual(await h('a.py', 'def f():\n    if x:\n        return 1\n        return 2\n'), await h('a.py', py));
+});
+
+test('comment text inside a string is not stripped', async () => {
+  const h = async (text) => (await resolve({ 'a.js': text }, [['a.js', 'f']]))[0].hash;
+  assert.notEqual(await h("function f() { return 'http://x'; }\n"), await h("function f() { return 'http:'; }\n"));
+  assert.notEqual(await h("function f() { return '/* a */'; }\n"), await h("function f() { return ''; }\n"));
+});
+
+test('comment cuts map rows correctly after non-ASCII text', async () => {
+  const text = "function f() {\n  const s = 'café😀'; /* gone */ const t = 1;\n  return s + t;\n}\n";
+  const [r] = await resolve({ 'a.js': text }, [['a.js', 'f']]);
+  assert.deepEqual(r.body.lines, ["function f() {", "  const s = 'café😀';  const t = 1;", '  return s + t;', '}']);
+  assert.deepEqual(r.body.rows, [1, 2, 3, 4], 'tree-sitter indexes are UTF-16 units, so the cut lands on the comment');
+});
+
+test('the old-scheme hash is computed only when asked, and is the unmodified text hash', async () => {
+  const text = 'function f() {\n  // c\n  return 1;\n}\n';
+  const locs = (legacy) => new Map([['k', { source: 'self', path: 'a.js', symbol: 'f', legacy }]]);
+  const plain = (await resolveLocations(locs(false), reader({ 'a.js': text }))).get('k');
+  const asked = (await resolveLocations(locs(true), reader({ 'a.js': text }))).get('k');
+  assert.equal('legacyHash' in plain, false);
+  assert.equal(asked.legacyHash, legacyBodyHash('function f() {\n  // c\n  return 1;\n}'));
+  assert.match(asked.legacyHash, /^[0-9a-f]{16}$/);
 });
 
 test('definitions report qualified names in document order', async () => {

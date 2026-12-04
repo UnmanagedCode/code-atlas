@@ -16,7 +16,11 @@ export const isProjectName = (v) => typeof v === 'string' && v.length <= PROJECT
 export const SYMBOL_RE = /^#?[A-Za-z_$][\w$]*(?:\.#?[A-Za-z_$][\w$]*)*$/;
 export const isSymbol = (v) => typeof v === 'string' && v.length <= SYMBOL_MAX && SYMBOL_RE.test(v);
 
-export const HASH_RE = /^[0-9a-f]{16}$/;
+// A stamped body hash: the current scheme carries the `v2:` marker; an unmarked one is the old scheme (docs/anchors.md →
+// Old-scheme hashes), compared only through the old-scheme hash and never written.
+export const HASH_RE = /^(?:v2:)?[0-9a-f]{16}$/;
+export const LEGACY_HASH_RE = /^[0-9a-f]{16}$/;
+export const isLegacyHash = (h) => typeof h === 'string' && LEGACY_HASH_RE.test(h);
 
 // An ISO 8601 UTC-or-offset date-time with seconds, as `Date.prototype.toISOString` writes it (fraction optional).
 export const ISO_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;

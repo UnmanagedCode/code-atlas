@@ -1,4 +1,5 @@
 // Statuses (docs/anchors.md → Statuses): one anchor's, then the worst over an element or a view.
+import { isLegacyHash } from '../model/schema.js';
 
 /** Worst first. An element is the worst of its anchors; a view the worst over its elements and its own anchors. */
 export const STATUS_ORDER = ['missing', 'ambiguous', 'changed', 'unreachable', 'unsupported', 'unverified', 'ok'];
@@ -21,9 +22,13 @@ export function worst(statuses) {
   return STATUS_ORDER[i];
 }
 
-/** One anchor's status from its resolved location and the hash stored with it. */
-export function anchorStatus(location, storedHash) {
+/**
+ * One anchor's status from its resolved location and the hash stored with it. A stored hash is compared only within its
+ * own scheme: an unmarked (old-scheme) one with the location's `legacyHash`, a `v2:` one with its `hash`.
+ */
+export function anchorStatus(location, stored) {
   if (location.state !== 'resolved') return location.state;
-  if (!storedHash) return 'unverified';
-  return storedHash === location.hash ? 'ok' : 'changed';
+  if (!stored) return 'unverified';
+  const current = isLegacyHash(stored) ? location.legacyHash : location.hash;
+  return stored === current ? 'ok' : 'changed';
 }

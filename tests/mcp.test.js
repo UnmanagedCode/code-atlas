@@ -101,7 +101,7 @@ test('stamp writes hashes and verifiedAt; a body edit is changed; an edit elsewh
   assert.deepEqual(s.stamped, { views: ['cv', 'main', 'req', 'sk'], anchors: 6, commit: head, at: '2026-01-02T03:04:05.000Z' });
   assert.ok(s.views.every((v) => v.status === 'ok'), JSON.stringify(s.views.map((v) => v.status)));
   const stored = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/elements/api.json'), 'utf8'));
-  assert.ok(stored.anchors.every((a) => /^[0-9a-f]{16}$/.test(a.hash)));
+  assert.ok(stored.anchors.every((a) => /^v2:[0-9a-f]{16}$/.test(a.hash)));
   const cv = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/views/cv.json'), 'utf8'));
   assert.deepEqual(Object.keys(cv.anchorHashes), ['src/App.tsx#App']);
   assert.deepEqual(cv.verifiedAt, { commit: head, at: '2026-01-02T03:04:05.000Z' });

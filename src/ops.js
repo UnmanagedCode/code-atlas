@@ -7,7 +7,7 @@ import { ELEMENTS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
 import { ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
 import path from 'node:path';
-import { ATLAS_SCOPES, FORMAT_VERSION, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isProjectName, isSymbol } from './model/schema.js';
+import { ATLAS_SCOPES, FORMAT_VERSION, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
 import { isError, problem, problemKey, validateAtlas, viewProblems } from './model/validate.js';
 import { Refusal } from './refusals.js';
 import { parseSketch, sketchProblems } from './sketch/parse.js';
@@ -165,7 +165,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       if (!source) return;
       const shown = { project: extProject ? (anchor.project ?? extProject) : anchor.project, path: anchor.path, symbol: anchor.symbol };
       const key = `${source}\u0000${anchorKey({ path: anchor.path, symbol: anchor.symbol })}`;
-      locs.set(key, { source, path: anchor.path, symbol: anchor.symbol });
+      locs.set(key, { source, path: anchor.path, symbol: anchor.symbol, legacy: isLegacyHash(hash) || locs.get(key)?.legacy === true });
       uses.push({ ref: formatAnchor(shown), owner, key, hash, ...extra });
     };
     const resolve = async (preset = null) => {

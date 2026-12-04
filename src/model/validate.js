@@ -103,7 +103,7 @@ function checkAnchor(c, a, path, scope) {
     if (why) c.add('ANCHOR_PATH_INVALID', `${path}.path`, `'path' ${why}`);
   }
   if (a.symbol !== undefined && !isSymbol(a.symbol)) c.add('ANCHOR_SYMBOL_INVALID', `${path}.symbol`, "'symbol' must be a dotted qualified name (Class.method, #private allowed)");
-  if (a.hash !== undefined && (typeof a.hash !== 'string' || !HASH_RE.test(a.hash))) c.add('FIELD_INVALID', `${path}.hash`, "'hash' must be 16 lowercase hex characters");
+  if (a.hash !== undefined && (typeof a.hash !== 'string' || !HASH_RE.test(a.hash))) c.add('FIELD_INVALID', `${path}.hash`, "'hash' must be a stamped hash (HASH_RE)");
 }
 
 /** Problems of an anchor in string form (canvas attributes, anchorHashes keys). */
@@ -250,7 +250,7 @@ function checkCanvas(c, v, source, ctx, sc) {
       for (const [k, h] of Object.entries(v.anchorHashes)) {
         const kp = `$.anchorHashes[${JSON.stringify(k)}]`;
         checkAnchorString(c, k, kp, ctx.scope);
-        if (typeof h !== 'string' || !HASH_RE.test(h)) c.add('FIELD_INVALID', kp, 'a hash must be 16 lowercase hex characters');
+        if (typeof h !== 'string' || !HASH_RE.test(h)) c.add('FIELD_INVALID', kp, 'a hash must be a stamped hash (HASH_RE)');
       }
     }
   }

@@ -132,3 +132,11 @@ test('a ref to an element whose file does not parse is not dangling', () => {
   const ps = problems({ 'elements/db.json': '{nope' });
   assert.deepEqual(codes(ps), ['PARSE_ERROR elements/db.json $']);
 });
+
+test('HASH_RE accepts v2 and legacy hashes only', () => {
+  const bad = (hash) => problems({ 'elements/api.json': el('api', { anchors: [{ path: 'a.js', hash }] }) });
+  for (const ok of ['0123456789abcdef', 'v2:0123456789abcdef']) assert.deepEqual(bad(ok), [], ok);
+  for (const no of ['0123456789ABCDEF', 'v3:0123456789abcdef', 'v2:0123', 'v2:', '0123456789abcdef0', 'V2:0123456789abcdef']) {
+    assert.ok(problems({ 'elements/api.json': el('api', { anchors: [{ path: 'a.js', hash: no }] }) }).some((p) => p.code === 'FIELD_INVALID' && p.path === '$.anchors[0].hash'), no);
+  }
+});
