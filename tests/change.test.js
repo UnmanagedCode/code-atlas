@@ -118,6 +118,17 @@ test('a change after a multi-line comment that splits a line is attributed to it
   assert.deepEqual(rb1.change.in, ['C.m1'], 'a change in the first part of the same line is still m1');
 });
 
+test('an inserted or deleted line that starts with a multi-line comment is placed on the row of its first content', async () => {
+  const base = 'class C {\n  m1() { return 1; }\n}\n';
+  const withM2 = 'class C {\n  m1() { return 1; }\n  /* note\n     continued */ m2() { return 2; }\n}\n';
+  const ins = await change(base, withM2, 'C');
+  assert.deepEqual(ins.change.in, ['C.m2'], 'inserted: m2 is on row 4, not on the comment’s row 3');
+  assert.match(ins.change.diff, /^\+  m2\(\) \{ return 2; \}$/m);
+  const del = await change(withM2, base, 'C');
+  assert.deepEqual(del.change.in, ['C'], 'deleted: the next kept line is the closing brace, a member of no method');
+  assert.match(del.change.diff, /^@@ -1,4 \+1,3 @@\n class C \{\n   m1\(\) \{ return 1; \}\n-  m2\(\) \{ return 2; \}\n \}$/, 'the deleted joined line is one line of the old side');
+});
+
 test('the size is unknown, with the reason, when the stamped bytes are not recoverable', async () => {
   const gone = await change(CLASS('1'), CLASS('2'), 'Store', { blobs: {} });
   assert.equal(gone.why, 'size unknown: the stamped file is not in git');

@@ -37,7 +37,7 @@ The definition node types are `DEFINITION_TYPES.js` and `DEFINITION_TYPES.python
 
 `bodyHash` (`src/anchors/symbols.js`): `v2:` + the first 16 hex characters of the sha256 of the normalised body (`HASH_RE`). `normalize` turns the definition node's text into lines:
 
-1. each comment node (`COMMENT_TYPES`) inside the body is removed, together with the horizontal whitespace around it: at a line start only the indentation stays, at a line end nothing, elsewhere one space when there was whitespace on either side or when two word characters would otherwise join. A comment spanning lines joins the two halves into one line; a change on it is placed on the source row of the changed text (`rowAt`), for the hunk header and for `in`. A JSX expression holding only a comment goes with it;
+1. each comment node (`COMMENT_TYPES`) inside the body is removed, together with the horizontal whitespace around it: at a line start only the indentation stays, at a line end nothing, elsewhere one space when there was whitespace on either side or when two word characters would otherwise join. A comment spanning lines joins the two halves into one line; a change on it is placed on the source row of the first differing character of a replacement, or the first content character of an inserted or deleted line (`rowAt`), for the hunk header and for `in`. A JSX expression holding only a comment goes with it;
 2. CRLF becomes LF and trailing whitespace is stripped from every line;
 3. lines that are now empty are dropped.
 

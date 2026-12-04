@@ -63,10 +63,12 @@ async function describeOne(item, bytes, parseOptions) {
     for (let k = 0; k < Math.max(dels.length, adds.length); k++) {
       const before = dels[k] ? old.body.lines[dels[k].ai] : '';
       const afterLine = adds[k] ? now.body.lines[adds[k].bi] : '';
+      // A replacement is placed at its first differing character, an inserted or deleted line at its first content character.
+      const first = (line) => Math.max(0, line.search(/\S/));
       let col = 0;
       if (dels[k] && adds[k]) while (col < before.length && col < afterLine.length && before[col] === afterLine[col]) col++;
-      if (dels[k]) aRows[dels[k].ai] = rowAt(old.body, dels[k].ai, col);
-      if (adds[k]) bRows[adds[k].bi] = rowAt(now.body, adds[k].bi, col);
+      if (dels[k]) aRows[dels[k].ai] = rowAt(old.body, dels[k].ai, adds[k] ? col : first(before));
+      if (adds[k]) bRows[adds[k].bi] = rowAt(now.body, adds[k].bi, dels[k] ? col : first(afterLine));
     }
     i = end;
   }
