@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { STATUS_ORDER, VIEW_STATUSES } from '../src/anchors/drift.js';
 import { createTools } from '../src/mcp/tools.js';
-import { ATLAS_SCOPES, MODES, PROJECT_RE } from '../src/model/schema.js';
+import { ATLAS_SCOPES, CANONICAL_KEYS, FLOW_STYLES, GROUP_KINDS, KINDS, MODES, PROJECT_RE, STEP_KINDS, TIERS, VIEW_TYPES } from '../src/model/schema.js';
 import { checkSchema } from './_jsonSchemaSubset.js';
 
 // cc loads the manifest only if it stays inside what src/plugins/manifest.ts accepts.
@@ -196,4 +196,54 @@ test('check takes a boolean verbose input; no other tool does', () => {
   assert.equal(tool('check').inputSchema.properties.verbose.type, 'boolean');
   assert.ok(!(tool('check').inputSchema.required ?? []).includes('verbose'));
   for (const t of manifest.mcp.tools.filter((x) => x.name !== 'check')) assert.ok(!('verbose' in t.inputSchema.properties), t.name);
+});
+
+// ── Agent-facing text: a worker sees only these descriptions, so they carry the shapes and vocabularies themselves. ──
+const descriptionsOf = (o, out = []) => {
+  if (!o || typeof o !== 'object') return out;
+  for (const [k, v] of Object.entries(o)) {
+    if (k === 'description' && typeof v === 'string') out.push(v);
+    else descriptionsOf(v, out);
+  }
+  return out;
+};
+const words = (text) => new Set(text.match(/[A-Za-z][A-Za-z0-9_-]*/g));
+/** The backticked values of `values` joined as `a`|`b`, with no further `|` around it. */
+const joined = (values) => `(?<![|\`])${values.map((v) => `\`${v}\``).join('\\|')}(?!\\|)`;
+
+test('no tool description names a path into this repo', () => {
+  const REPO_PATH = /(^|[^\w.-])(docs|src|tests|frontend|harness|scaffolds|conventions)\/|\.md\b/;
+  for (const t of manifest.mcp.tools) for (const d of descriptionsOf(t)) assert.ok(!REPO_PATH.test(d), `${t.name}: ${d}`);
+});
+
+test('put_elements carries the element shape and every element kind', () => {
+  const t = tool('put_elements');
+  const d = t.inputSchema.properties.elements.description;
+  const kinds = /kind: ([^.]*)\./.exec(d)[1];
+  assert.deepEqual([...kinds.matchAll(/`(\w+)`/g)].map((m) => m[1]), KINDS);
+  const w = words(d);
+  for (const k of [...CANONICAL_KEYS.element, 'project', 'path', 'symbol']) assert.ok(w.has(k), k);
+  for (const k of ['hash', 'blob']) assert.ok(!w.has(k), `${k} is not a key a put accepts`);
+});
+
+test('put_view carries every tier, type and the shape of each view key', () => {
+  const t = tool('put_view');
+  for (const v of [...TIERS, ...VIEW_TYPES]) assert.ok(t.description.includes(`\`${v}\``), v);
+  const d = t.inputSchema.properties.view.description;
+  const w = words(d);
+  for (const k of [...CANONICAL_KEYS.group, ...CANONICAL_KEYS.edge, ...CANONICAL_KEYS.step, ...CANONICAL_KEYS.sketchNode]) assert.ok(w.has(k), k);
+  for (const list of [GROUP_KINDS, STEP_KINDS, FLOW_STYLES]) assert.match(d, new RegExp(joined(list)), list.join('|'));
+});
+
+test('put_view\'s source names real toolkit classes and every click-through family', () => {
+  const d = tool('put_view').inputSchema.properties.source.description;
+  const css = fs.readFileSync(path.join(ROOT, 'frontend/src/theme/atlas.css'), 'utf8');
+  const classes = d.match(/\.atlas-[a-z-]+/g) ?? [];
+  assert.ok(classes.length > 0);
+  for (const c of classes) assert.ok(css.includes(c), c);
+  for (const tok of ['--atlas-kind-', '--atlas-status-', '--atlas-font', '--atlas-mono']) assert.ok(d.includes(tok) && css.includes(tok), tok);
+  const ids = fs.readFileSync(path.join(ROOT, 'frontend/src/renderers/sketch/nodeIds.ts'), 'utf8');
+  const families = [...(/NODE_ID_PATTERNS = \{([\s\S]*?)\} as const/.exec(ids)[1]).matchAll(/^\s*(\w+):/gm)].map((m) => m[1]);
+  assert.deepEqual(families, ['flowchart', 'state', 'class', 'er']);
+  for (const kw of ['flowchart', 'stateDiagram', 'classDiagram', 'erDiagram']) assert.ok(d.includes(kw), kw);
 });
