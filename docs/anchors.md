@@ -59,7 +59,7 @@ The **body hash is the drift signal**, not a commit diff:
 
 ### Old-scheme hashes
 
-The one exception to "application code assumes the current format only". Stamps travel with branches, so an atlas stamped before comments were stripped can arrive at any time and no startup migration can reach it.
+One of two exceptions to "application code assumes the current format only" (the other: [Arrangement](#arrangement)). Stamps travel with branches, so an atlas stamped before comments were stripped can arrive at any time and no startup migration can reach it.
 
 - A stored hash without the `v2:` marker is an old-scheme hash (`isLegacyHash`, `src/model/schema.js`): sha256 of the body text with CRLF and trailing whitespace normalised, comments and blank lines kept (`legacyBodyHash`).
 - `resolveLocations` computes `legacyHash` only for an anchor whose stored hash is unmarked. `anchorStatus` compares an unmarked hash with `legacyHash` and a `v2:` hash with `hash`; the two are never compared across schemes, so there is no false `ok`.
@@ -83,7 +83,7 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 
 - **Stale** (`STALE`) = `missing`, `ambiguous`, `changed`: the description no longer matches the code.
 - An **element**'s status is the worst of its anchors; an element without anchors is `ok` (nothing can drift). An element a view shows that does not exist is `missing`; one in a project whose atlas could not be read is `unreachable`.
-- A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes, canvas `data-atlas-anchor`), and at best `unverified` while the view has no `verifiedAt`: its own arrangement was never reviewed, even if its elements were stamped through another view. Drift still shows over `unverified`. A view is `invalid` (`VIEW_STATUSES`) when its own files (a sketch source Mermaid cannot parse included), or the file of an element of this atlas it shows, have an error problem (a conflicted or unparsable element file included).
+- A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes, canvas `data-atlas-anchor`), and at best `unverified` while the view has no `verifiedAt` (its own arrangement was never reviewed, even if its elements were stamped through another view) or is `rearranged` ([Arrangement](#arrangement)). Drift still shows over `unverified`. A view is `invalid` (`VIEW_STATUSES`) when its own files (a sketch source Mermaid cannot parse included), or the file of an element of this atlas it shows, have an error problem (a conflicted or unparsable element file included).
 
 ## What changed
 
@@ -126,12 +126,26 @@ Limits:
   - the current hash into every resolved anchor the views reach: the anchors of their elements in this atlas, flow step anchors, sketch anchor nodes;
   - the file's git blob id beside each hash: `blob` on the anchor;
   - canvas `anchorHashes` and `anchorBlobs`, rebuilt together from the current `data-atlas-anchor` values (stale keys dropped from both);
-  - each targeted view's `verifiedAt` = `{commit: HEAD of the target checkout or null, at: now}`, plus `dirty: true` when one of the checkout's files the view's resolved anchors point at (its elements' included) has uncommitted changes (staged, unstaged or untracked). One `ops.sh head <rel>...` call reads HEAD and the dirtiness of every such file; outside git there is no flag.
+  - each targeted view's `verifiedAt` = `{commit: HEAD of the target checkout or null, at: now}`, plus `dirty: true` when one of the checkout's files the view's resolved anchors point at (its elements' included) has uncommitted changes (staged, unstaged or untracked). One `ops.sh head <rel>...` call reads HEAD and the dirtiness of every such file; outside git there is no flag. `verifiedAt.arrangement` = the view's arrangement hash ([Arrangement](#arrangement)).
 - In a shared (out-of-tree) atlas, a stamp taken from a worktree also writes `verifiedAt.worktree` and the reply's `stamped.notice` says the stamp re-baselined every checkout (`null` otherwise); a main-checkout stamp writes none ([storage.md → Drift in a shared atlas](storage.md#drift-in-a-shared-atlas)).
 - Anchors that are `unreachable` or `unsupported` keep whatever hash and blob they had. A re-stamped old-scheme anchor is rewritten as `v2:`.
 - An element's anchor is the truth about the element: stamping it through one view clears its staleness in every view.
 - Elements shown in the cross atlas via `<project>:<id>` are not written by a cross-atlas stamp; they are stamped from their own project's atlas.
 - `stamped.anchors` counts each anchor written once, however many views reach it.
+
+## Arrangement
+
+What a view shows, as a stamp records it: `arrangementHash(view, source)` (`src/model/arrangement.js`) = `v1:` + the first 16 hex characters of the sha256 of the view's material document and normalised source (`ARRANGEMENT_RE`). A stamp writes it as `verifiedAt.arrangement`. `ViewStatus.rearranged` is true when a stored `arrangement` differs from the current one: the view reads at best `unverified` until it is stamped again, and the text reply says `rearranged since verified <at>`.
+
+- **Material:** every key of the view document except `IMMATERIAL_VIEW_KEYS` (`id`, `title`, `description`, a flow's `style`, and the keys only a stamp writes: `verifiedAt`, `anchorHashes`, `anchorBlobs`), and except `hash` and `blob` at any depth below the top level (the anchors of steps and sketch nodes).
+- **Source:** a sketch's or canvas's source counts, normalised as a file without a grammar ([Hash](#hash) steps 2–3: CRLF, trailing whitespace and blank lines are ignored, every other edit counts). A schema view's source is ignored.
+- **Order:** object key order is not material; array order is (a reordered `nodes`, `participants` or `steps` is a rearrangement).
+- **No stored positions:** maps and flows are laid out when drawn, so a flow's `style` is the only layout-only field of a schema view. Layout written inside a sketch or canvas source counts, since text cannot be split into layout and content.
+- **Every route is caught:** the check compares state, so a `put_view`, a merge of an in-tree atlas where two branches each rearranged and stamped one view, and a hand edit all read `rearranged`. `put_view` always carries `verifiedAt` over; it never clears it.
+- **Not a rearrangement:** `put_elements` (an element's anchors carry their own hashes) and `delete` (refused `REFERENCED` while a view shows the element).
+- **Without `arrangement`:** a stamp that has none is trusted (`rearranged: false`), because stamps travel with branches and no startup migration can reach them. `put_view` records the stored arrangement's hash into such a `verifiedAt` the first time it rewrites the view, so a change made then reads `rearranged`; the next stamp writes the real one.
+- **Shared atlas:** the hash depends only on the atlas files, never on a checkout's code. A `put_view` from any checkout makes the view `rearranged` in every checkout, and a stamp from any checkout clears it ([storage.md → Drift in a shared atlas](storage.md#drift-in-a-shared-atlas)).
+- Changing what is material means changing `IMMATERIAL_VIEW_KEYS` or the normalisation, and the `v1` marker with it.
 
 ## Editor links
 
