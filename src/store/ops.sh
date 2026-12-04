@@ -1,6 +1,6 @@
 # code-atlas target-side helper. Run as: sh -c "$(cat ops.sh)" code-atlas <op> [args...]  (cwd = the checkout, LC_ALL=C).
 # Confinement follows the code-editor plugin's ops.sh. Exit codes: EXIT_REFUSALS in src/store/opsScript.js.
-#   read-atlas <max>            R <root> / M <mode> / then per layout file: F <size> <rel>\n<bytes>\n | B <size> <rel> | X <rel>
+#   read-atlas <max>            R <root> / M <mode> / I <0|1> / then per layout file: F <size> <rel>\n<bytes>\n | B <size> <rel> | X <rel>
 #   read-files <max> <rel>...   R <root> / then per argument, in order: F <size>\n<bytes>\n | M | X | B <size> | N
 #   write <rel>                 stdin = the bytes; atomic; creates .atlas, elements/, views/
 #   delete <rel>...             missing files are skipped
@@ -50,6 +50,12 @@ atlas_dir() {
   ! has_git "$ATLAS" || exit "$E_REFUSED"
   case $ATLAS in *"$NL"*) exit "$E_REFUSED" ;; esac
   return 0
+}
+
+# Prints 1 when git ignores .atlas in this checkout (so a real directory there is shared untracked state), else 0.
+# Always 0 for a linked .atlas, and when git is missing or fails.
+atlas_ignored() {
+  if [ "$MODE" != linked ] && command -v git >/dev/null 2>&1 && git check-ignore -q .atlas 2>/dev/null; then printf 1; else printf 0; fi
 }
 
 in_atlas() { case $1 in "$ATLAS"/*) return 0 ;; esac; return 1; }
@@ -102,8 +108,9 @@ case $op in
     [ $# -ge 1 ] || exit 64
     max=$1
     printf 'R %s\n' "$ROOT"
-    if ! atlas_dir; then printf 'M absent\n'; exit 0; fi
-    printf 'M %s\n' "$MODE"
+    if atlas_dir; then present=1; else present=0; fi
+    printf 'M %s\nI %s\n' "$MODE" "$(atlas_ignored)"
+    if [ "$present" -eq 0 ]; then exit 0; fi
     TMP=$(mktemp -d) || exit 64
     emit_atlas_file atlas.json
     for _f in "$ATLAS"/elements/*.json; do

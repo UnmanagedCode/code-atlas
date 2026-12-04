@@ -57,11 +57,12 @@ const sizeOf = (s, r) => {
   return Number(s);
 };
 
-/** `read-atlas` output → `{root, mode, files}` in the shape src/store/files.js fromFiles takes. */
+/** `read-atlas` output → `{root, mode, ignored, files}` in the shape src/store/files.js fromFiles takes. */
 export function parseAtlasFrames(buf) {
   const r = reader(buf);
   const root = r.line().replace(/^R /, '');
   const mode = r.line().replace(/^M /, '');
+  const ignored = r.line().replace(/^I /, '') === '1';
   const files = [];
   while (!r.done()) {
     const h = r.line();
@@ -71,7 +72,7 @@ export function parseAtlasFrames(buf) {
     else if (tag === 'X') files.push({ rel: a, escaped: true });
     else throw r.bad();
   }
-  return { root, mode, files };
+  return { root, mode, ignored, files };
 }
 
 /**

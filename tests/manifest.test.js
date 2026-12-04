@@ -75,6 +75,15 @@ function enumsNamed(schema, key, at = '$', parent = null, out = []) {
   return out;
 }
 
+test('every atlas object an output schema declares requires boolean ignored and shared', () => {
+  for (const tool of manifest.mcp.tools) {
+    const atlas = tool.outputSchema.properties.atlas;
+    assert.ok(atlas.required.includes('ignored') && atlas.required.includes('shared'), tool.name);
+    assert.equal(atlas.properties.ignored.type, 'boolean', tool.name);
+    assert.equal(atlas.properties.shared.type, 'boolean', tool.name);
+  }
+});
+
 test('every status, scope and mode enum in every output schema is the code’s own list', () => {
   for (const tool of manifest.mcp.tools) {
     const o = tool.outputSchema;

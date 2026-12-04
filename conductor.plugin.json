@@ -74,7 +74,9 @@
                 "project",
                 "worktree",
                 "root",
-                "mode"
+                "mode",
+                "ignored",
+                "shared"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -112,6 +114,14 @@
                     "absent"
                   ],
                   "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },
@@ -269,7 +279,9 @@
                 "project",
                 "worktree",
                 "root",
-                "mode"
+                "mode",
+                "ignored",
+                "shared"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -307,6 +319,14 @@
                     "absent"
                   ],
                   "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },
@@ -585,7 +605,9 @@
                 "project",
                 "worktree",
                 "root",
-                "mode"
+                "mode",
+                "ignored",
+                "shared"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -623,6 +645,14 @@
                     "absent"
                   ],
                   "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },
@@ -697,7 +727,9 @@
                 "project",
                 "worktree",
                 "root",
-                "mode"
+                "mode",
+                "ignored",
+                "shared"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -735,6 +767,14 @@
                     "absent"
                   ],
                   "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },
@@ -805,7 +845,9 @@
                 "project",
                 "worktree",
                 "root",
-                "mode"
+                "mode",
+                "ignored",
+                "shared"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -843,6 +885,14 @@
                     "absent"
                   ],
                   "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },
@@ -929,7 +979,9 @@
                 "project",
                 "worktree",
                 "root",
-                "mode"
+                "mode",
+                "ignored",
+                "shared"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -967,6 +1019,14 @@
                     "absent"
                   ],
                   "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },

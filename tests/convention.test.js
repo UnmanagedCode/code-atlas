@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { STATUS_ORDER, VIEW_STATUSES } from '../src/anchors/drift.js';
-import { MODES } from '../src/model/schema.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'conductor.plugin.json'), 'utf8'));
@@ -54,7 +53,7 @@ test('the inline part names the skill cc delivers for this plugin and slug', () 
 test('the check rule is inline; the procedure is in the skill only', () => {
   assert.ok(parts.inline.includes('code-atlas__check'));
   for (const s of ['changed', 'missing', 'ambiguous', 'invalid']) assert.ok(parts.inline.includes(s), s);
-  for (const s of ['stamp: true', 'atlas.mode', 'git check-ignore -q .atlas']) {
+  for (const s of ['stamp: true', 'atlas.shared']) {
     assert.ok(parts.skill.includes(s), `skill: ${s}`);
     assert.ok(!parts.inline.includes(s), `inline: ${s}`);
   }
@@ -65,13 +64,19 @@ test('no non-empty line sits in both parts', () => {
   for (const l of parts.skill.split('\n').map((l) => l.trim()).filter(Boolean)) assert.ok(!inline.has(l), l);
 });
 
-test('statuses and modes the text acts on are the ones the tools report', () => {
+test('the statuses the text acts on are the ones the tools report', () => {
   for (const s of ['changed', 'missing', 'ambiguous', 'invalid']) {
     assert.ok(new Set([...STATUS_ORDER, ...VIEW_STATUSES]).has(s), s);
     assert.ok(all.includes(`\`${s}\``), `names ${s}`);
   }
-  const rows = [...parts.skill.matchAll(/^\| `([^`]+)` \|/gm)].map((m) => m[1]).filter((w) => w !== 'atlas.mode');
-  assert.deepEqual([...rows].sort(), [...MODES].sort());
+});
+
+test('the shared-write rule keys on a field every tool reports, and the text shells out to no git check', () => {
+  const field = /`atlas\.(\w+)`/.exec(parts.skill)?.[1];
+  assert.equal(field, 'shared');
+  for (const tool of manifest.mcp.tools) assert.ok(field in tool.outputSchema.properties.atlas.properties, `${tool.name} reports atlas.${field}`);
+  assert.ok(!/check-ignore/.test(fragment), 'the tool computes the link state, not the worker');
+  assert.ok(!fragment.includes('atlas.mode'), 'no rule keyed on the physical mode');
 });
 
 test('the scaffold asks, then delegates linking to the worktree-hooks samples', () => {

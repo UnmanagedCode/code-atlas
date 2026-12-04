@@ -18,7 +18,7 @@ export function fsStore(dataDir) {
   return {
     async readAll() {
       const dir = root();
-      if (!fs.existsSync(dir)) return { root: dir, mode: 'absent', files: [] };
+      if (!fs.existsSync(dir)) return { root: dir, mode: 'absent', ignored: false, files: [] };
       const real = fs.realpathSync(dir);
       const rels = ['atlas.json'];
       for (const sub of ['elements', 'views']) {
@@ -42,7 +42,7 @@ export function fsStore(dataDir) {
       }
       if (total > ATLAS_MAX_BYTES) throw new Refusal('ATLAS_TOO_LARGE', `the cross-project atlas holds ${total} bytes; at most ${ATLAS_MAX_BYTES} are read`);
       const files = planned.map(({ target, ...f }) => (target ? { rel: f.rel, text: fs.readFileSync(target, 'utf8') } : f));
-      return { root: dir, mode: 'in-tree', files };
+      return { root: dir, mode: 'in-tree', ignored: false, files };
     },
     async write(rel, text) {
       check(rel);

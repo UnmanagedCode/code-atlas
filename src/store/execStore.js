@@ -9,7 +9,7 @@ import { parseAtlasFrames, parseFileFrames, runOp } from './opsScript.js';
 export function execStore(ccUrl, target) {
   const run = (op, args, opts = {}) => runOp(ccUrl, target, op, args, { timeoutMs: EXEC_TIMEOUT_MS, maxOutputBytes: ATLAS_MAX_BYTES, ...opts });
   return {
-    /** `{root, mode, files}`: root = the checkout's absolute path on its System. */
+    /** `{root, mode, ignored, files}`: root = the checkout's absolute path on its System. */
     async readAll() {
       return parseAtlasFrames(await run('read-atlas', [String(ATLAS_FILE_BYTES_MAX)], { retry: true }));
     },

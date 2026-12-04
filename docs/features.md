@@ -84,6 +84,6 @@ A project opts in to the **Code Atlas** convention (`conventions/atlas.md`, scop
 - run `code-atlas__check` before hand-off of any source change, and resolve the stale or `invalid` views the change caused;
 - stamp only the views they reviewed, naming them in `views`, and name any stale views they did not cause in the hand-off.
 
-The convention's skill part is delivered as `cc-project-code-atlas:atlas`: it covers modes, tier choice, anchoring and the stamp procedure.
+The convention's skill part is delivered as `cc-project-code-atlas:atlas`: it covers shared writes, tier choice, anchoring and the stamp procedure.
 
-The scaffold (`scaffolds/atlas.md`) runs once, at project creation: it asks whether `.atlas/` is in-tree or linked, wires the worktree hooks for linked mode, and seeds a first `map` view (and a `flow`). A project that never ran it gets an in-tree `.atlas/` on the first write; a checkout of a linked project that lacks its link reads as `absent` while `.atlas` is git-ignored, and the skill tells the worker to run the create hook instead of writing.
+The scaffold (`scaffolds/atlas.md`) runs once, at project creation: it asks whether `.atlas/` is in-tree or linked, wires the worktree hooks for linked mode, and seeds a first `map` view (and a `flow`). A project that never ran it gets an in-tree `.atlas/` on the first write. A checkout of a linked project that lacks its link reads as `absent` with `ignored` true: the project-atlas write tools refuse it (`LINK_MISSING`) and name the create hook to run, rather than create a copy that dies with the worktree. A reply's `atlas.shared` tells a worker its writes never enter its diff, so it names them in its hand-off.

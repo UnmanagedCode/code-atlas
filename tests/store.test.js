@@ -28,7 +28,7 @@ async function backings(t) {
 
 test('write, read back, remove: the same on every store', async (t) => {
   for (const { name, store, dir, root } of await backings(t)) {
-    assert.deepEqual(await store.readAll(), { root, mode: 'absent', files: [] }, name);
+    assert.deepEqual(await store.readAll(), { root, mode: 'absent', ignored: false, files: [] }, name);
     const text = serialize.element(ELEMENT);
     await store.write('atlas.json', serialize.meta({ atlas: 1 }));
     await store.write('elements/a.json', text);
