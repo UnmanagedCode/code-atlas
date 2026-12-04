@@ -8,6 +8,7 @@ import { validate } from './_jsonSchemaSubset.js';
 
 // The tools end to end: the backend app against a fake cc whose exec runs on real temp checkouts.
 
+const skill = fs.readFileSync(path.join(import.meta.dirname, '..', 'conventions/atlas.md'), 'utf8');
 const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'conductor.plugin.json'), 'utf8'));
 const OUTPUT = Object.fromEntries(manifest.mcp.tools.map((t) => [t.name, t.outputSchema]));
 
@@ -920,4 +921,28 @@ test('an anchor at a block-scoped data local reads missing; at a function-valued
   const anchors = (await call('check')).views[0].anchors;
   assert.deepEqual(anchors.map((a) => [a.ref, a.status]), [['src/scoped.js#f.data', 'missing'], ['src/scoped.js#f.run', 'unverified']]);
   assert.equal(anchors[0].reason, 'no definition named f.data');
+});
+
+test('the skill\'s unstamped recipe makes stamped documents put-able and keeps an anchor\'s stamp', async (t) => {
+  const { call } = await setup(t);
+  await populate(call);
+  await call('check', { stamp: true });
+  const lines = /const STAMP = .*\nconst unstamped = .*\n/.exec(skill)?.[0];
+  assert.ok(lines, 'the skill carries the STAMP and unstamped lines');
+  const unstamped = new Function(`${lines}return unstamped;`)();
+
+  const before = (await call('read_atlas')).elements.find((e) => e.id === 'api');
+  assert.ok(before.anchors[0].hash, 'the stamped element carries anchor hashes');
+  assert.equal((await call('put_elements', { elements: [before] })).code, 'INVALID_ARGUMENT', 'a stamped document is refused as read');
+  const put = await call('put_elements', { elements: [{ ...unstamped(before), name: 'API renamed' }] });
+  assert.deepEqual(put.updated, ['api'], JSON.stringify(put));
+  const after = (await call('read_atlas')).elements.find((e) => e.id === 'api');
+  assert.equal(after.name, 'API renamed');
+  assert.equal(after.anchors[0].hash, before.anchors[0].hash, 'an unchanged anchor keeps its hash');
+
+  for (const [id, withSource] of [['req', false], ['sk', true], ['cv', true]]) {
+    const got = await call('get_view', { view: id });
+    const r = await call('put_view', { view: unstamped(got.view), ...(withSource ? { source: got.source } : {}) });
+    assert.equal(r.view, id, JSON.stringify(r));
+  }
 });

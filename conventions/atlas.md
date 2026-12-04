@@ -22,20 +22,66 @@ This project describes its architecture in a code atlas (`.atlas/`): elements an
 - Use the most structured tier that fits, and never bend content into one that doesn't. States as flow participants, or a sequence as map edges, are signs of a forced tier.
 - A `sketch` is for what Mermaid draws better than a map or flow: a state machine, an ER diagram, a timeline.
 - A `canvas` is only for what no other tier can express.
+- Keep a map to about 15 nodes and 25 edges. Show a larger subsystem as one element, write its inner structure as its own view, and set the element's `drill` to that view.
 
 ## Elements and anchors
 
 - One element per component, shown by id in every view that needs it; never a second element for the same component.
-- Anchor an element at the symbol that implements it (its class, entry function or handler), by its qualified name: `Store.get`, not `get`. Anchor a file alone only when no symbol stands for the component. Anchor a flow step at the code that performs it. A local inside a function resolves only when it holds a function or class; anchor the enclosing function otherwise.
-- An external system your project talks to is an `external` element in this atlas. Write the cross-project atlas (`atlas: "cross"`) only when your brief asks; it is always `shared`.
-- When a component has an inner structure worth its own view, write that view and set the element's `drill` to it.
+- Anchor an element at the symbol whose body is the component's contract. Anchor a file alone only when no symbol stands for the component. A local inside a function resolves only when it holds a function or class; anchor the enclosing function otherwise.
+- A thin wrapper hides drift, since its body stays the same when the code it calls changes: anchor the function that does the work. A class that most changes touch reports drift on nearly every merge: anchor its entry method, or the handler the views describe.
+- An external system your project talks to is an `external` element in this atlas, anchored at the adapter that speaks to it (its client class or call wrapper). Leave it without anchors when no single adapter exists, or when that adapter already anchors another element. Write the cross-project atlas (`atlas: "cross"`) only when your brief asks; it is always `shared`.
+
+## Canvas
+
+Build a canvas from the toolkit classes that `code-atlas__put_view`'s `source` description lists, so it looks like a map; your own `<style>` only lays them out:
+
+```html
+<style>
+  .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+</style>
+<div class="board">
+  <div class="atlas-group" data-kind="boundary">
+    <div class="atlas-group-label" title="Customer's host">Customer's host</div>
+    <div class="row">
+      <div class="atlas-node" data-kind="service" data-atlas-el="api"><div class="atlas-node-name">Order API</div><div class="atlas-node-meta">Node, port 8080</div></div>
+      <div class="atlas-node" data-kind="store" data-atlas-el="orders-db"><div class="atlas-node-name">Orders DB</div><div class="atlas-node-meta">Postgres</div></div>
+    </div>
+  </div>
+</div>
+<p>Retries happen in <span data-atlas-anchor="lib/orders.js#OrderRepo.save">OrderRepo.save</span>.</p>
+```
 
 ## Check and stamp
 
 - `code-atlas__check` with no `views` checks every view. Anchors in files your change touched are yours: resolve each stale one, and every `invalid` view you wrote.
-  - `changed`: the code changed since the last stamp; the reply shows how much and the diff. Review the view against it and update what no longer matches.
+  - `changed`: the code changed since the last stamp; the reason says how much, and the check digest under "Edits and digests in `run_code`" shows the diff. Review the view against it and update what no longer matches.
   - `missing`: re-anchor to the renamed or moved symbol, or delete the element if the component is gone.
   - `ambiguous`: anchor a name only one definition has.
   - `invalid`: fix the `problems` listed.
 - Stamp only the views you reviewed against the code: `code-atlas__check` with `stamp: true` and `views` naming them. Without `views`, a stamp marks every view as reviewed.
 - Leave stale views your change didn't cause unstamped, and name them in your hand-off.
+
+## Edits and digests in `run_code`
+
+`code-atlas__put_elements` and `code-atlas__put_view` replace whole documents. To change one field, read, edit and write back in one `run_code` program, where the tools are `cc.code_atlas.*` and reply in JSON. A put there is a validated atlas tool write into your own checkout's atlas, not a file edit. The puts refuse the stamp fields `code-atlas__check` writes, so drop them.
+
+```js
+const STAMP = ['hash', 'blob', 'verifiedAt', 'anchorHashes', 'anchorBlobs'];
+const unstamped = (doc) => JSON.parse(JSON.stringify(doc, (k, v) => (STAMP.includes(k) ? undefined : v)));
+const { elements } = await cc.code_atlas.read_atlas({});
+const el = unstamped(elements.find((e) => e.id === 'orders'));
+const { anchors } = await cc.code_atlas.put_elements({ elements: [{ ...el, drill: 'order-states' }] });
+return anchors.filter((a) => a.status === 'missing' || a.status === 'ambiguous');
+```
+
+For a view, start from `cc.code_atlas.get_view({ view })`: put `unstamped(view)` back with your edit, and pass its `source` back for a sketch or canvas.
+
+A text `code-atlas__check` reply gives each changed anchor's size; the diffs are in its JSON. To review them, return each stale anchor once:
+
+```js
+const seen = new Set();
+return (await cc.code_atlas.check({})).views.flatMap((v) => v.anchors)
+  .filter((a) => ['changed', 'missing', 'ambiguous'].includes(a.status) && !seen.has(a.ref) && seen.add(a.ref))
+  .map((a) => `${a.status} ${a.ref}: ${a.reason ?? ''}${a.change ? `\n${a.change.diff}` : ''}`);
+```
