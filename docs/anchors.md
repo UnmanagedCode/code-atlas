@@ -12,7 +12,7 @@ How an anchor (`{project?, path, symbol?}`, [schema.md](schema.md#anchor)) is fo
 
 ## Language table
 
-Owned by `LANGUAGES` (extension → grammar), `DEFINITION_TYPES` (grammar family → definition node types), `COMMENT_TYPES` (comment node types, stripped before hashing) and `LOCAL_DEFINITION_VALUES` (the values that make a block-scoped local a definition) in `src/anchors/languages.js`. Any other extension anchors at file level only; a `symbol` on it is `unsupported`.
+Owned by `LANGUAGES` (extension → grammar), `DEFINITION_TYPES` (grammar family → definition node types), `COMMENT_TYPES` (comment node types, stripped before hashing), `STRING_TYPES` (string, template and docstring content, never whitespace-normalised) and `LOCAL_DEFINITION_VALUES` (the values that make a block-scoped local a definition) in `src/anchors/languages.js`. Any other extension anchors at file level only; a `symbol` on it is `unsupported`.
 
 ## Qualified names
 
@@ -37,13 +37,15 @@ The definition node types are `DEFINITION_TYPES.js` and `DEFINITION_TYPES.python
 
 `bodyHash` (`src/anchors/symbols.js`): `v2:` + the first 16 hex characters of the sha256 of the normalised body (`HASH_RE`). `normalize` turns the definition node's text into lines:
 
-1. each comment node (`COMMENT_TYPES`) inside the body is replaced by the newlines it held; a JSX expression holding only a comment goes with it;
+1. each comment node (`COMMENT_TYPES`) inside the body is removed, together with the horizontal whitespace around it: at a line start only the indentation stays, at a line end nothing, elsewhere one space when there was whitespace on either side or when two word characters would otherwise join. A comment spanning lines joins the two halves into one line. A JSX expression holding only a comment goes with it;
 2. CRLF becomes LF and trailing whitespace is stripped from every line;
 3. lines that are now empty are dropped.
 
-So a comment-only or blank-line-only edit is not drift. Indentation still is (Python needs it); text inside a string that looks like a comment is code.
+Steps 2–3 skip every line whose line break is string content (`STRING_TYPES`: a template literal, a docstring or a multi-line string): a blank line or trailing space inside one is a change.
 
-- With no `symbol`, the whole file is hashed after steps 2–3 only, and the anchor points at line 1. No parse is needed, so file-level anchors do not strip comments.
+So a comment-only or blank-line-only edit is not drift, however inline the comment. Indentation still is (Python needs it); text inside a string that looks like a comment is code.
+
+- With no `symbol`, the anchor points at line 1 and the whole file is hashed without a parse, so comments are not stripped. For a file with a grammar (`LANGUAGES`) only CRLF → LF and trailing blank lines are normalised, because without a parse a string cannot be told from code; for any other file steps 2–3 apply.
 - Python docstrings are string nodes, not comments: editing one is drift.
 - tree-sitter node indexes are UTF-16 code units, the unit of a JS string, so comment cuts land correctly after non-ASCII text (`tests/symbols.test.js`).
 

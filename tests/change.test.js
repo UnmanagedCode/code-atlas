@@ -90,6 +90,21 @@ test('a file-level anchor diffs the whole file', async () => {
   assert.deepEqual([r.change.added, r.change.removed, r.change.lines, r.change.in], [1, 1, 3, []]);
 });
 
+test('a file-level anchor reports the file’s line count, trailing blank lines included', async () => {
+  const r = await change('a\nb\nc\n\n\n', 'a\nB\nc\n\n\n', null, { path: 'notes.md' });
+  assert.equal(r.change.lines, 5);
+  const noNewline = await change('a\nb', 'a\nB', null, { path: 'notes.md' });
+  assert.equal(noNewline.change.lines, 2);
+});
+
+test('an edit after a multi-line comment and a template is placed on its source row', async () => {
+  const code = (tail) => `class Store {\n  /* two\n     lines */\n  get(id) {\n    const s = \`a\n\n  b\`;\n    return ${tail};\n  }\n}\n`;
+  const r = await change(code('1'), code('2'));
+  assert.deepEqual(r.change.in, ['Store.get']);
+  assert.match(r.change.diff, /^@@ -6,5 \+6,5 @@/m, 'the hunk header names the real source line');
+  assert.match(r.change.diff, /^\+    return 2;$/m);
+});
+
 test('the size is unknown, with the reason, when the stamped bytes are not recoverable', async () => {
   const gone = await change(CLASS('1'), CLASS('2'), 'Store', { blobs: {} });
   assert.equal(gone.why, 'size unknown: the stamped file is not in git');

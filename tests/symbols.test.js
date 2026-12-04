@@ -5,7 +5,7 @@ import { parse } from '../src/anchors/parser.js';
 import { resolveLocations } from '../src/anchors/resolve.js';
 import { nearDefinitions } from '../src/anchors/suggest.js';
 import { SUGGESTIONS_MAX } from '../src/limits.js';
-import { COMMENT_TYPES, LOCAL_DEFINITION_VALUES } from '../src/anchors/languages.js';
+import { COMMENT_TYPES, LOCAL_DEFINITION_VALUES, STRING_TYPES } from '../src/anchors/languages.js';
 import { bodyHash, definitions, legacyBodyHash, normalize } from '../src/anchors/symbols.js';
 import { SOURCES } from './_fixtures.js';
 
@@ -79,6 +79,55 @@ test('function-, arrow-, generator- and class-valued locals still resolve', asyn
     'a.js': 'function f() {\n  const a = () => 1;\n  const b = function () {};\n  const c = function* () {};\n  const d = class {};\n  const e = function named() {};\n}\n',
   }, ['a', 'b', 'c', 'd', 'e'].map((n) => ['a.js', `f.${n}`]));
   assert.deepEqual(got.map((r) => r.state), ['resolved', 'resolved', 'resolved', 'resolved', 'resolved']);
+});
+
+test('top-level and namespace-level non-function consts still count', async () => {
+  const got = await resolve({
+    'a.ts': 'export const LIMIT = 3;\nvar legacy = 1;\nnamespace N {\n  export const inside = 2;\n  const hidden = 3;\n}\n',
+  }, [['a.ts', 'LIMIT'], ['a.ts', 'legacy'], ['a.ts', 'N.inside'], ['a.ts', 'N.hidden']]);
+  assert.deepEqual(got.map((r) => r.state), ['resolved', 'resolved', 'resolved', 'resolved']);
+});
+
+test('a non-counted local still qualifies its nested definitions', async () => {
+  const got = await resolve({
+    'a.js': 'function f() {\n  const api = { list() { return 1; } };\n  return api;\n}\n',
+  }, [['a.js', 'f.api.list'], ['a.js', 'f.api']]);
+  assert.deepEqual(got.map((r) => r.state), ['resolved', 'missing']);
+});
+
+test('every COMMENT_TYPES and STRING_TYPES name is produced by its grammars', async () => {
+  const seen = async (text, grammar) => {
+    const tree = await parse(text, grammar);
+    const types = new Set();
+    const walk = (n) => { types.add(n.type); n.children.forEach(walk); };
+    walk(tree.rootNode);
+    tree.delete();
+    return types;
+  };
+  const js = 'const c = 1; // c\n<!-- h\nconst s = `a${b}c`;\nconst q = "x\\\ny";\n';
+  for (const g of [GRAMMARS.javascript, GRAMMARS.typescript, GRAMMARS.tsx]) {
+    const types = await seen(js, g);
+    for (const n of [...COMMENT_TYPES.js, ...STRING_TYPES.js]) assert.ok(types.has(n), `${g.name}: ${n}`);
+  }
+  const py = await seen('# c\nx = "a\\\nb"\ny = """doc"""\n', GRAMMARS.python);
+  for (const n of [...COMMENT_TYPES.python, ...STRING_TYPES.python]) assert.ok(py.has(n), `python: ${n}`);
+});
+
+test('every LOCAL_DEFINITION_VALUES type resolves a local in value position, in JS, TS and TSX', async () => {
+  const VALUES = { arrow_function: '() => 1', function_expression: 'function () {}', generator_function: 'function* () {}', class: 'class {}' };
+  assert.deepEqual(Object.keys(VALUES).sort(), [...LOCAL_DEFINITION_VALUES].sort(), 'a listed type needs an example here, and an example a listed type');
+  for (const [type, value] of Object.entries(VALUES)) {
+    for (const file of ['a.js', 'a.ts', 'a.tsx']) {
+      const text = `function f() { const x = ${value}; }\n`;
+      const g = file.endsWith('tsx') ? GRAMMARS.tsx : file.endsWith('ts') ? GRAMMARS.typescript : GRAMMARS.javascript;
+      const tree = await parse(text, g);
+      const declarator = tree.rootNode.descendantsOfType('variable_declarator')[0];
+      assert.equal(declarator.childForFieldName('value').type, type, `${file}: the value node is ${type}`);
+      tree.delete();
+      const [r] = await resolve({ [file]: text }, [[file, 'f.x']]);
+      assert.equal(r.state, 'resolved', `${file}: ${type}`);
+    }
+  }
 });
 
 test('top-level and namespace-level non-function consts still count', async () => {
@@ -215,7 +264,7 @@ test('comment text inside a string is not stripped', async () => {
 test('comment cuts map rows correctly after non-ASCII text', async () => {
   const text = "function f() {\n  const s = 'café😀'; /* gone */ const t = 1;\n  return s + t;\n}\n";
   const [r] = await resolve({ 'a.js': text }, [['a.js', 'f']]);
-  assert.deepEqual(r.body.lines, ["function f() {", "  const s = 'café😀';  const t = 1;", '  return s + t;', '}']);
+  assert.deepEqual(r.body.lines, ["function f() {", "  const s = 'café😀'; const t = 1;", '  return s + t;', '}']);
   assert.deepEqual(r.body.rows, [1, 2, 3, 4], 'tree-sitter indexes are UTF-16 units, so the cut lands on the comment');
 });
 
@@ -233,4 +282,77 @@ test('definitions report qualified names in document order', async () => {
   const tree = await parse('class K:\n    def m(self):\n        local = 1\n', GRAMMARS.python);
   assert.deepEqual(definitions(tree, 'python').map((d) => d.qname), ['K', 'K.m'], 'a function-local assignment is not a definition');
   tree.delete();
+});
+
+const hashOf = async (file, text, symbol = 'f') => (await resolve({ [file]: text }, [[file, symbol]]))[0].hash;
+
+test('adding, removing or editing a comment never changes the hash, inline or at line start', async () => {
+  const same = [
+    ['return 1 /*x*/ + 2;', 'return 1 + 2;'],
+    ['/* note */ return 1;', 'return 1;'],
+    ['g(a, /* x */ b);', 'g(a, b);'],
+    ['g(a, /* x */b);', 'g(a, b);'],
+    ['g(a,/* x */ b);', 'g(a, b);'],
+    ['return a /* spans\n   two lines */ + b;', 'return a + b;'],
+    ['return 1 /* a */ /* b */ + 2;', 'return 1 + 2;'],
+    ['return 1 /* a */ /* edited */ + 2; // tail', 'return 1 + 2;'],
+    ['return a/**/ + b;', 'return a + b;'],
+    ['return 1 /* c */+ 2;', 'return 1 + 2;'],
+    ['return 1/* c */ + 2;', 'return 1 + 2;'],
+    ['const x = 1; /* end */', 'const x = 1;'],
+    ['/* first */ /* second */ return 1;', 'return 1;'],
+  ];
+  for (const [commented, plain] of same) {
+    assert.equal(await hashOf('a.js', `function f() {\n  ${commented}\n}\n`), await hashOf('a.js', `function f() {\n  ${plain}\n}\n`), commented);
+  }
+  assert.equal(await hashOf('a.py', 'def f():\n    x = 1  # c\n    return x  # d\n'), await hashOf('a.py', 'def f():\n    x = 1\n    return x\n'));
+  assert.equal(await hashOf('a.ts', 'function f() {\n  return g<number/* t */>(1);\n}\n'), await hashOf('a.ts', 'function f() {\n  return g<number>(1);\n}\n'), 'a comment inside a type argument list');
+});
+
+test('any token change still changes the hash, and a comment never glues two identifiers', async () => {
+  const f = (body) => hashOf('a.js', `function f() {\n  ${body}\n}\n`);
+  assert.notEqual(await f('return 1 /*x*/ + 2;'), await f('return 1 /*x*/ + 3;'));
+  assert.notEqual(await f('return 1 /*x*/ + 2;'), await f('return 1 /*x*/ - 2;'));
+  assert.notEqual(await f('return a/**/b;'), await f('return ab;'), 'a comment between identifiers separates them');
+  assert.equal(await f('return a/**/b;'), await f('return a b;'));
+  assert.notEqual(await f('g(a,  b);'), await f('g(a, b);'), 'whitespace between tokens that no comment touches still counts');
+});
+
+test('Python indentation still counts next to comments; nothing inside a string is touched', async () => {
+  const py = (body) => hashOf('a.py', `def f():\n${body}`);
+  assert.notEqual(await py('    if x:\n        # c\n        return 1\n    return 2\n'), await py('    if x:\n        # c\n    return 1\n    return 2\n'));
+  assert.equal(await py('    if x:\n        # c\n        return 1\n    return 2\n'), await py('    if x:\n        return 1\n    return 2\n'));
+  const js = (body) => hashOf('a.js', `function f() {\n  return ${body};\n}\n`);
+  assert.notEqual(await js("'a /* x */ b'"), await js("'a b'"));
+  assert.notEqual(await js("'a  b'"), await js("'a b'"));
+  assert.notEqual(await js("'// x'"), await js("''"));
+});
+
+test('a change to string, template or docstring content always changes the hash', async () => {
+  const py = (doc) => hashOf('a.py', `def f():\n    x = ${doc}\n    return x\n`);
+  assert.notEqual(await py('"""a\n\nb"""'), await py('"""a\n\n\nb"""'), 'a blank line gained inside a docstring');
+  assert.notEqual(await py('"""a\nb"""'), await py('"""a\nb   \n"""'), 'trailing whitespace gained inside a docstring');
+  const js = (body) => hashOf('a.js', `function f() {\n  return ${body};\n}\n`);
+  assert.notEqual(await js('`a\n\nb`'), await js('`a\n\n\nb`'), 'a blank line gained inside a template');
+  assert.notEqual(await js('`a\nb`'), await js('`a  \nb`'), 'trailing spaces added inside a template');
+  assert.notEqual(await js('`a ${x}\nb`'), await js('`a ${x}  \nb`'), 'trailing spaces after a substitution, still inside the template');
+  assert.notEqual(await js('"a\\\nb"'), await js('"a\\\n\\\nb"'), 'a continued line gained in a string');
+  assert.equal(await js('`a\nb ${x/* c */}`'), await js('`a\nb ${x}`'), 'a comment inside a substitution is still a comment');
+  assert.equal(await hashOf('a.js', 'function f() {\n\n  return 1;   \n\n}\n'), await hashOf('a.js', 'function f() {\n  return 1;\n}\n'), 'code outside strings is still normalised');
+  assert.equal(await hashOf('a.js', 'function f() {\n  return `a\nb`;   \n\n}\n'), await hashOf('a.js', 'function f() {\n  return `a\nb`;\n}\n'), 'and whitespace after the closing quote');
+});
+
+test('rows stay right across multi-line comments, joined lines and string content', () => {
+  const text = 'a /* two\n lines */ b\n\nc\n`s\n\nt`\nd\n';
+  const { lines, rows } = normalize(text, [{ start: 2, end: 18 }], 10, [{ start: text.indexOf('s\n'), end: text.indexOf('t`') + 1 }]);
+  assert.deepEqual(lines, ['a b', 'c', '`s', '', 't`', 'd']);
+  assert.deepEqual(rows, [10, 13, 14, 15, 16, 17], 'a joined line starts at its first row; later lines count the row the comment spanned, the dropped blank line and the blank line inside the template');
+});
+
+test('a whole file with a grammar is hashed whitespace-exact apart from CRLF and trailing blank lines', async () => {
+  const h = async (path, text) => (await resolve({ [path]: text }, [[path]]))[0].hash;
+  assert.equal(await h('a.js', 'x = 1;\r\ny = `a\r\nb`;\n\n\n'), await h('a.js', 'x = 1;\ny = `a\nb`;\n'));
+  assert.notEqual(await h('a.js', 'y = `a\n\nb`;\n'), await h('a.js', 'y = `a\nb`;\n'), 'a blank line inside a template');
+  assert.notEqual(await h('a.js', 'x = 1;  \n'), await h('a.js', 'x = 1;\n'));
+  assert.equal(await h('notes.md', 'a  \n\nb\n'), await h('notes.md', 'a\nb\n'), 'a file with no grammar has no strings to protect');
 });

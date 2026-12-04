@@ -5,7 +5,7 @@ import { Refusal } from '../refusals.js';
 import { grammarFor } from './languages.js';
 import { diffLines, unifiedHunks } from './lineDiff.js';
 import { parse } from './parser.js';
-import { commentRanges, cutsWithin, definitions, normalize } from './symbols.js';
+import { definitions, fileBody, marksOf, normalizeDefinition } from './symbols.js';
 
 const unknown = (why) => ({ why: `size unknown: ${why}` });
 
@@ -24,17 +24,17 @@ function capDiff(diff) {
 /** The normalised body of the stamped file's anchored symbol (or whole file), or `{why}`. */
 async function stampedBody(bytes, path, symbol, parseOptions) {
   const text = bytes.toString('utf8');
-  if (!symbol) return { body: normalize(text) };
+  if (!symbol) return { body: fileBody(text, path) };
   const grammar = grammarFor(path);
   if (!grammar) return unknown('no grammar for this file type');
   const tree = await parse(text, grammar, parseOptions);
   if (!tree) return unknown('parsing the stamped file took longer than PARSE_BUDGET_MS');
   const defs = definitions(tree, grammar.family);
-  const ranges = commentRanges(tree, grammar.family);
+  const marks = marksOf(tree, grammar.family);
   tree.delete();
   const hits = defs.filter((d) => d.qname === symbol);
   if (hits.length !== 1) return unknown(hits.length ? `the stamped file has ${hits.length} definitions named ${symbol}` : `the stamped file has no definition named ${symbol}`);
-  return { body: normalize(hits[0].text, cutsWithin(ranges, hits[0]), hits[0].startLine) };
+  return { body: normalizeDefinition(hits[0], marks) };
 }
 
 /** The innermost of `members` (and `symbol` itself) holding source line `row`. */
@@ -62,7 +62,7 @@ async function describeOne(item, bytes, parseOptions) {
   return {
     change: {
       added, removed,
-      lines: now.endLine ? now.endLine - now.line + 1 : (now.body.rows.at(-1) ?? 0),
+      lines: now.endLine ? now.endLine - now.line + 1 : now.lineCount,
       in: [...touched].slice(0, CHANGE_MEMBERS_MAX),
       diff, truncated,
     },

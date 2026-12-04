@@ -19,9 +19,13 @@ export const DEFINITION_TYPES = {
 // The comment node types per grammar family: stripped before hashing, so a comment edit is not drift (symbols.js).
 export const COMMENT_TYPES = { js: ['comment', 'html_comment'], python: ['comment'] };
 
+// The node types holding string, template and docstring content (not the quotes or substitutions): a newline inside one is
+// content, so whitespace there is never normalised away (symbols.js normalize).
+export const STRING_TYPES = { js: ['string_fragment', 'escape_sequence'], python: ['string_content', 'escape_sequence'] };
+
 // The `variable_declarator` value types that make a local (not top-level) `const x = …` a definition: only what holds
 // code. A data local would otherwise make an anchor ambiguous when two branches declare the same name.
-export const LOCAL_DEFINITION_VALUES = ['arrow_function', 'function_expression', 'function', 'generator_function', 'class'];
+export const LOCAL_DEFINITION_VALUES = ['arrow_function', 'function_expression', 'generator_function', 'class'];
 
 export const GRAMMARS = {
   javascript: { name: 'javascript', family: 'js', wasm: wasm('javascript') },

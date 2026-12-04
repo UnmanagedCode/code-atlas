@@ -1,6 +1,6 @@
 // Definitions and their qualified names in a syntax tree (docs/anchors.md → Qualified names), and the body hash.
 import { createHash } from 'node:crypto';
-import { COMMENT_TYPES, DEFINITION_TYPES, LOCAL_DEFINITION_VALUES } from './languages.js';
+import { COMMENT_TYPES, DEFINITION_TYPES, LOCAL_DEFINITION_VALUES, STRING_TYPES, grammarFor } from './languages.js';
 
 const NAME_RE = /^#?[A-Za-z_$][\w$]*$/;
 const DOTTED_RE = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
@@ -79,32 +79,85 @@ export function commentRanges(tree, family) {
   });
 }
 
-/** The comments inside the definition `def` (symbols.js definitions), as cuts relative to its text. */
-export const cutsWithin = (ranges, def) => ranges.filter((r) => r.start >= def.startIndex && r.end <= def.endIndex).map((r) => ({ start: r.start - def.startIndex, end: r.end - def.startIndex }));
+/** The string and docstring content ranges of `tree`, `[{start, end}]` in UTF-16 units, in document order. */
+export function stringRanges(tree, family) {
+  return tree.rootNode.descendantsOfType(STRING_TYPES[family]).map((n) => ({ start: n.startIndex, end: n.endIndex }));
+}
+
+/** The comment and string ranges of `tree`, as `normalizeDefinition` takes them. */
+export const marksOf = (tree, family) => ({ comments: commentRanges(tree, family), strings: stringRanges(tree, family) });
+
+const within = (ranges, def) => ranges.filter((r) => r.start >= def.startIndex && r.end <= def.endIndex).map((r) => ({ start: r.start - def.startIndex, end: r.end - def.startIndex }));
+
+/** The normalised body of the definition `def` (symbols.js definitions), given the `marks` of its tree. */
+export const normalizeDefinition = (def, marks) => normalize(def.text, within(marks.comments, def), def.startLine, within(marks.strings, def));
+
+// Stand-ins while a body is normalised: a cut comment, and a newline that is string content.
+const CUT = '\u0000';
+const KEEP = '\u0001';
+// A cut, its horizontal whitespace on both sides, and any further cuts joined to it by whitespace alone.
+const CUT_RUN = /([ \t]*)((?:\u0000[ \t]*)+)/g;
 
 /**
- * `text` as hashed and diffed: each cut (a comment, relative to `text`) replaced by the newlines it held, CRLF → LF,
- * trailing whitespace stripped, blank lines dropped. `rows[i]` is the 1-based source line of `lines[i]`, `firstRow` that
- * of the first line of `text`.
+ * `text` as hashed and diffed. `cuts` (comments, relative to `text`) are removed: with the horizontal whitespace around
+ * them they become nothing at a line start (the indentation stays) or end, one space where there was whitespace or
+ * where two word characters would otherwise join, and nothing else; a comment spanning lines joins its two halves.
+ * `keeps` (string content ranges) hold newlines that are content: those lines keep every character and are never
+ * dropped. Everywhere else CRLF becomes LF, trailing whitespace is stripped and blank lines are dropped.
+ * `rows[i]` is the 1-based source line on which `lines[i]` starts, `firstRow` that of the first line of `text`.
  */
-export function normalize(text, cuts = [], firstRow = 1) {
+export function normalize(text, cuts = [], firstRow = 1, keeps = []) {
+  const keepNl = new Set();
+  for (const k of keeps) for (let i = text.indexOf('\n', k.start); i !== -1 && i < k.end; i = text.indexOf('\n', i + 1)) keepNl.add(i);
+  // A control character already in the source must not pass for a stand-in.
+  const seg = (a, b) => text.slice(a, b).replace(/[\u0000\u0001]/g, '�').replace(/\n/g, (_, off) => (keepNl.has(a + off) ? KEEP : '\n'));
   let t = '';
   let at = 0;
+  const cutNewlines = [];
   for (const c of cuts) {
-    t += text.slice(at, c.start) + text.slice(c.start, c.end).replace(/[^\n]/g, '');
+    t += seg(at, c.start) + CUT;
+    cutNewlines.push((text.slice(c.start, c.end).match(/\n/g) ?? []).length);
     at = c.end;
   }
-  t = (t + text.slice(at)).replace(/\r\n/g, '\n');
+  t = (t + seg(at, text.length)).replace(/\r\n/g, '\n').replace(/\r\u0001/g, KEEP);
+
   const lines = [];
   const rows = [];
-  t.split('\n').forEach((l, i) => {
-    const line = l.replace(/[ \t\r\f\v]+$/, '');
-    if (line === '') return;
-    lines.push(line);
-    rows.push(firstRow + i);
-  });
+  let row = firstRow;
+  let marker = 0;
+  const emit = (line, kept) => {
+    let spanned = 0;
+    for (let k = (line.match(/\u0000/g) ?? []).length; k > 0; k--) spanned += cutNewlines[marker++];
+    let out = line.replace(CUT_RUN, (m, lead, _cuts, off) => {
+      if (off === 0) return lead;
+      const after = line.slice(off + m.length);
+      if (after === '') return '';
+      const glue = /[\w$]/.test(line[off - 1]) && /^[\w$]/.test(after);
+      return /[ \t]/.test(m) || glue ? ' ' : '';
+    });
+    if (!kept) out = out.replace(/[ \t\r\f\v]+$/, '');
+    if (kept || out !== '') { lines.push(out); rows.push(row); }
+    row += 1 + spanned;
+  };
+  let start = 0;
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] !== '\n' && t[i] !== KEEP) continue;
+    emit(t.slice(start, i), t[i] === KEEP);
+    start = i + 1;
+  }
+  emit(t.slice(start), false);
   return { lines, rows };
 }
+
+/** `text` of a whole file with a grammar, as hashed: only CRLF → LF and no trailing blank lines. Without a parse strings cannot be told from code, so no other whitespace is normalised. */
+function exactLines(text) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  while (lines.length && lines[lines.length - 1] === '') lines.pop();
+  return { lines, rows: lines.map((_, i) => i + 1) };
+}
+
+/** The normalised lines of a whole file (a file-level anchor): `normalize` for a file with no grammar, else `exactLines`. */
+export const fileBody = (text, path) => (grammarFor(path) ? exactLines(text) : normalize(text));
 
 /** The current-scheme hash of normalised `lines`: the `v2:` marker and 16 hex characters of their sha256. */
 export const bodyHash = (lines) => `v2:${createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex').slice(0, 16)}`;
