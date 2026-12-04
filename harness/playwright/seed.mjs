@@ -108,8 +108,9 @@ const REQUEST_PATH = {
 };
 
 const RELEASE_BOARD_SRC = `<style>
-  .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; max-width: 980px; }
-  .col { border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 14px; }
+  /* auto-fit: three columns when there is room, one per row on a phone. */
+  .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; max-width: 980px; }
+  .col { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 14px; }
   .col h2 { margin: 0 0 12px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-foreground); }
   .col .atlas-node { margin-bottom: 10px; max-width: none; }
   .note { margin: 0 0 18px; color: var(--muted-foreground); font-size: 13px; }

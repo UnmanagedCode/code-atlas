@@ -22,10 +22,11 @@ interface Props {
 
 export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onRecheck, onReload, onMenu, tier }: Props) {
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-background px-3">
+    <header className="flex h-12 shrink-0 items-center gap-1.5 border-b bg-background px-2 sm:gap-2 sm:px-3">
       <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Open navigation" onClick={onMenu}><MenuIcon /></Button>
       <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary"><MapIcon className="size-3.5" strokeWidth={2.25} /></span>
-      <h1 className="shrink-0 text-sm font-semibold">Code Atlas</h1>
+      {/* Below sm the title is for assistive tech only: the tile carries the brand and the controls keep their room. */}
+      <h1 className="sr-only text-sm font-semibold whitespace-nowrap sm:not-sr-only sm:shrink-0">Code Atlas</h1>
       {crumbs.length > 0 && (
         <nav aria-label="Breadcrumb" className="ml-1 hidden min-w-0 flex-1 sm:block">
           <ol className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
@@ -42,19 +43,19 @@ export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onReche
           </ol>
         </nav>
       )}
-      <span className="flex-1 sm:hidden" />
-      {crumbs.length === 0 && <span className="hidden flex-1 sm:block" />}
-      <div className="flex shrink-0 items-center gap-1">
+      <span className="min-w-0 flex-1 sm:hidden" />
+      {crumbs.length === 0 && <span className="hidden min-w-0 flex-1 sm:block" />}
+      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
         {stale > 0 && (
-          <button type="button" onClick={onStale} className="mr-1 inline-flex h-7 items-center gap-1.5 rounded-full border border-warning/50 bg-warning/12 px-2.5 text-xs font-medium text-foreground hover:bg-warning/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+          <button type="button" onClick={onStale} aria-label={`${stale} stale view${stale === 1 ? '' : 's'}: show drift`} className="mr-0.5 inline-flex h-7 items-center gap-1 rounded-full border border-warning/50 bg-warning/12 px-2 text-xs font-medium text-foreground hover:bg-warning/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:mr-1 sm:gap-1.5 sm:px-2.5">
             <TriangleAlert className="size-3.5 text-warning" />
-            {stale} stale
+            {stale}<span className="hidden sm:inline">stale</span>
           </button>
         )}
         {canRecheck && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="sm" onClick={onRecheck} disabled={rechecking} aria-label="Re-check against the code">
+              <Button variant="ghost" size="sm" className="px-2 has-[>svg]:px-2 lg:has-[>svg]:px-2.5" onClick={onRecheck} disabled={rechecking} aria-label="Re-check against the code">
                 <RefreshCw className={cn(rechecking && 'animate-spin')} />
                 <span className="hidden lg:inline">Re-check</span>
               </Button>
@@ -64,9 +65,10 @@ export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onReche
         )}
         <Popover>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="sm" aria-label="Legend"><Shapes /><span className="hidden lg:inline">Legend</span></Button>
+            <Button variant="ghost" size="sm" className="px-2 has-[>svg]:px-2 lg:has-[>svg]:px-2.5" aria-label="Legend"><Shapes /><span className="hidden lg:inline">Legend</span></Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-[22rem]"><LegendContent tier={tier} /></PopoverContent>
+          {/* Bounded by the viewport: narrower than the screen, no taller than the room below the trigger, scrolling inside. */}
+          <PopoverContent align="end" collisionPadding={8} className="max-h-(--radix-popover-content-available-height) w-[22rem] max-w-[calc(100vw-1rem)] overflow-y-auto"><LegendContent tier={tier} /></PopoverContent>
         </Popover>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

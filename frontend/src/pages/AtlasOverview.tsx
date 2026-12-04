@@ -91,7 +91,7 @@ export function AtlasOverview({ target, read, check }: { target: Target; read: A
                       <div className="flex items-start gap-2.5">
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground group-hover:text-primary"><TierIcon tier={tierKey(v)} className="size-4" /></span>
                         <div className="min-w-0 flex-1">
-                          <div className="line-clamp-2 text-sm font-semibold group-hover:text-primary">{v.title ?? v.id}</div>
+                          <div className="line-clamp-2 text-sm font-semibold group-hover:text-atlas-link">{v.title ?? v.id}</div>
                           <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{v.id}</div>
                         </div>
                       </div>

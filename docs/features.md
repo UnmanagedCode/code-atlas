@@ -74,4 +74,4 @@ Other statuses are not stale: `unverified` (never stamped), `unreachable` (the p
 - **Re-check** re-reads the atlas and re-checks the code (it never stamps). A link arriving from cc re-checks too. **⋯ → Reload atlases** forgets every cached read.
 - **Deep links:** the page's state is its query string, so every view and element has a link: `http://cc.internal/#plugin/code-atlas/?project=<p>&view=<id>&el=<ref>` ([protocol.md → Deep links](protocol.md#deep-links)).
 - **Legend:** the header's **Legend** (and the stage's docked one) shows every kind's shape, every status badge, the flow arrows and the group styles.
-- Below `md` width the sidebar opens as a drawer.
+- Below `md` width the sidebar opens as a drawer; below `sm` the header keeps only its icons (the stale count shows as a warning icon with its number). With the Inspector open, the zoom controls move to its left.

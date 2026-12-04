@@ -65,7 +65,7 @@ export function InspectorBody({ data, onDrill, onView }: { data: InspectorData; 
                   {i === 0 && data.anchors.length > 1 && <span>primary</span>}
                   <span className="flex-1" />
                   {status?.editorLink ? (
-                    <a href={status.editorLink} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                    <a href={status.editorLink} className="inline-flex items-center gap-1 font-medium text-atlas-link hover:underline">
                       Open in editor<ExternalLink className="size-3" />
                     </a>
                   ) : status?.reason ? (
@@ -85,7 +85,7 @@ export function InspectorBody({ data, onDrill, onView }: { data: InspectorData; 
           <ul className="flex flex-wrap gap-1.5">
             {data.shownIn.map((v) => (
               <li key={v.id}>
-                <button type="button" onClick={() => onView(v.id)} className="rounded-md border bg-background px-2 py-1 text-xs hover:border-primary/50 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">{v.title}</button>
+                <button type="button" onClick={() => onView(v.id)} className="rounded-md border bg-background px-2 py-1 text-xs hover:border-primary/50 hover:text-atlas-link focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">{v.title}</button>
               </li>
             ))}
           </ul>
@@ -120,7 +120,7 @@ export function InspectorHeader({ data, onClose }: { data: InspectorData; onClos
 /** The side panel over the stage. */
 export function Inspector({ data, onClose, onDrill, onView }: { data: InspectorData; onClose: () => void; onDrill: () => void; onView: (id: string) => void }) {
   return (
-    <aside aria-label={`Element ${data.doc?.name ?? data.ref}`} className="absolute inset-y-0 right-0 z-20 flex w-80 max-w-full flex-col border-l bg-card shadow-xl animate-in fade-in-0 slide-in-from-right-4 duration-200">
+    <aside aria-label={`Element ${data.doc?.name ?? data.ref}`} className="atlas-inspector absolute inset-y-0 right-0 z-20 flex w-80 max-w-full flex-col border-l bg-card shadow-xl animate-in fade-in-0 slide-in-from-right-4 duration-200">
       <div className="border-b px-4 py-3.5"><InspectorHeader data={data} onClose={onClose} /></div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4"><InspectorBody data={data} onDrill={onDrill} onView={onView} /></div>
     </aside>

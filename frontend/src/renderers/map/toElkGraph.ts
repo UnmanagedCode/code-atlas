@@ -26,13 +26,20 @@ export const LAYOUT_OPTIONS: Record<string, string> = {
 };
 export const GROUP_PADDING = '[top=36,left=20,bottom=20,right=20]';
 
-const LABEL_FONT_W = 6.9;
-const LABEL_MAX_W = 220;
+/** The width in px of an edge label's text: `line` is the label line or the technology line (`[tech]`). */
+export type TextWidth = (text: string, line: 'label' | 'tech') => number;
 
-/** The size an edge label pill takes: one line for the label, a second for the technology. */
-export function labelSize(label: string | undefined, technology: string | undefined): { width: number; height: number } {
-  const longest = Math.max((label ?? '').length, technology ? technology.length + 2 : 0);
-  return { width: Math.min(LABEL_MAX_W, Math.ceil(longest * LABEL_FONT_W) + 18), height: label && technology ? 36 : 22 };
+/** A safe guess when nothing can be measured (tests, no DOM): wider than any UI font's average 12px glyph. */
+export const estimateWidth: TextWidth = (text) => text.length * 7.6;
+
+export const LABEL_MAX_W = 220;
+/** The pill's horizontal padding and border (`.atlas-edge`), plus slack for sub-pixel rounding. */
+export const LABEL_CHROME_W = 7 * 2 + 1 * 2 + 4;
+
+/** The size an edge label pill takes: one line for the label, a second for the technology; longer text ellipsizes. */
+export function labelSize(label: string | undefined, technology: string | undefined, measure: TextWidth = estimateWidth): { width: number; height: number } {
+  const text = Math.max(label ? measure(label, 'label') : 0, technology ? measure(`[${technology}]`, 'tech') : 0);
+  return { width: Math.min(LABEL_MAX_W, Math.ceil(text + LABEL_CHROME_W)), height: label && technology ? 36 : 22 };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -48,7 +55,7 @@ export const mapNodes = (doc: MapDoc): string[] => [...new Set(list(doc.nodes).f
 export const edgeIdOf = (index: number) => `e${index}`;
 export const edgeIndexOf = (id: string) => Number(id.slice(1));
 
-export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefined): ElkNode {
+export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefined, measure: TextWidth = estimateWidth): ElkNode {
   const nodes = mapNodes(doc);
   const leaf = (ref: string): ElkNode => ({ id: ref, width: NODE_W, height: kindOf(ref) === 'store' ? STORE_H : NODE_H });
   const grouped = new Set<string>();
@@ -74,7 +81,7 @@ export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefi
       sources: [e.from],
       targets: [e.to],
       // ELK skips a label with empty text, so a technology-only edge names its technology.
-      ...(e.label || e.technology ? { labels: [{ id: `${edgeIdOf(i)}-label`, text: e.label || e.technology || '', ...labelSize(e.label, e.technology) }] } : {}),
+      ...(e.label || e.technology ? { labels: [{ id: `${edgeIdOf(i)}-label`, text: e.label || e.technology || '', ...labelSize(e.label, e.technology, measure) }] } : {}),
     }));
   return {
     id: 'root',

@@ -24,7 +24,7 @@ function Card({ t, label, sub }: { t: Target; label: string; sub?: string }) {
       <div className="flex items-center gap-2.5">
         <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="size-4" /></span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold group-hover:text-primary">{label}</div>
+          <div className="truncate text-sm font-semibold group-hover:text-atlas-link">{label}</div>
           {sub && <div className="truncate text-xs text-muted-foreground">{sub}</div>}
         </div>
         {s && s.mode !== 'in-tree' && <span className="rounded border px-1.5 text-[10px] leading-4 text-muted-foreground">{s.mode}</span>}

@@ -10,6 +10,7 @@ import type { MapDoc } from '@/lib/types';
 import { cn, hashString, str } from '@/lib/utils';
 import type { RendererProps } from '../types';
 import { layout as runElk } from './elk';
+import { edgeTextMeasurer } from './measure';
 import { fromElk, mapNodes, roundedPath, toElkGraph, type LaidGroup, type MapLayout } from './toElkGraph';
 
 const cache = new Map<string, MapLayout>();
@@ -33,7 +34,7 @@ function GroupNode({ data }: NodeProps<Node<GroupData>>) {
   const g = data.group.group;
   return (
     <div className="atlas-group" data-kind={g.kind} role="group" aria-label={`${str(g.kind)} ${str(g.label) || g.id}`}>
-      <span className="atlas-group-label">{str(g.label) || g.id}</span>
+      <span className="atlas-group-label" title={str(g.label) || g.id}>{str(g.label) || g.id}</span>
     </div>
   );
 }
@@ -46,7 +47,7 @@ function AtlasEdge({ id, data }: EdgeProps<Edge<EdgeData>>) {
       <BaseEdge id={id} path={roundedPath(data.points)} markerEnd={`url(#atlas-map-arrow${data.active ? '-active' : ''})`} />
       {box && (
         <EdgeLabelRenderer>
-          <div className={cn('atlas-edge nodrag nopan absolute', data.active && 'is-active')} style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, minHeight: box.height, zIndex: 3 }}>
+          <div className={cn('atlas-edge nodrag nopan absolute', data.active && 'is-active')} title={[data.label, data.technology && `[${data.technology}]`].filter(Boolean).join(' ')} style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, minHeight: box.height, zIndex: 3 }}>
             {data.label && <span className="block truncate">{data.label}</span>}
             {data.technology && <span className="atlas-edge-tech truncate">[{data.technology}]</span>}
           </div>
@@ -61,14 +62,19 @@ const nodeTypes = { element: ElementNode, atlasGroup: GroupNode };
 const edgeTypes = { atlas: AtlasEdge };
 
 const FIT_PAD = 48;
+/** Low enough that a tall map still fits a short stage whole (a 1280×300 window); the zoom controls share it. */
+export const MIN_ZOOM = 0.05;
 
-/** The viewport that shows the whole layout centred with FIT_PAD around it, never above 100%. */
-function fitted(layout: MapLayout, el: HTMLElement) {
-  const cw = el.clientWidth;
-  const ch = el.clientHeight;
-  const zoom = Math.max(0.15, Math.min(1, (cw - FIT_PAD * 2) / layout.width, (ch - FIT_PAD * 2) / layout.height));
-  return { zoom, x: (cw - layout.width * zoom) / 2, y: Math.max(FIT_PAD, (ch - layout.height * zoom) / 2) };
+/**
+ * The viewport that shows the whole layout centred, never above 100%. The padding is FIT_PAD on a roomy stage and
+ * shrinks with a small one, so the map keeps the space.
+ */
+export function fitted(layout: { width: number; height: number }, cw: number, ch: number) {
+  const pad = Math.min(FIT_PAD, Math.max(8, Math.min(cw, ch) * 0.08));
+  const zoom = Math.max(MIN_ZOOM, Math.min(1, (cw - pad * 2) / layout.width, (ch - pad * 2) / layout.height));
+  return { zoom, x: (cw - layout.width * zoom) / 2, y: layout.height * zoom > ch - pad * 2 ? pad : (ch - layout.height * zoom) / 2 };
 }
+const fitIn = (layout: MapLayout, el: HTMLElement) => fitted(layout, el.clientWidth, el.clientHeight);
 
 /** Fits on first show and on every resize until the user pans or zooms; the controls zoom or re-fit. */
 function Controls({ layout, box }: { layout: MapLayout; box: React.RefObject<HTMLDivElement | null> }) {
@@ -77,7 +83,7 @@ function Controls({ layout, box }: { layout: MapLayout; box: React.RefObject<HTM
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const fit = () => { if (!touched.current) void rf.setViewport(fitted(layout, el)); };
+    const fit = () => { if (!touched.current) void rf.setViewport(fitIn(layout, el)); };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -90,7 +96,7 @@ function Controls({ layout, box }: { layout: MapLayout; box: React.RefObject<HTM
     <StageControls
       onZoomIn={() => { touched.current = true; void rf.zoomIn({ duration: 150 }); }}
       onZoomOut={() => { touched.current = true; void rf.zoomOut({ duration: 150 }); }}
-      onFit={() => { touched.current = false; if (box.current) void rf.setViewport(fitted(layout, box.current), { duration: 200 }); }}
+      onFit={() => { touched.current = false; if (box.current) void rf.setViewport(fitIn(layout, box.current), { duration: 200 }); }}
     />
   );
 }
@@ -102,7 +108,11 @@ function useLayout(doc: MapDoc, kindOf: (ref: string) => string | undefined) {
     if (cache.has(key)) { setState({ key, layout: cache.get(key) }); return; }
     let live = true;
     setState({ key });
-    runElk(toElkGraph(doc, kindOf)).then(
+    // Labels are measured in the fonts the map renders with, so wait for them (cc's Geist) first.
+    (async () => {
+      await document.fonts?.ready;
+      return runElk(toElkGraph(doc, kindOf, edgeTextMeasurer().measure));
+    })().then(
       (out) => { const l = fromElk(out, doc); cache.set(key, l); if (live) setState({ key, layout: l }); },
       (e: unknown) => { if (live) setState({ key, error: String((e as Error)?.message ?? e) }); },
     );
@@ -169,7 +179,7 @@ function MapCanvas(props: RendererProps) {
           elementsSelectable={false}
           nodesFocusable={false}
           edgesFocusable={false}
-          minZoom={0.15}
+          minZoom={MIN_ZOOM}
           maxZoom={2.5}
           proOptions={{ hideAttribution: true }}
           onNodeMouseEnter={(_, n) => n.type === 'element' && setHovered(n.id)}

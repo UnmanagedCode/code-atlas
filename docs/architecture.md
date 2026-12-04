@@ -60,7 +60,7 @@ frontend/
 ```
 
 - **Data flow:** `api/atlases` once; then each reachable project's main checkout and the cross atlas are probed with `api/atlas`, `PROBE_CONCURRENCY` at a time (worktrees when their project row is expanded), cached for the session. Selecting an atlas loads its `api/check`; selecting a view its `api/view`. Nothing polls: Re-check (and a `popstate` from cc) reloads the atlas, its check and the shown view, then fires the host's `onUpdate`.
-- **Map layout** runs ELK in a web worker (`renderers/map/elk.ts`) with fixed options (`LAYOUT_OPTIONS`); results are cached by view id and a hash of the view, so a re-check never re-lays out.
+- **Map layout** runs ELK in a web worker (`renderers/map/elk.ts`) with fixed options (`LAYOUT_OPTIONS`), after the page's fonts load: edge labels are measured in the rendered font (`edgeTextMeasurer`, a canvas `measureText`). Results are cached by view id and a hash of the view, so a re-check never re-lays out. The first view fits the whole map (`fitted`, down to `MIN_ZOOM`).
 - **Build:** `npm install` runs `prepare`, which builds the page and then the toolkit. Unbuilt, the backend still serves the tools and health; the page answers 503.
 
 ## Store interface
@@ -121,7 +121,7 @@ Drives the built viewer in headless Chromium through code-playwright's helpers, 
 | `serve.mjs` | the child `bootServer` spawns: seeds `$ATLAS_HARNESS_DIR`, starts `server.js` on `$PORT` |
 | `host.mjs` | a stand-in cc page for embedded scenarios: cc's real `pluginBridge.js`, a `/pluginTheme.css` composed from cc's tokens and Geist fonts, a proxy to the backend under `/plugins/code-atlas/`; records the bridge's `openLink` and `route` messages |
 | `run.mjs` | runs each `scenarios/*.mjs` (or those named) in light and in dark |
-| `scenarios/` | `golden` (the whole page, embedded), `deeplink` (menu keys, deep links, cross drill, cc `navigate`, phone width), `sketch-ids` (the Mermaid id table) |
+| `scenarios/` | `golden` (the whole page, embedded), `deeplink` (menu keys, deep links, cross drill, cc `navigate`, phone width), `sketch-ids` (the Mermaid id table), `sizes` (standalone, so in the wider fallback font: no horizontal overflow at 320, 375 and 768 on the overview, map and canvas routes, no overlapping canvas cards at 375, the whole map inside the stage at 1280×300, the legend inside the window, the zoom controls clear of the Inspector, the tabs inside their list) |
 
 - **Run:** `npm run prepare`, then `CC_PROJECTS_ROOT=<projects root> npm run harness [scenario…]`. Embedded scenarios also need a code-conductor checkout with its `node_modules` (`CC_CHECKOUT`, else `$CC_PROJECTS_ROOT/code-conductor`).
 - A scenario fails on a CSP violation, a page or console error, a request to another origin, or a response ≥ 400 it does not expect (the downed `ledger`'s 502s are expected; standalone, so are the two host URLs' 404s).

@@ -41,6 +41,7 @@
   --color-warning: var(--warning);
   --color-info: var(--info);
   --color-plan: var(--plan);
+  --color-atlas-link: var(--atlas-link);
 }
 
 @layer base {
@@ -138,4 +139,15 @@
   }
   .atlas-flow-card[data-step-kind='async'] { border-style: dashed; }
   .atlas-flow-card[data-step-kind='reply'] { border-style: dotted; background: color-mix(in oklab, var(--muted) 60%, var(--card)); }
+}
+
+/* The view's stage. With the Inspector open (w-80, over the right edge), the zoom controls move to its left; on a
+   stage too narrow to keep both, the Inspector covers the picture and the controls step aside. In the utilities layer
+   so these beat the controls' own position utilities (`right-3`) by specificity. */
+@layer utilities {
+  .atlas-view-stage { container-type: inline-size; }
+  .atlas-view-stage[data-inspector-open] .atlas-stage-controls { right: calc(20rem + 0.75rem); }
+  @container (width < 26rem) {
+    .atlas-view-stage[data-inspector-open] .atlas-stage-controls { display: none; }
+  }
 }

@@ -32,19 +32,21 @@ export function LegendContent({ tier }: { tier?: 'map' | 'flow' | null }) {
       </section>
       <section>
         <h3 className={h}>Stale: the code moved on</h3>
-        <ul className="space-y-1.5">
+        {/* Two columns: the badge column takes the widest badge, whatever the font. */}
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5">
           {STALE_SHOWN.map((s) => (
-            <li key={s} className="flex items-center gap-2"><StatusBadge status={s} className="w-[5.6rem] shrink-0" /><span className="text-muted-foreground">{STATUS_INFO[s].meaning}</span></li>
+            <div key={s} className="contents"><dt><StatusBadge status={s} className="w-full justify-start" /></dt><dd className="text-muted-foreground">{STATUS_INFO[s].meaning}</dd></div>
           ))}
-        </ul>
+        </dl>
       </section>
       <section>
         <h3 className={h}>Other statuses</h3>
-        <ul className="space-y-1.5">
+        {/* Two columns: the badge column takes the widest badge, whatever the font. */}
+        <dl className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5">
           {CALM.map((s) => (
-            <li key={s} className="flex items-center gap-2"><StatusBadge status={s} className="w-[5.6rem] shrink-0" /><span className="text-muted-foreground">{STATUS_INFO[s].meaning}</span></li>
+            <div key={s} className="contents"><dt><StatusBadge status={s} className="w-full justify-start" /></dt><dd className="text-muted-foreground">{STATUS_INFO[s].meaning}</dd></div>
           ))}
-        </ul>
+        </dl>
       </section>
       {tier !== 'map' && (
         <section>

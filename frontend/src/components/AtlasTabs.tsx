@@ -18,9 +18,12 @@ export type TabName = 'views' | 'elements' | 'problems' | 'drift';
 const sectionLabel = 'flex items-center gap-1.5 px-2 pt-3 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase';
 const rowBase = 'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring';
 
+// Triggers size to their content but may shrink (labels ellipsize) so all four always fit inside the list.
+const TRIGGER = 'min-w-0 flex-auto gap-0.5 px-1 text-xs';
+
 function Count({ n, tone }: { n: number; tone?: 'warning' | 'destructive' }) {
   if (!n) return null;
-  return <span className={cn('ml-1 rounded-full px-1.5 text-[10px] leading-4 font-semibold tabular-nums', tone === 'destructive' ? 'bg-destructive/15 text-destructive' : tone === 'warning' ? 'bg-warning/20 text-foreground' : 'bg-muted-foreground/15')}>{n}</span>;
+  return <span className={cn('min-w-4 shrink-0 rounded-full px-1 text-center text-[10px] leading-4 font-semibold tabular-nums', tone === 'destructive' ? 'bg-destructive/15 text-destructive' : tone === 'warning' ? 'bg-warning/20 text-foreground' : 'bg-muted-foreground/15')}>{n}</span>;
 }
 
 export function AtlasTabs({ target, read, check, tab, onTab }: { target: Target; read: AtlasReply; check: CheckReply | undefined; tab: TabName; onTab: (t: TabName) => void }) {
@@ -29,12 +32,12 @@ export function AtlasTabs({ target, read, check, tab, onTab }: { target: Target;
   const errors = problems.filter((p) => p.severity === 'error').length;
   return (
     <Tabs value={tab} onValueChange={(v) => onTab(v as TabName)} className="flex min-h-0 flex-1 flex-col gap-0">
-      <div className="px-3 pt-3 pb-2">
-        <TabsList className="flex h-8 w-full" aria-label="Atlas contents">
-          <TabsTrigger value="views" className="px-1 text-xs">Views</TabsTrigger>
-          <TabsTrigger value="elements" className="px-1 text-xs">Elements</TabsTrigger>
-          <TabsTrigger value="problems" className="px-1 text-xs">Problems<Count n={problems.length} tone={errors ? 'destructive' : undefined} /></TabsTrigger>
-          <TabsTrigger value="drift" className="px-1 text-xs">Drift<Count n={drifted.length} tone="warning" /></TabsTrigger>
+      <div className="px-2 pt-3 pb-2">
+        <TabsList className="flex h-8 w-full overflow-hidden" aria-label="Atlas contents">
+          <TabsTrigger value="views" className={TRIGGER}><span className="truncate">Views</span></TabsTrigger>
+          <TabsTrigger value="elements" className={TRIGGER}><span className="truncate">Elements</span></TabsTrigger>
+          <TabsTrigger value="problems" className={TRIGGER}><span className="truncate">Problems</span><Count n={problems.length} tone={errors ? 'destructive' : undefined} /></TabsTrigger>
+          <TabsTrigger value="drift" className={TRIGGER}><span className="truncate">Drift</span><Count n={drifted.length} tone="warning" /></TabsTrigger>
         </TabsList>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
@@ -142,7 +145,7 @@ function ProblemsList({ target, problems, read }: { target: Target; problems: Pr
               <code className="rounded bg-muted px-1 font-mono text-[11px]">{p.code}</code>
             </div>
             <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={`${p.file} ${p.path}`}>
-              {view ? <button type="button" className="text-primary hover:underline" onClick={() => nav.go({ ...routeOf(target), view })}>{p.file}</button> : p.file}
+              {view ? <button type="button" className="text-atlas-link hover:underline" onClick={() => nav.go({ ...routeOf(target), view })}>{p.file}</button> : p.file}
               {p.path !== '$' && <span> · {p.path}</span>}
             </div>
             <p className="mt-0.5 text-xs leading-snug text-foreground/90">{p.message}</p>
@@ -166,7 +169,7 @@ function DriftList({ target, check, read }: { target: Target; check: CheckReply 
         const ghosts = v.elements.filter((e) => e.status === 'missing' && !v.anchors.some((a) => a.owner.element === e.ref));
         return (
           <li key={v.id} className="rounded-lg border bg-card p-2">
-            <button type="button" onClick={() => nav.go({ ...routeOf(target), view: v.id })} className="flex w-full items-center gap-2 rounded-sm text-left text-sm font-medium outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring">
+            <button type="button" onClick={() => nav.go({ ...routeOf(target), view: v.id })} className="flex w-full items-center gap-2 rounded-sm text-left text-sm font-medium outline-none hover:text-atlas-link focus-visible:ring-2 focus-visible:ring-ring">
               <span className="min-w-0 flex-1 truncate">{title(v.id)}</span>
               <StatusBadge status={v.status} />
             </button>
@@ -186,7 +189,7 @@ function DriftList({ target, check, read }: { target: Target; check: CheckReply 
                     {a.editorLink && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <a href={a.editorLink} className="inline-flex items-center gap-0.5 text-primary hover:underline" aria-label={`Open ${a.ref} in the editor`}>
+                          <a href={a.editorLink} className="inline-flex items-center gap-0.5 text-atlas-link hover:underline" aria-label={`Open ${a.ref} in the editor`}>
                             Open<ExternalLink className="size-3" />
                           </a>
                         </TooltipTrigger>

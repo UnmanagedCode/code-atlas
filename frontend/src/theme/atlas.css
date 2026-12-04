@@ -29,6 +29,9 @@
     --atlas-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 8%, transparent), 0 2px 8px -2px color-mix(in oklab, var(--foreground) 8%, transparent);
     --atlas-font: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
     --atlas-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+    /* Link ink: cc's primary darkened toward the foreground, so link text passes WCAG AA (4.5:1) on cc's surfaces in
+       both themes (primary itself is about 3.2:1 on light). */
+    --atlas-link: color-mix(in oklab, var(--primary) 66%, var(--foreground));
 
     /* Lucide glyphs, used as CSS masks so they take any token colour. */
     --atlas-glyph-user: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3C/svg%3E");
@@ -118,7 +121,8 @@
     flex-direction: column;
     justify-content: center;
     box-sizing: border-box;
-    min-width: 168px;
+    /* No min-width: a node shrinks with its container (a canvas author's grid); its text ellipsizes. */
+    min-width: 0;
     max-width: 240px;
     min-height: 46px;
     padding: 7px 12px 7px calc(var(--atlas-tile-left) + var(--atlas-tile) + 10px);
@@ -305,7 +309,7 @@
   }
   .atlas-node[data-kind='service'].atlas-link:focus-visible, .atlas-node[data-kind='service'][data-selected] { box-shadow: inset 4px 0 0 var(--atlas-kind), 0 0 0 3px var(--ring), var(--atlas-shadow); }
   .atlas-link:not(.atlas-node) {
-    color: var(--primary);
+    color: var(--atlas-link);
     text-decoration: underline dotted;
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;
@@ -347,17 +351,23 @@
     position: absolute;
     top: 10px;
     left: 14px;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+    display: block;
+    box-sizing: border-box;
+    max-width: calc(100% - 28px);
+    overflow: hidden;
+    padding-left: 17px;
     color: var(--muted-foreground);
-    font: 600 10.5px/1 var(--atlas-font);
+    font: 600 10.5px/12px var(--atlas-font);
     letter-spacing: 0.07em;
+    text-overflow: ellipsis;
     text-transform: uppercase;
     white-space: nowrap;
   }
   .atlas-group-label::before {
     content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
     width: 12px;
     height: 12px;
     background: currentColor;
@@ -373,6 +383,8 @@
     font: 14px/1.5 var(--atlas-font);
     -webkit-font-smoothing: antialiased;
   }
+  /* In a canvas, nodes fill the author's layout and shrink with it. */
+  .atlas-canvas .atlas-node { min-width: 0; max-width: 100%; }
   .atlas-empty {
     margin: 48px auto;
     max-width: 36rem;

@@ -12,7 +12,7 @@ const clamp = (k: number) => Math.min(MAX, Math.max(MIN, k));
 export function StageControls({ onZoomIn, onZoomOut, onFit }: { onZoomIn: () => void; onZoomOut: () => void; onFit: () => void }) {
   const btn = 'flex size-8 items-center justify-center text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-4';
   return (
-    <div className="absolute right-3 bottom-3 z-10 flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm" role="group" aria-label="Zoom">
+    <div className="atlas-stage-controls absolute right-3 bottom-3 z-10 flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm" role="group" aria-label="Zoom">
       <button type="button" className={btn} onClick={onZoomIn} aria-label="Zoom in"><Plus /></button>
       <button type="button" className={cn(btn, 'border-t')} onClick={onZoomOut} aria-label="Zoom out"><Minus /></button>
       <button type="button" className={cn(btn, 'border-t')} onClick={onFit} aria-label="Fit to view"><Maximize /></button>

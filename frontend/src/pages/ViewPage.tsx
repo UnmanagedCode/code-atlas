@@ -93,7 +93,7 @@ function LoadedView({ target, read, check, reply, selected, nav }: { target: Tar
         {doc?.description && <p className="mt-1 line-clamp-2 max-w-4xl text-sm text-muted-foreground">{doc.description}</p>}
       </div>
       {doc && <ViewProblems problems={reply.status.problems} />}
-      <div className="relative min-h-0 flex-1">
+      <div className="atlas-view-stage relative min-h-0 flex-1" data-inspector-open={inspector ? '' : undefined}>
         {!doc ? (
           <div className="h-full overflow-y-auto">
             <EmptyState icon={OctagonAlert} tone="destructive" title="This view can't be read">Its file does not parse or is over its size cap.</EmptyState>
