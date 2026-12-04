@@ -7,10 +7,19 @@ import test from 'node:test';
 // (grammar packages that ship native bindings run node-gyp when no prebuild matches the platform).
 const ROOT = path.join(import.meta.dirname, '..');
 
-test('no package in the lockfile has an install script', () => {
+// The one exception: fsevents, an optional macOS-only dependency of the viewer build (Vite), which npm never installs on
+// Linux and which builds nothing on macOS (it ships a prebuilt binary).
+const ALLOWED_SCRIPTED = { 'node_modules/fsevents': { optional: true, os: ['darwin'] } };
+
+test('no package in the lockfile has an install script, except optional macOS-only fsevents', () => {
   const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'));
-  const scripted = Object.entries(lock.packages).filter(([, p]) => p.hasInstallScript).map(([k]) => k);
-  assert.deepEqual(scripted, []);
+  for (const [k, p] of Object.entries(lock.packages)) {
+    if (!p.hasInstallScript) continue;
+    const allowed = ALLOWED_SCRIPTED[k];
+    assert.ok(allowed, `${k} has an install script`);
+    assert.equal(p.optional, allowed.optional, `${k} must be optional`);
+    assert.deepEqual(p.os, allowed.os, `${k} must be limited to ${allowed.os}`);
+  }
 });
 
 test('the runtime dependency is the wasm-only grammar bundle', () => {

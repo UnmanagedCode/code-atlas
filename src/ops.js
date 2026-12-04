@@ -1,10 +1,12 @@
-// The one implementation of every atlas operation: the MCP tools call it now, the viewer's REST routes later.
+// The one implementation of every atlas operation: the MCP tools and the viewer's REST routes both call it.
 import { UNSTAMPABLE, anchorStatus, worst } from './anchors/drift.js';
 import { resolveLocations } from './anchors/resolve.js';
+import { listProjects } from './cc/projects.js';
 import { editorLink } from './links.js';
 import { ELEMENTS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
 import { parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
+import path from 'node:path';
 import { ATLAS_SCOPES, FORMAT_VERSION, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isProjectName, isSymbol } from './model/schema.js';
 import { isError, problem, problemKey, validateAtlas, viewProblems } from './model/validate.js';
 import { Refusal } from './refusals.js';
@@ -436,5 +438,24 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     return { atlas: written(ctx.info), valid, problems: ctx.problems, views: ids.map(after.statusOf), stamped: { views: ids, anchors, commit, at } };
   }
 
-  return { readAtlas, getView, putElements, putView, remove, check };
+  /**
+   * The atlases a human can browse: cc's projects (with their worktrees) and whether the cross atlas is configured.
+   * Reads no atlas: the viewer probes each one through readAtlas.
+   */
+  async function listAtlases() {
+    return { projects: await listProjects(ccUrl), cross: { available: typeof dataDir === 'string' && path.isAbsolute(dataDir) } };
+  }
+
+  /** A canvas view's title and HTML source (null when its file is missing or over its cap), for the composed document. */
+  async function viewSource(args) {
+    if (!isId(args.view)) throw invalid('view must be a view id');
+    const { model, info } = await open(args, {});
+    const v = model.views.get(args.view);
+    if (!v) throw new Refusal('VIEW_UNKNOWN', `no view '${args.view}' in this atlas`);
+    if (!v.doc) throw invalid(`view '${args.view}' does not parse`);
+    if (v.doc.tier !== 'canvas') throw invalid(`view '${args.view}' is not a canvas view`);
+    return { atlas: info, id: args.view, title: typeof v.doc.title === 'string' ? v.doc.title : args.view, tier: v.doc.tier, source: v.source ?? null };
+  }
+
+  return { readAtlas, getView, putElements, putView, remove, check, listAtlases, viewSource };
 }

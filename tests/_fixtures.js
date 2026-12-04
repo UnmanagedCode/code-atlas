@@ -47,11 +47,12 @@ export function addWorktree(repo, dir, branch) {
 
 /**
  * A fake cc serving `projects` and the backend app on loopback, both closed after the test. `call(tool, args,
- * {caller, format})` posts an MCP envelope and resolves the parsed body; `now` is a fixed clock.
+ * {caller, format})` posts an MCP envelope and resolves the parsed body; `raw` resolves `{status, body, headers}`; `now` is a
+ * fixed clock.
  */
-export async function startApp(t, { projects = {}, dataDir = null, now = () => new Date('2026-01-02T03:04:05.000Z') } = {}) {
+export async function startApp(t, { projects = {}, dataDir = null, distDir = undefined, now = () => new Date('2026-01-02T03:04:05.000Z') } = {}) {
   const fake = await fakeCc({ projects });
-  const server = createServer({ ccUrl: fake.url, dataDir, now });
+  const server = createServer({ ccUrl: fake.url, dataDir, now, distDir });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   t.after(async () => {
@@ -64,7 +65,7 @@ export async function startApp(t, { projects = {}, dataDir = null, now = () => n
     const text = await res.text();
     let parsed = text;
     try { parsed = JSON.parse(text); } catch { /* not JSON */ }
-    return { status: res.status, body: parsed };
+    return { status: res.status, body: parsed, headers: res.headers };
   };
   const call = async (tool, args = {}, { caller = {}, format = 'json' } = {}) => {
     const r = await raw('POST', '/api/mcp', { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tool, arguments: args, caller, format }) });

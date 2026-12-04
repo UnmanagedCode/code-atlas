@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from './src/app.js';
+import { DEFAULT_DIST, uiBuilt } from './src/http/static.js';
 import { readConfig } from './src/config.js';
 
 // A just-restarted backend may find the old listening socket lingering briefly (code-wiki's listenWithRetry).
@@ -22,8 +23,10 @@ function listenWithRetry(server, port, host, { tries = 40, delayMs = 100 } = {})
 }
 
 /** Starts the backend on loopback only: its MCP endpoint has no authentication (docs/security.md). */
-export async function start({ port, ccUrl, dataDir } = readConfig()) {
-  const server = createServer({ ccUrl, dataDir });
+export async function start({ port, ccUrl, dataDir, distDir = DEFAULT_DIST } = readConfig()) {
+  // Start regardless, so the tools and health stay up; the page itself answers 503 until the UI is built.
+  if (!(await uiBuilt(distDir))) console.error(`code-atlas: ${distDir}/index.html is missing: the viewer is not built (run npm install or npm run prepare)`);
+  const server = createServer({ ccUrl, dataDir, distDir });
   await listenWithRetry(server, port, '127.0.0.1');
   const addr = server.address();
   console.log(`code-atlas listening on http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : port}`);
