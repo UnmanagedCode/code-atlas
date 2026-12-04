@@ -13,6 +13,7 @@ This project describes its architecture in a code atlas (`.atlas/`): elements an
 ## Start from what is there
 
 - Call `code-atlas__read_atlas` first. Extend what it holds: reuse the element that already describes a component, and update an existing view before adding one beside it.
+- Write elements with `code-atlas__put_elements` and views with `code-atlas__put_view`; remove either with `code-atlas__delete`.
 - Its `atlas.mode` decides where your writes land:
 
 | `atlas.mode` | What you do |

@@ -38,8 +38,8 @@ test('no manifest tool name appears in backticks without its code-atlas__ prefix
   for (const name of toolNames) assert.ok(!all.includes(`\`${name}\``), `bare \`${name}\``);
 });
 
-test('the text names the read and check tools of the core loop', () => {
-  for (const name of ['read_atlas', 'check']) assert.ok(all.includes(`code-atlas__${name}`), name);
+test('the text names every tool of the core loop: read, write, check', () => {
+  for (const name of ['read_atlas', 'put_elements', 'put_view', 'check']) assert.ok(all.includes(`code-atlas__${name}`), name);
 });
 
 test('the fragment has one well-formed unnamed marker, a one-clause description and a body', () => {
