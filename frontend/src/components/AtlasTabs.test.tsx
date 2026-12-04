@@ -15,8 +15,8 @@ const read: AtlasReply = {
 const check: CheckReply = {
   atlas: SHOP.atlas, valid: false, problems: [], stamped: null,
   views: [
-    { id: 'sk', status: 'invalid', verifiedAt: null, commitReachable: null, elements: [], anchors: [], problems: [{ severity: 'error', code: 'SKETCH_PARSE_ERROR', file: 'views/sk.mmd', path: '$', message: 'Parse error' }] },
-    { id: 'map', status: 'unverified', verifiedAt: null, commitReachable: null, elements: [], anchors: [], problems: [] },
+    { id: 'sk', status: 'invalid', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], anchors: [], problems: [{ severity: 'error', code: 'SKETCH_PARSE_ERROR', file: 'views/sk.mmd', path: '$', message: 'Parse error' }] },
+    { id: 'map', status: 'unverified', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], anchors: [], problems: [] },
   ],
 };
 

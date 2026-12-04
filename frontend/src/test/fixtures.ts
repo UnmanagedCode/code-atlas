@@ -28,8 +28,8 @@ export const CHANGED_ANCHOR: AnchorStatus = {
 export const SHOP_CHECK: CheckReply = {
   atlas: info('shop'), valid: true, problems: SHOP.problems, stamped: null,
   views: [
-    { id: 'map', status: 'changed', verifiedAt: null, commitReachable: null, elements: [{ ref: 'api', status: 'changed' }], anchors: [CHANGED_ANCHOR], problems: [] },
-    { id: 'flow', status: 'ok', verifiedAt: null, commitReachable: null, elements: [{ ref: 'api', status: 'ok' }], anchors: [], problems: [] },
+    { id: 'map', status: 'changed', verifiedAt: null, rearranged: false, commitReachable: null, elements: [{ ref: 'api', status: 'changed' }], anchors: [CHANGED_ANCHOR], problems: [] },
+    { id: 'flow', status: 'ok', verifiedAt: null, rearranged: false, commitReachable: null, elements: [{ ref: 'api', status: 'ok' }], anchors: [], problems: [] },
   ],
 };
 
@@ -40,9 +40,15 @@ export const SHOP_FLOW: ViewReply = {
   source: null,
   elements: SHOP.elements,
   status: {
-    id: 'flow', status: 'changed', verifiedAt: { commit: '53d601e9a1b2c3d4e5f60718293a4b5c6d7e8f90', at: '2026-01-02T03:04:05.000Z', dirty: true, worktree: 'wip' }, commitReachable: false,
+    id: 'flow', status: 'changed', verifiedAt: { commit: '53d601e9a1b2c3d4e5f60718293a4b5c6d7e8f90', at: '2026-01-02T03:04:05.000Z', dirty: true, worktree: 'wip' }, rearranged: false, commitReachable: false,
     elements: [{ ref: 'api', status: 'changed' }, { ref: 'db', status: 'ok' }], anchors: [CHANGED_ANCHOR], problems: [],
   },
+};
+
+/** The checkout flow rewritten after its stamp: stamped, but unverified because it was rearranged. */
+export const SHOP_REARRANGED: ViewReply = {
+  ...SHOP_FLOW,
+  status: { ...SHOP_FLOW.status, status: 'unverified', rearranged: true, verifiedAt: { commit: null, at: '2026-01-02T03:04:05.000Z' }, commitReachable: null, elements: [], anchors: [] },
 };
 
 export const BILLING: AtlasReply = { atlas: info('billing', 'absent'), elements: [], views: [], problems: [] };
@@ -57,6 +63,7 @@ export function fakeFetch(): typeof fetch {
     if (url.pathname === '/api/atlas') return json(project === 'billing' ? BILLING : SHOP);
     if (url.pathname === '/api/check') return json(SHOP_CHECK);
     if (url.pathname === '/api/view' && url.searchParams.get('view') === 'flow') return json(SHOP_FLOW);
+    if (url.pathname === '/api/view' && url.searchParams.get('view') === 'moved') return json(SHOP_REARRANGED);
     return json({ error: 'not found', code: 'VIEW_UNKNOWN' }, 404);
   }) as typeof fetch;
 }

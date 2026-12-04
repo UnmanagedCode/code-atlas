@@ -58,6 +58,13 @@ describe('App', () => {
     expect(verified.getAttribute('title')).toContain('stamped in worktree wip');
   });
 
+  it('the view page header says a stamped view was rearranged since, instead of calling it verified', async () => {
+    history.replaceState(null, '', '/?project=shop&view=moved');
+    render(<App store={new AtlasStore()} />);
+    expect((await screen.findByText(/Rearranged since verified/)).textContent).toContain('Rearranged since verified');
+    expect(screen.queryByText(/^Verified/)).toBeNull();
+  });
+
   it('a project without an atlas shows its empty state', async () => {
     history.replaceState(null, '', '/?project=billing');
     render(<App store={new AtlasStore()} />);

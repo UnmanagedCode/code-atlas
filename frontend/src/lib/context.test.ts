@@ -9,7 +9,7 @@ const reply = (scope: 'project' | 'cross', elements: ViewReply['elements'], stat
   view: { id: 'v', title: 'V', tier: 'schema', type: 'map', nodes: statusElements.map((e) => e.ref) },
   source: null,
   elements,
-  status: { id: 'v', status: 'ok', verifiedAt: null, commitReachable: null, elements: statusElements, anchors, problems: [] },
+  status: { id: 'v', status: 'ok', verifiedAt: null, rearranged: false, commitReachable: null, elements: statusElements, anchors, problems: [] },
 });
 
 describe('viewContext', () => {
