@@ -2,7 +2,7 @@
 // cc-shaped project (fixtures/conductor.mjs): fit and mid-zoom legibility, neighbourhood focus on a hub and a leaf,
 // flow step labels, and a deep link that must render while the atlas list is still pending. Each step prints a
 // `metrics <step> {json}` line so a before/after pair can be compared; the assertions are the thresholds below.
-import { SYSTEM_MAP } from '../fixtures/conductor.mjs';
+import { SESSION_FLOW, SYSTEM_MAP } from '../fixtures/conductor.mjs';
 import { flowMetrics, mapMetrics, viewportScale } from '../measure.mjs';
 
 const CONDUCTOR = '?project=conductor&view=system-map';
@@ -78,15 +78,23 @@ export default async function readability(ctx) {
   await app().locator('.atlas-flow-label').first().waitFor();
   await settle(page);
   const flow = await flowMetrics(app());
-  metric('flow', flow);
+  metric('flow', { ...flow, texts: undefined });
   await shot('flow');
   const long = app().locator('.atlas-flow-label', { hasText: 'resolve backend' });
   const box = await long.boundingBox();
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -500);
   await settle(page);
-  metric('flow-self', await flowMetrics(app()));
+  const zoomed = await flowMetrics(app());
+  metric('flow-self', { ...zoomed, texts: undefined });
   await shot('flow-self');
+
+  for (const [at, m] of [['fit', flow], ['zoomed', zoomed]]) {
+    check(m.clipped.length === 0, `flow (${at}): no step label is truncated (${m.clipped.length} clipped)`);
+    check(m.texts.length === SESSION_FLOW.steps.length && m.texts.every((t, i) => t === SESSION_FLOW.steps[i].label), `flow (${at}): every step label shows its full text`);
+    check(m.overlaps === 0 && m.overArrows === 0, `flow (${at}): no label overlaps another label or the next step's arrow (${m.overlaps}, ${m.overArrows})`);
+    check(m.pastLifeline === 0, `flow (${at}): self labels stay left of the next lifeline (${m.pastLifeline} past it)`);
+  }
 
   // A deep link renders its view while the atlas list is still pending.
   const origin = new URL(page.url()).origin;

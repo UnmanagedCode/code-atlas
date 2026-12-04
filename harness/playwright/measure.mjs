@@ -122,7 +122,10 @@ export async function mapMetrics(frame, viewQuery) {
   }, viewQuery);
 }
 
-/** The flow's rendered labels: truncated ones, and every label box against its neighbours. */
+/**
+ * The flow's rendered labels: the clipped ones, label-label overlaps, labels reaching down into the next step's arrow,
+ * self labels reaching the next lifeline, and each label's text (in step order).
+ */
 export function flowMetrics(frame) {
   return frame.evaluate(() => {
     const labels = [...document.querySelectorAll('.atlas-flow-label')];
@@ -133,6 +136,17 @@ export function flowMetrics(frame) {
       const p = boxes[i]; const q = boxes[j];
       if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) overlaps++;
     }
-    return { labels: labels.length, clipped, overlaps };
+    // A step's arrow row is marked by its numbered circle, in step order.
+    const circles = [...document.querySelectorAll('svg circle[r="9"]')].map((c) => c.getBoundingClientRect());
+    let overArrows = 0;
+    for (let i = 0; i + 1 < boxes.length && i + 1 < circles.length; i++) if (boxes[i].bottom > circles[i + 1].top + 1) overArrows++;
+    const lifelines = [...document.querySelectorAll('svg line[stroke-dasharray="4 4"]')].map((l) => l.getBoundingClientRect().left);
+    let pastLifeline = 0;
+    labels.forEach((e, i) => {
+      if (e.style.transform !== 'translate(0px, -50%)') return; // self labels sit beside their loop
+      const next = lifelines.filter((x) => x > boxes[i].left).sort((a, b) => a - b)[0];
+      if (next !== undefined && boxes[i].right > next + 1) pastLifeline++;
+    });
+    return { labels: labels.length, clipped, overlaps, overArrows, pastLifeline, texts: labels.map((e) => (e.querySelector('span')?.textContent ?? '').trim()) };
   });
 }
