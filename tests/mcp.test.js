@@ -123,6 +123,24 @@ test('stamp writes hashes and verifiedAt; a body edit is changed; an edit elsewh
   assert.ok(all.views.every((v) => v.status === 'ok'));
 });
 
+test('stamp refusal causes carry the resolver’s reason per anchor, one cause per status', async (t) => {
+  const { repo, call } = await setup(t, {});
+  write(repo, 'app/dup.py', 'def twin():\n    pass\n\ndef twin():\n    pass\n');
+  const el = { id: 'multi', kind: 'module', name: 'Multi', anchors: [{ path: 'app/service.py', symbol: 'Service.runn' }, { path: 'app/dup.py', symbol: 'twin' }] };
+  await call('put_elements', { elements: [el] });
+  await call('put_view', { view: { id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['multi'] } });
+  const r = await call('check', { views: ['m'], stamp: true });
+  assert.equal(r.code, 'STAMP_REFUSED');
+  const causes = r.details.causes.filter((c) => c.view === 'm');
+  assert.equal(causes.length, 2, 'one cause per status');
+  const missing = causes.find((c) => c.anchors[0].includes(': missing'));
+  const ambiguous = causes.find((c) => c.anchors[0].includes(': ambiguous'));
+  assert.match(missing.anchors[0], /did you mean Service\.run\?/);
+  assert.match(ambiguous.anchors[0], /lines 1, 4/);
+  assert.notEqual(missing.reason, ambiguous.reason);
+  assert.ok(!fs.readFileSync(path.join(repo, '.atlas/views/m.json'), 'utf8').includes('verifiedAt'), 'nothing written');
+});
+
 test('stamp is refused for a missing anchor and for an invalid view', async (t) => {
   const { repo, call } = await setup(t);
   await populate(call);
@@ -130,6 +148,7 @@ test('stamp is refused for a missing anchor and for an invalid view', async (t) 
   const r = await call('check', { stamp: true });
   assert.equal(r.code, 'STAMP_REFUSED');
   assert.ok(r.details.causes.some((c) => c.view === 'main' && c.anchors[0].startsWith('app/service.py#Gone.run: missing')));
+  assert.ok(r.details.causes.every((c) => !c.anchors || c.anchors.every((a) => /\(element svc\)$/.test(a))), 'each anchor names its owner');
   assert.ok(!fs.readFileSync(path.join(repo, '.atlas/views/main.json'), 'utf8').includes('verifiedAt'), 'nothing written');
   write(repo, '.atlas/views/main.json', JSON.stringify({ ...MAP, nodes: ['api', 'svc', 'ghost'] }));
   const inv = await call('check', { views: ['main'], stamp: true });
@@ -439,12 +458,12 @@ test('atlas.shared: false for a plain checkout, true for the cross atlas, a link
   const link = await read({ worktree: 'feat' });
   assert.deepEqual([link.mode, link.ignored, link.shared], ['out-of-tree', false, true]);
   const linkText = await app.call('read_atlas', { worktree: 'feat' }, { caller: { project: 'app' }, format: 'text' });
-  assert.match(linkText.text, /atlas \(out-of-tree, shared\)/, 'the text view names the mode');
+  assert.match(linkText.text, /atlas \(mode: out-of-tree, shared: true\)/, 'the text view names the mode and sharing by the docs\' field names');
   const cross = await read({ atlas: 'cross' });
   assert.deepEqual([cross.ignored, cross.shared], [false, true]);
 
   const put = await app.call('put_elements', { elements: [API] }, { caller: { project: 'app' }, format: 'text' });
-  assert.match(put.text, /atlas \(in-tree, shared\)/, 'the text view says so');
+  assert.match(put.text, /atlas \(mode: in-tree, shared: true, ignored: true\)/, 'the text view says so');
 });
 
 test('a project checkout with no .atlas that git ignores refuses every project-atlas write with LINK_MISSING', async (t) => {
@@ -480,4 +499,58 @@ test('a directory-only ignore pattern (.atlas/) is a missing link too, and the f
   const read = (await call('read_atlas')).atlas;
   assert.deepEqual([put.mode, put.ignored, put.shared], ['in-tree', true, true]);
   assert.deepEqual(put, read, 'what a write reports is what the next read reports');
+});
+
+test('put_elements and put_view reply with each written anchor’s resolution', async (t) => {
+  const { call } = await setup(t);
+  const typo = { id: 'api', kind: 'module', name: 'API', anchors: [{ path: 'src/api.js', symbol: 'listItems' }, { path: 'src/api.js', symbol: 'Store.gett' }, { path: 'src/gone.js' }] };
+  const put = await call('put_elements', { elements: [typo, SVC] });
+  assert.deepEqual(put.anchors.map((a) => [a.ref, a.status, a.owner.element]), [
+    ['src/api.js#listItems', 'unverified', 'api'], ['src/api.js#Store.gett', 'missing', 'api'], ['src/gone.js', 'missing', 'api'], ['app/service.py#Service.run', 'unverified', 'svc'],
+  ], 'every anchor of every written element, in input order');
+  assert.deepEqual([put.anchors[0].line, put.anchors[0].endLine], [1, 3], 'a resolved anchor carries its lines');
+  assert.match(put.anchors[1].reason, /did you mean Store\.get\?/);
+
+  await call('put_elements', { elements: [API, SVC] });
+  await call('put_view', { view: MAP });
+  await call('check', { stamp: true });
+  const again = await call('put_elements', { elements: [API] });
+  assert.deepEqual(again.anchors.map((a) => a.status), ['ok', 'ok'], 'a re-put of unchanged anchors keeps their stamp');
+
+  const view = await call('put_view', { view: SKETCH, source: SKETCH_SRC });
+  assert.deepEqual(view.anchors.map((a) => [a.ref, a.owner]), [['src/types.ts#Item', { view: 'sk', node: 'T' }]], 'only the view’s own anchors, not its elements’');
+  const flow = await call('put_view', { view: FLOW });
+  assert.deepEqual(flow.anchors.map((a) => [a.ref, a.status, a.owner.step]), [['app/service.py#helper', 'unverified', 0]]);
+  const canvas = await call('put_view', { view: CANVAS, source: CANVAS_SRC });
+  assert.deepEqual(canvas.anchors.map((a) => [a.ref, a.owner]), [['src/App.tsx#App', { view: 'cv' }]]);
+});
+
+test('a put that cannot resolve its anchors writes nothing', async (t) => {
+  const { repo, call } = await setup(t);
+  const r = await call('put_elements', { elements: [{ id: 'bad', kind: 'module', name: 'Bad', anchors: [{ path: '../escape.js' }] }] });
+  assert.ok(r.code, 'refused');
+  assert.ok(!fs.existsSync(path.join(repo, '.atlas/elements/bad.json')));
+});
+
+test('check’s json reply is identical with and without verbose; a non-boolean verbose is INVALID_ARGUMENT', async (t) => {
+  const { call } = await setup(t);
+  await populate(call);
+  const plain = await call('check');
+  assert.deepEqual(await call('check', { verbose: true }), plain);
+  assert.deepEqual(await call('check', { verbose: false }), plain);
+  assert.equal((await call('check', { verbose: 'yes' })).code, 'INVALID_ARGUMENT');
+});
+
+test('check text is compact by default and full with verbose, through the envelope', async (t) => {
+  const { app } = await setup(t);
+  const call = (tool, args) => app.call(tool, args, { caller: { project: 'app' }, format: 'text' });
+  await call('put_elements', { elements: [API, SVC] });
+  await call('put_view', { view: MAP });
+  const compact = (await call('check', {})).text;
+  const full = (await call('check', { verbose: true })).text;
+  assert.match(compact, /^views \(1\): unverified 1$/m);
+  assert.match(compact, /^anchors \(3\): unverified 3$/m);
+  assert.ok(!compact.includes('src/api.js#listItems'), 'unverified anchors are counted, not listed');
+  assert.ok(full.includes('src/api.js#listItems') && full.includes('app/service.py#Service.run'), 'verbose lists every anchor');
+  assert.ok(!compact.includes('http://') && !full.includes('http://'), 'no editor link in text');
 });

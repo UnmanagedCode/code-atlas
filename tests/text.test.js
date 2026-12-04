@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { views } from '../src/mcp/text.js';
+
+// The text views over hand-built replies: pure, no app. Assertions are on content (refs, ids, counts), not wording.
+
+const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'conductor.plugin.json'), 'utf8'));
+
+const atlas = (over = {}) => ({ scope: 'project', project: 'app', worktree: null, root: '/w/app', mode: 'in-tree', ignored: false, shared: false, ...over });
+const anchor = (ref, owner, status = 'ok', over = {}) => ({ ref, owner, status, line: 3, endLine: 9, editorLink: `http://cc.internal/#plugin/code-editor/?ccPath=/w/${ref}`, reason: null, ...over });
+const view = (id, status, anchors = [], over = {}) => ({ id, status, verifiedAt: { commit: 'a'.repeat(40), at: '2026-01-01T00:00:00.000Z' }, elements: [], anchors, problems: [], ...over });
+const check = (vs, over = {}) => ({ atlas: atlas(), valid: true, problems: [], views: vs, stamped: null, ...over });
+const lines = (text) => text.split('\n');
+
+test('compact check of an all-ok atlas is the header, two histograms and the problems line', () => {
+  const a = anchor('src/a.js#A', { element: 'a' });
+  const text = views.check(check([view('main', 'ok', [a])]), {});
+  assert.ok(lines(text).length <= 4, text);
+  assert.match(text, /views \(1\): ok 1/);
+  assert.match(text, /anchors \(1\): ok 1/);
+  assert.ok(!text.includes('http://'));
+});
+
+test('compact check lists only non-ok views and the anchors that need action, each anchor use once with the views that reach it', () => {
+  const shared = anchor('src/a.js#A', { element: 'a' }, 'changed');
+  const quiet = anchor('src/b.js#B', { element: 'b' }, 'unverified');
+  const fine = anchor('src/c.js#C', { element: 'c' }, 'ok');
+  const own = anchor('src/d.js#D', { view: 'flow', step: 2 }, 'missing', { line: null, endLine: null, reason: 'no definition named D; did you mean X.D?' });
+  const text = views.check(check([
+    view('map', 'changed', [shared, quiet, fine]),
+    view('flow', 'missing', [shared, own]),
+    view('fine', 'ok', [fine]),
+  ]), {});
+  const body = lines(text);
+  assert.equal(body.filter((l) => l.includes('src/a.js#A')).length, 1, 'a shared element anchor appears once');
+  assert.ok(body.find((l) => l.includes('src/a.js#A')).includes('map') && body.find((l) => l.includes('src/a.js#A')).includes('flow'), 'naming both views');
+  assert.match(text, /anchors \(4\): missing 1, changed 1, unverified 1, ok 1/);
+  assert.ok(!text.includes('src/b.js#B') && !text.includes('src/c.js#C'), 'ok and unverified anchors are counted, not listed');
+  assert.ok(body.find((l) => l.includes('src/d.js#D')).includes('did you mean X.D?'), 'the reason is shown');
+  assert.ok(body.findIndex((l) => l.includes('src/d.js#D')) < body.findIndex((l) => l.includes('src/a.js#A')), 'worst first');
+  assert.match(text, /views \(3\): missing 1, changed 1, ok 1/);
+  assert.ok(body.some((l) => /^\s+missing\s+flow\b/.test(l)) && body.some((l) => /^\s+changed\s+map\b/.test(l)));
+  assert.ok(!body.some((l) => /^\s+ok\s+fine\b/.test(l)), 'an ok view is only counted');
+});
+
+test('an unverified view’s line names the stamp step for that view', () => {
+  const text = views.check(check([view('wiki', 'unverified', [], { verifiedAt: null })]), {});
+  const line = lines(text).find((l) => /^\s+unverified\s+wiki/.test(l));
+  assert.ok(line.includes('stamp: true') && line.includes('"wiki"') && line.includes('never verified'), line);
+});
+
+test('an element absent from the atlas is listed although it has no anchor', () => {
+  const v = view('map', 'missing', [], { elements: [{ ref: 'ghost', status: 'missing' }, { ref: 'fine', status: 'ok' }] });
+  const text = views.check(check([v, view('other', 'missing', [], { elements: [{ ref: 'ghost', status: 'missing' }] })]), {});
+  const line = lines(text).find((l) => l.startsWith('elements:'));
+  assert.ok(line.includes('ghost') && line.includes('map') && line.includes('other') && !line.includes('fine'), line);
+  const owned = views.check(check([view('map', 'changed', [anchor('src/a.js#A', { element: 'a' }, 'changed')], { elements: [{ ref: 'a', status: 'changed' }] })]), {});
+  assert.ok(!lines(owned).some((l) => l.startsWith('elements:')), 'an element whose anchor is listed is not repeated');
+});
+
+test('a status the renderer does not know is counted and listed without a renderer change', () => {
+  const odd = anchor('src/e.js#E', { element: 'e' }, 'dirty');
+  const text = views.check(check([view('v1', 'invalid', [odd]), view('v2', 'ok', [anchor('src/f.js#F', { element: 'f' })])]), {});
+  assert.match(text, /views \(2\): invalid 1, ok 1/);
+  assert.match(text, /anchors \(2\): ok 1, dirty 1/, 'after the known statuses');
+  assert.ok(text.includes('src/e.js#E'), 'listed by default');
+  assert.match(views.check(check([view('v', 'stale-ish')]), {}), /views \(1\): stale-ish 1/);
+});
+
+test('verbose lists every anchor of every view', () => {
+  const a = anchor('src/a.js#A', { element: 'a' }, 'ok');
+  const b = anchor('src/b.js#B', { view: 'map', node: 'N' }, 'unverified');
+  const text = views.check(check([view('map', 'unverified', [a, b]), view('two', 'ok', [a])]), { verbose: true });
+  assert.equal(text.split('src/a.js#A').length - 1, 2, 'once per view');
+  assert.ok(text.includes('src/b.js#B') && text.includes('node N of map'));
+  assert.ok(!text.includes('http://'));
+});
+
+test('no text reply carries an editor link', () => {
+  const a = anchor('src/a.js#A', { element: 'a' });
+  const status = view('map', 'ok', [a]);
+  const replies = [
+    views.getView({ atlas: atlas(), view: { id: 'map' }, source: null, elements: [], status }),
+    views.putElements({ atlas: atlas(), created: ['a'], updated: [], anchors: [a] }),
+    views.putView({ atlas: atlas(), view: 'map', created: true, anchors: [a] }),
+    views.check(check([status]), {}),
+    views.check(check([status]), { verbose: true }),
+  ];
+  for (const r of replies) assert.ok(!r.includes('http://') && !r.includes('editorLink'), r);
+  assert.ok(replies[0].includes('src/a.js#A:3-9'), 'get_view keeps the full anchor table, with lines');
+});
+
+test('every text reply names mode and shared by those names; ignored only when true', () => {
+  const read = (a) => views.readAtlas({ atlas: a, elements: [], views: [], problems: [] });
+  const header = (a) => lines(read(a))[0];
+  assert.match(header(atlas({ mode: 'out-of-tree', shared: true })), /app atlas \(mode: out-of-tree, shared: true\)/);
+  assert.match(header(atlas({ ignored: true, shared: true })), /mode: in-tree, shared: true, ignored: true/);
+  assert.ok(!header(atlas()).includes('ignored'));
+  assert.match(header(atlas({ scope: 'cross', project: null, mode: 'in-tree', shared: true })), /^cross-project atlas \(mode: in-tree, shared: true\)/);
+  assert.match(views.remove({ atlas: atlas({ worktree: 'wt' }), deleted: { elements: [], views: [] } }), /^app\/wt atlas \(mode: in-tree, shared: false\)/);
+});
+
+test('read_atlas text names the manifest’s scaffold file when a project atlas is absent, and not when its link is missing, it exists, or it is the cross atlas', () => {
+  const scaffold = manifest.conventions.find((c) => c.slug === 'atlas').scaffold.file;
+  const read = (a) => views.readAtlas({ atlas: a, elements: [], views: [], problems: [] });
+  assert.ok(read(atlas({ mode: 'absent' })).includes(scaffold));
+  assert.ok(!read(atlas({ mode: 'absent', ignored: true })).includes(scaffold), 'a missing link is not a missing atlas');
+  assert.ok(!read(atlas()).includes(scaffold));
+  assert.ok(!read(atlas({ scope: 'cross', project: null, mode: 'absent', shared: true })).includes(scaffold));
+});
+
+test('put replies list every anchor with its status, line range and reason', () => {
+  const as = [
+    anchor('src/a.js#A', { element: 'a' }, 'unverified'),
+    anchor('src/a.js#Typo', { element: 'a' }, 'missing', { line: null, endLine: null, reason: 'no definition named Typo; did you mean A?' }),
+  ];
+  for (const text of [views.putElements({ atlas: atlas(), created: ['a'], updated: [], anchors: as }), views.putView({ atlas: atlas(), view: 'v', created: false, anchors: as })]) {
+    assert.match(text, /anchors \(2\): missing 1, unverified 1/);
+    assert.ok(text.includes('src/a.js#A:3-9') && text.includes('did you mean A?'));
+    assert.ok(text.indexOf('Typo') < text.indexOf('src/a.js#A:'), 'worst first');
+  }
+  assert.match(views.putView({ atlas: atlas(), view: 'v', created: true, anchors: [] }), /anchors: none/);
+});

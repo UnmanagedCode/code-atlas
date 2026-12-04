@@ -1,11 +1,11 @@
 // The one implementation of every atlas operation: the MCP tools and the viewer's REST routes both call it.
-import { UNSTAMPABLE, anchorStatus, worst } from './anchors/drift.js';
+import { STAMP_CAUSE, UNSTAMPABLE, anchorStatus, worst } from './anchors/drift.js';
 import { resolveLocations } from './anchors/resolve.js';
 import { listProjects } from './cc/projects.js';
 import { editorLink } from './links.js';
 import { ELEMENTS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
-import { parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
+import { ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
 import path from 'node:path';
 import { ATLAS_SCOPES, FORMAT_VERSION, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isProjectName, isSymbol } from './model/schema.js';
 import { isError, problem, problemKey, validateAtlas, viewProblems } from './model/validate.js';
@@ -141,14 +141,17 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   // ── anchors and statuses ────────────────────────────────────────────────────────────────────────────────────────
 
   /**
-   * Every anchor use the views `ids` reach, with what it resolves to now. Returns `{statusOf(id) → ViewStatus,
-   * uses, locations}`. `locations` may be passed back in to recompute statuses after stamping without re-reading.
+   * Collects anchor uses and resolves them against the code. Returns `{uses, addUse, resolve(preset?),
+   * anchorStatusOf(use)}`: `addUse(anchor, owner, hash, extra?, extProject?)` registers one use, `resolve` reads and
+   * resolves every registered location (or takes `preset`, locations resolved earlier), `anchorStatusOf` projects a
+   * use to the AnchorStatus object every reply carries.
    */
-  async function statuses(ctx, ids, problems, locations = null) {
-    const { model, info, store, external, unreachable } = ctx;
+  function anchorResolver(ctx) {
+    const { info, store } = ctx;
     const scope = info.scope;
     const locs = new Map();
     const uses = []; // {ref, owner, key, hash, holder: the anchor object, view?, elementRef?}
+    let resolved = null;
 
     const sourceOf = (anchor, extProject) => {
       if (extProject) return anchor.project ?? extProject;
@@ -164,6 +167,33 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       locs.set(key, { source, path: anchor.path, symbol: anchor.symbol });
       uses.push({ ref: formatAnchor(shown), owner, key, hash, ...extra });
     };
+    const resolve = async (preset = null) => {
+      resolved = preset ?? await resolveLocations(locs, (source, paths) => (source === 'self' ? store.readSources(paths) : mainStore(source).readSources(paths)));
+      return resolved;
+    };
+    const anchorStatusOf = (u) => {
+      const loc = resolved.get(u.key);
+      const status = anchorStatus(loc, u.hash);
+      const ok = loc.state === 'resolved';
+      return {
+        ref: u.ref, owner: u.owner, status,
+        line: ok ? loc.line : null,
+        endLine: ok ? loc.endLine : null,
+        editorLink: ok && loc.root ? editorLink(`${loc.root}/${locs.get(u.key).path}`, loc.line, loc.endLine) : null,
+        reason: ok ? null : loc.reason,
+      };
+    };
+    return { uses, addUse, resolve, anchorStatusOf };
+  }
+
+  /**
+   * Every anchor use the views `ids` reach, with what it resolves to now. Returns `{statusOf(id) → ViewStatus,
+   * uses, locations}`. `locations` may be passed back in to recompute statuses after stamping without re-reading.
+   */
+  async function statuses(ctx, ids, problems, locations = null) {
+    const { model, info, external, unreachable } = ctx;
+    const scope = info.scope;
+    const { uses, addUse, resolve, anchorStatusOf } = anchorResolver(ctx);
 
     // Elements first (shared across views), then each view's own anchors.
     const elementUses = new Map(); // ref → uses[] indexes
@@ -193,19 +223,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       viewUses.set(id, [start, uses.length]);
     }
 
-    const resolved = locations ?? await resolveLocations(locs, (source, paths) => (source === 'self' ? store.readSources(paths) : mainStore(source).readSources(paths)));
-    const anchorStatusOf = (u) => {
-      const loc = resolved.get(u.key);
-      const status = anchorStatus(loc, u.hash);
-      const ok = loc.state === 'resolved';
-      return {
-        ref: u.ref, owner: u.owner, status,
-        line: ok ? loc.line : null,
-        endLine: ok ? loc.endLine : null,
-        editorLink: ok && loc.root ? editorLink(`${loc.root}/${locs.get(u.key).path}`, loc.line, loc.endLine) : null,
-        reason: ok ? null : loc.reason,
-      };
-    };
+    const resolved = await resolve(locations);
     const slice = ([a, b]) => uses.slice(a, b).map(anchorStatusOf);
     const elementStatus = (ref) => {
       const { doc, why } = elementOf(ref);
@@ -300,6 +318,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const texts = new Map();
     const created = [];
     const updated = [];
+    const docs = [];
     for (const e of input) {
       const stored = ctx.model.elements.get(e.id)?.doc;
       const doc = clone(e);
@@ -307,6 +326,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
         const hashes = new Map(stored.anchors.filter((a) => isObj(a) && typeof a.path === 'string' && HASH_RE.test(a.hash ?? '')).map((a) => [anchorKey(a), a.hash]));
         for (const a of doc.anchors) if (isObj(a) && typeof a.path === 'string' && hashes.has(anchorKey(a))) a.hash = hashes.get(anchorKey(a));
       }
+      docs.push(doc);
       const rel = elementFile(e.id);
       const text = serialize.element(doc);
       next.problems.push(...tooLarge(rel, text));
@@ -315,9 +335,12 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       (ctx.model.elements.has(e.id) ? updated : created).push(e.id);
     }
     await refuseNewErrors(ctx, next);
+    const anchors = anchorResolver(ctx);
+    for (const doc of docs) if (Array.isArray(doc.anchors)) for (const a of doc.anchors) anchors.addUse(a, { element: doc.id }, a?.hash);
+    await anchors.resolve();
     await ensureMeta(ctx.store, ctx.model);
     for (const [rel, text] of texts) await ctx.store.write(rel, text);
-    return { atlas: written(ctx.info), created, updated };
+    return { atlas: written(ctx.info), created, updated, anchors: anchors.uses.map(anchors.anchorStatusOf) };
   }
 
   async function putView(args, caller) {
@@ -355,11 +378,14 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     next.problems.push(...tooLarge(viewFile(id), jsonText), ...(srcRel ? tooLarge(srcRel, args.source) : []));
     next.views.set(id, { file: viewFile(id), doc, source: srcRel ? args.source : null, sourceFile: srcRel });
     await refuseNewErrors(ctx, next);
+    const anchors = anchorResolver(ctx);
+    for (const va of viewAnchors(doc, args.source)) if (va.anchor) anchors.addUse(va.anchor, va.owner, va.hash);
+    await anchors.resolve();
     await ensureMeta(ctx.store, ctx.model);
     if (srcRel) await ctx.store.write(srcRel, args.source);
     await ctx.store.write(viewFile(id), jsonText);
     await ctx.store.remove(rels.slice(1).filter((r) => r !== srcRel));
-    return { atlas: written(ctx.info), view: id, created: !stored };
+    return { atlas: written(ctx.info), view: id, created: !stored, anchors: anchors.uses.map(anchors.anchorStatusOf) };
   }
 
   async function remove(args, caller) {
@@ -396,6 +422,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   }
 
   async function check(args, caller) {
+    if (args.verbose !== undefined && typeof args.verbose !== 'boolean') throw invalid('verbose must be a boolean');
     const requested = args.views === undefined ? null : idList(args.views, 'views');
     const ctx = await context(args, caller, requested);
     if (args.stamp === true) refuseMissingLink(ctx.info);
@@ -410,8 +437,10 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     for (const id of ids) {
       const s = first.statusOf(id);
       if (s.status === 'invalid') causes.push({ view: id, reason: 'the view has error problems', problems: s.problems.filter(isError).map((p) => `${p.code} ${p.file} ${p.path}`) });
-      const bad = s.anchors.filter((a) => UNSTAMPABLE.includes(a.status));
-      if (bad.length) causes.push({ view: id, reason: 'anchors that resolve to nothing to hash', anchors: bad.map((a) => `${a.ref}: ${a.status}`) });
+      for (const status of UNSTAMPABLE) {
+        const bad = s.anchors.filter((a) => a.status === status);
+        if (bad.length) causes.push({ view: id, reason: STAMP_CAUSE[status], anchors: bad.map((a) => `${a.ref}: ${a.status} — ${a.reason} (${ownerLabel(a.owner)})`) });
+      }
     }
     if (causes.length) throw new Refusal('STAMP_REFUSED', `stamping refused for ${new Set(causes.map((c) => c.view)).size} view(s): fix or re-anchor first`, { causes });
 

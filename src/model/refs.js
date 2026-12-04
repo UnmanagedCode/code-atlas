@@ -110,3 +110,11 @@ export function viewAnchors(view, source) {
   }
   return out;
 }
+
+/** An anchor owner (`{element}`, or `{view, step}` / `{view, node}` / `{view}`) in words. */
+export function ownerLabel(owner) {
+  if (owner.element !== undefined) return `element ${owner.element}`;
+  if (owner.step !== undefined) return `step ${owner.step} of ${owner.view}`;
+  if (owner.node !== undefined) return `node ${owner.node} of ${owner.view}`;
+  return `view ${owner.view}`;
+}

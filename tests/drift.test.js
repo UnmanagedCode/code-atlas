@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { STALE, STATUS_ORDER, anchorStatus, worst } from '../src/anchors/drift.js';
+import { STALE, STAMP_CAUSE, STATUS_ORDER, UNSTAMPABLE, anchorStatus, worst } from '../src/anchors/drift.js';
 
 // The status table and the "worst of" aggregation that elements and views use.
 
@@ -19,4 +19,9 @@ test('worst picks the earliest in STATUS_ORDER; nothing anchored is ok', () => {
   assert.equal(worst(['unsupported', 'changed', 'unreachable']), 'changed');
   assert.equal(worst(['ok', 'missing', 'ambiguous']), 'missing');
   assert.deepEqual(STATUS_ORDER.slice(0, STALE.length), STALE, 'the stale statuses are the worst ones');
+});
+
+test('every UNSTAMPABLE status has a stamp-cause wording, and only those', () => {
+  assert.deepEqual(Object.keys(STAMP_CAUSE).sort(), [...UNSTAMPABLE].sort());
+  for (const status of UNSTAMPABLE) assert.ok(STAMP_CAUSE[status].length > 0, status);
 });

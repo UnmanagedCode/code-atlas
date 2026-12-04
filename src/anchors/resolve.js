@@ -2,6 +2,7 @@
 import { Refusal } from '../refusals.js';
 import { grammarFor } from './languages.js';
 import { parse } from './parser.js';
+import { nearDefinitions } from './suggest.js';
 import { bodyHash, definitions } from './symbols.js';
 
 const FILE_STATES = {
@@ -64,7 +65,10 @@ export async function resolveLocations(locations, readSources, parseOptions = {}
         }
         if (defsWhy) { out.set(key, { state: 'unsupported', reason: defsWhy }); continue; }
         const hits = defs.filter((d) => d.qname === loc.symbol);
-        if (hits.length === 0) out.set(key, { state: 'missing', reason: `no definition named ${loc.symbol}` });
+        if (hits.length === 0) {
+          const near = nearDefinitions(defs.map((d) => d.qname), loc.symbol);
+          out.set(key, { state: 'missing', reason: `no definition named ${loc.symbol}${near.length ? `; did you mean ${near.join(', ')}?` : ''}` });
+        }
         else if (hits.length > 1) out.set(key, { state: 'ambiguous', reason: `${hits.length} definitions named ${loc.symbol} (lines ${hits.map((h) => h.startLine).join(', ')})` });
         else out.set(key, { state: 'resolved', hash: bodyHash(hits[0].text), line: hits[0].startLine, endLine: hits[0].endLine, root: read.root });
       }

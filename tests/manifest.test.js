@@ -99,7 +99,7 @@ test('every status, scope and mode enum in every output schema is the code’s o
     }
   }
   const statusTools = manifest.mcp.tools.filter((t) => enumsNamed(t.outputSchema, 'status').length).map((t) => t.name).sort();
-  assert.deepEqual(statusTools, ['check', 'get_view']);
+  assert.deepEqual(statusTools, ['check', 'get_view', 'put_elements', 'put_view']);
 });
 
 // cc's validateFrontend accepts only these keys; menuItems entries are {label ≤ MENU_LABEL_MAX, scope, path}.
@@ -161,4 +161,21 @@ test('the conventions entry is one cc’s validateConventions accepts, and its f
   const atlas = manifest.conventions.find((c) => c.slug === 'atlas');
   assert.equal(atlas?.scope, 'project');
   assert.ok(atlas.scaffold, 'the atlas convention ships a scaffold');
+});
+
+const tool = (name) => manifest.mcp.tools.find((t) => t.name === name);
+
+test('the put replies’ anchor items are check’s AnchorStatus schema', () => {
+  const checked = tool('check').outputSchema.properties.views.items.properties.anchors.items;
+  for (const name of ['put_elements', 'put_view']) {
+    const o = tool(name).outputSchema;
+    assert.ok(o.required.includes('anchors'), name);
+    assert.deepEqual(o.properties.anchors.items, checked, name);
+  }
+});
+
+test('check takes a boolean verbose input; no other tool does', () => {
+  assert.equal(tool('check').inputSchema.properties.verbose.type, 'boolean');
+  assert.ok(!(tool('check').inputSchema.required ?? []).includes('verbose'));
+  for (const t of manifest.mcp.tools.filter((x) => x.name !== 'check')) assert.ok(!('verbose' in t.inputSchema.properties), t.name);
 });

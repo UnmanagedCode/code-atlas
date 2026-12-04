@@ -1,25 +1,93 @@
 // The text views of each tool's reply: compact, carrying every id and ref an agent acts on.
+import { VIEW_STATUSES } from '../anchors/drift.js';
+import { ownerLabel } from '../model/refs.js';
 
-const where = (a) => (a.scope === 'cross' ? 'cross-project atlas' : `${a.project}${a.worktree ? `/${a.worktree}` : ''} atlas (${[a.mode, a.shared ? 'shared' : a.ignored ? 'ignored' : null].filter(Boolean).join(', ')})`);
+// The scaffold the Code Atlas convention ships (conductor.plugin.json conventions[atlas].scaffold.file); this backend reads no files.
+export const SCAFFOLD_FILE = 'scaffolds/atlas.md';
+/** Anchor statuses a compact check counts but does not list: nothing for the agent to act on. */
+const QUIET_ANCHOR_STATUSES = ['ok', 'unverified'];
+/** What to do about a view in a status, by status; a status without an entry gets no hint. */
+const VIEW_NEXT_STEP = {
+  unverified: (id) => `review it against the code, then stamp it: code-atlas__check with stamp: true and views: ["${id}"]`,
+};
+
+const where = (a) => (a.scope === 'cross'
+  ? `cross-project atlas (mode: ${a.mode}, shared: ${a.shared})`
+  : `${a.project}${a.worktree ? `/${a.worktree}` : ''} atlas (mode: ${a.mode}, shared: ${a.shared}${a.ignored ? ', ignored: true' : ''})`);
 const problemLine = (p) => `  ${p.severity === 'error' ? 'E' : 'W'} ${p.code} ${p.file} ${p.path}: ${p.message}`;
 const problemsBlock = (ps) => (ps.length ? [`problems (${ps.length}):`, ...ps.map(problemLine)] : ['problems: none']);
 
-function anchorLine(a) {
+/** Index in VIEW_STATUSES (which holds every anchor status too); a status it lacks sorts after the known ones. */
+const rank = (status) => { const i = VIEW_STATUSES.indexOf(status); return i < 0 ? VIEW_STATUSES.length : i; };
+const byStatus = (x, y) => rank(x) - rank(y) || (rank(x) === VIEW_STATUSES.length ? (x < y ? -1 : x > y ? 1 : 0) : 0);
+const histogram = (statuses) => {
+  const counts = new Map();
+  for (const st of statuses) counts.set(st, (counts.get(st) ?? 0) + 1);
+  return [...counts].sort(([x], [y]) => byStatus(x, y)).map(([st, n]) => `${st} ${n}`).join(', ');
+};
+/** Stable: worst first, equal statuses in the order given. */
+const worstFirst = (list, statusOf) => list.map((x, i) => [x, i]).sort(([x, i], [y, j]) => byStatus(statusOf(x), statusOf(y)) || i - j).map(([x]) => x);
+
+/** One anchor: status, ref and lines, owner, the views reaching it (compact check), the reason. No editor link: that is JSON only. */
+function anchorLine(a, indent = '  ', inViews = null) {
   const loc = a.line ? `:${a.line}${a.endLine && a.endLine > a.line ? `-${a.endLine}` : ''}` : '';
-  return `    ${a.status.padEnd(11)} ${a.ref}${loc}${a.reason ? ` — ${a.reason}` : ''}${a.editorLink ? `\n                ${a.editorLink}` : ''}`;
+  return `${indent}${a.status.padEnd(11)} ${a.ref}${loc} — ${ownerLabel(a.owner)}${inViews ? ` (in ${inViews.join(', ')})` : ''}${a.reason ? ` — ${a.reason}` : ''}`;
 }
 
+const verifiedClause = (s) => (s.verifiedAt ? `verified ${s.verifiedAt.at}${s.verifiedAt.commit ? ` at ${s.verifiedAt.commit.slice(0, 12)}` : ''}` : 'never verified');
+
 function viewStatusBlock(s) {
-  const lines = [`view ${s.id}: ${s.status}${s.verifiedAt ? ` (verified ${s.verifiedAt.at}${s.verifiedAt.commit ? ` at ${s.verifiedAt.commit.slice(0, 12)}` : ''})` : ' (never verified)'}`];
+  const lines = [`view ${s.id}: ${s.status} (${verifiedClause(s)})`];
   if (s.elements.length) lines.push(`  elements: ${s.elements.map((e) => `${e.ref}=${e.status}`).join(', ')}`);
-  if (s.anchors.length) lines.push('  anchors:', ...s.anchors.map(anchorLine));
+  if (s.anchors.length) lines.push('  anchors:', ...s.anchors.map((a) => anchorLine(a, '    ')));
   if (s.problems.length) lines.push(...s.problems.map(problemLine));
   return lines;
+}
+
+/** The anchors written by a put: every one, worst first. */
+const putAnchors = (anchors) => (anchors.length
+  ? [`anchors (${anchors.length}): ${histogram(anchors.map((a) => a.status))}`, ...worstFirst(anchors, (a) => a.status).map((a) => anchorLine(a))]
+  : ['anchors: none']);
+
+/** A check as an agent acts on it: counts, then only the views and anchors that need action. */
+function compactCheck(d) {
+  // Each distinct anchor use once (ref + owner), with the views reaching it.
+  const uses = new Map();
+  const elementViews = new Map();
+  for (const v of d.views) {
+    for (const a of v.anchors) {
+      const key = `${a.ref}\u0000${JSON.stringify(a.owner)}`;
+      if (!uses.has(key)) uses.set(key, { a, views: [] });
+      uses.get(key).views.push(v.id);
+    }
+    for (const e of v.elements) {
+      if (!elementViews.has(e.ref)) elementViews.set(e.ref, { status: e.status, views: [] });
+      elementViews.get(e.ref).views.push(v.id);
+    }
+  }
+  const all = [...uses.values()];
+  const listed = worstFirst(all.filter(({ a }) => !QUIET_ANCHOR_STATUSES.includes(a.status)), ({ a }) => a.status);
+  const owners = new Set(listed.map(({ a }) => a.owner.element).filter((e) => e !== undefined));
+  const bare = [...elementViews].filter(([ref, e]) => !QUIET_ANCHOR_STATUSES.includes(e.status) && !owners.has(ref));
+  const needing = worstFirst(d.views.filter((v) => v.status !== 'ok'), (v) => v.status);
+  return [
+    `views (${d.views.length}): ${histogram(d.views.map((v) => v.status)) || 'none'}`,
+    ...needing.map((v) => {
+      const next = VIEW_NEXT_STEP[v.status]?.(v.id);
+      return `  ${v.status.padEnd(11)} ${v.id} — ${verifiedClause(v)}${next ? ` — ${next}` : ''}`;
+    }),
+    `anchors (${all.length}): ${histogram(all.map(({ a }) => a.status)) || 'none'}`,
+    ...listed.map(({ a, views: vs }) => anchorLine(a, '  ', a.owner.element !== undefined ? vs : null)),
+    ...(bare.length ? [`elements: ${bare.map(([ref, e]) => `${e.status} ${ref} (in ${e.views.join(', ')})`).join(', ')}`] : []),
+  ];
 }
 
 export const views = {
   readAtlas: (d) => [
     `${where(d.atlas)} at ${d.atlas.root ?? '(no root)'}`,
+    ...(d.atlas.scope === 'project' && d.atlas.mode === 'absent' && !d.atlas.ignored
+      ? [`No atlas here yet. Before the first write, set it up with the Code Atlas convention's scaffold (${SCAFFOLD_FILE} in the code-atlas plugin; ask your conductor for it if you cannot read it): it has you ask the user whether the atlas is in-tree or out-of-tree.`]
+      : []),
     `elements (${d.elements.length}): ${d.elements.map((e) => `${e.id} [${e.kind}]`).join(', ') || 'none'}`,
     `views (${d.views.length}):`,
     ...d.views.map((v) => `  ${v.id} — ${v.title ?? '(untitled)'} [${v.tier}${v.type ? `/${v.type}` : ''}]${v.verifiedAt ? ` verified ${v.verifiedAt.at}` : ''}`),
@@ -32,13 +100,13 @@ export const views = {
     `elements: ${JSON.stringify(d.elements)}`,
     ...viewStatusBlock(d.status),
   ].join('\n'),
-  putElements: (d) => `${where(d.atlas)}: created ${d.created.join(', ') || 'none'}; updated ${d.updated.join(', ') || 'none'}`,
-  putView: (d) => `${where(d.atlas)}: view ${d.view} ${d.created ? 'created' : 'updated'}`,
+  putElements: (d) => [`${where(d.atlas)}: created ${d.created.join(', ') || 'none'}; updated ${d.updated.join(', ') || 'none'}`, ...putAnchors(d.anchors)].join('\n'),
+  putView: (d) => [`${where(d.atlas)}: view ${d.view} ${d.created ? 'created' : 'updated'}`, ...putAnchors(d.anchors)].join('\n'),
   remove: (d) => `${where(d.atlas)}: deleted elements ${d.deleted.elements.join(', ') || 'none'}; views ${d.deleted.views.join(', ') || 'none'}`,
-  check: (d) => [
+  check: (d, args = {}) => [
     `${where(d.atlas)}: ${d.valid ? 'valid' : 'INVALID'}`,
     ...(d.stamped ? [`stamped ${d.stamped.anchors} anchor(s) in ${d.stamped.views.join(', ')} at ${d.stamped.at}${d.stamped.commit ? ` (HEAD ${d.stamped.commit.slice(0, 12)})` : ''}`] : []),
-    ...d.views.flatMap(viewStatusBlock),
+    ...(args.verbose === true ? d.views.flatMap(viewStatusBlock) : compactCheck(d)),
     ...problemsBlock(d.problems),
   ].join('\n'),
 };

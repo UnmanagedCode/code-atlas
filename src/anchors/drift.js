@@ -8,6 +8,11 @@ export const VIEW_STATUSES = ['invalid', ...STATUS_ORDER];
 export const STALE = ['missing', 'ambiguous', 'changed'];
 /** The statuses stamping refuses: nothing to hash. */
 export const UNSTAMPABLE = ['missing', 'ambiguous'];
+/** Why stamping refuses each UNSTAMPABLE status, as the STAMP_REFUSED cause says it. */
+export const STAMP_CAUSE = {
+  missing: 'anchors that name no file or definition: re-anchor them to what exists now, or delete the element if its component is gone',
+  ambiguous: 'anchors whose name matches more than one definition: anchor a name only one definition has',
+};
 
 /** The worst of `statuses`; `ok` for none (nothing anchored cannot drift). */
 export function worst(statuses) {

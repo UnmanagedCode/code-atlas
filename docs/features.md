@@ -29,11 +29,11 @@ Details: [storage.md](storage.md).
 | Tool | What an agent does with it |
 |---|---|
 | `code-atlas__read_atlas` | see what is already described before adding to it |
-| `code-atlas__put_elements` | add or replace elements, anchored to code |
+| `code-atlas__put_elements` | add or replace elements, anchored to code; the reply resolves each anchor (did-you-mean on a missing symbol) |
 | `code-atlas__put_view` | add or replace a view |
 | `code-atlas__get_view` | read one view with its elements and live status |
 | `code-atlas__delete` | remove elements and views (refused while still referenced) |
-| `code-atlas__check` | validate and check drift; `stamp: true` records "I reviewed these against the code" |
+| `code-atlas__check` | validate and check drift; text lists only what needs action, `verbose: true` for every anchor; `stamp: true` records "I reviewed these against the code" |
 
 Writes are refused only when they make the atlas worse (new error problems), so one broken file never blocks other work.
 
