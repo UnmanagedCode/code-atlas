@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_DIST = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
 
-/** The names the viewer build emits: `index.html`, `assets/*`, `toolkit/*`. No `.map` file, no dot segment, no `%`. */
+/**
+ * The names the viewer build emits: files at the dist root (`index.html`, and `frontend/public/` files such as
+ * `theme-init.js`), `assets/*` and `toolkit/*`. No `.map` file, no dot segment, no `%`.
+ */
 export const ASSET_RE = /^\/((?:assets\/|toolkit\/)?[A-Za-z0-9_][A-Za-z0-9._-]*\.(html|js|css|svg|woff2?))$/;
 
 const MIME = {

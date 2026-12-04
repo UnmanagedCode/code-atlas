@@ -42,18 +42,22 @@ export interface SwimlaneLayout {
 
 export type FlowLayout = SequenceLayout | SwimlaneLayout;
 
+// A stored view may break the schema (missing lists, non-object steps): lay out what is usable, keep step indexes.
+const participantsOf = (doc: FlowDoc): string[] => [...new Set((Array.isArray(doc.participants) ? doc.participants : []).filter((p): p is string => typeof p === 'string'))];
+const stepsOf = (doc: FlowDoc): [Step, number][] => (Array.isArray(doc.steps) ? doc.steps : []).map((s, i) => [s, i] as [Step, number]).filter(([s]) => !!s && typeof s === 'object');
+
 export function layoutFlow(doc: FlowDoc): FlowLayout {
   return doc.style === 'swimlane' ? swimlane(doc) : sequence(doc);
 }
 
 function sequence(doc: FlowDoc): SequenceLayout {
-  const parts = doc.participants ?? [];
+  const parts = participantsOf(doc);
   const col = new Map(parts.map((p, i) => [p, i]));
   const xOf = (ref: string) => (col.get(ref) ?? 0) * SEQ.COL + SEQ.COL / 2;
   const columns = parts.map((ref) => ({ ref, x: xOf(ref) }));
   let top = SEQ.HEADER_H + SEQ.TOP_GAP;
   const steps: SeqStep[] = [];
-  (doc.steps ?? []).forEach((step, index) => {
+  stepsOf(doc).forEach(([step, index]) => {
     const self = step.from === step.to;
     const labelLines = step.note ? 2 : 1;
     const x1 = xOf(step.from);
@@ -73,13 +77,13 @@ function sequence(doc: FlowDoc): SequenceLayout {
 }
 
 function swimlane(doc: FlowDoc): SwimlaneLayout {
-  const parts = doc.participants ?? [];
+  const parts = participantsOf(doc);
   const lane = new Map(parts.map((p, i) => [p, i]));
   const lanes = parts.map((ref, i) => ({ ref, y: i * LANE.H, h: LANE.H }));
   const x0 = LANE.LABEL_W + LANE.GAP_LEFT;
-  const cards: LaneCard[] = (doc.steps ?? []).map((step, index) => {
+  const cards: LaneCard[] = stepsOf(doc).map(([step, index], col) => {
     const l = lane.get(step.from) ?? 0;
-    return { index, step, lane: l, x: x0 + index * LANE.PITCH, y: l * LANE.H + (LANE.H - LANE.CARD_H) / 2, w: LANE.CARD_W, h: LANE.CARD_H };
+    return { index, step, lane: l, x: x0 + col * LANE.PITCH, y: l * LANE.H + (LANE.H - LANE.CARD_H) / 2, w: LANE.CARD_W, h: LANE.CARD_H };
   });
   const connectors = cards.slice(1).map((b, i) => {
     const a = cards[i];

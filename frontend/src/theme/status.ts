@@ -1,8 +1,6 @@
 // Display names and meanings for statuses. The statuses, their order and what counts as stale are the backend's.
-import { STALE, STATUS_ORDER, VIEW_STATUSES } from '@shared/anchors/drift.js';
-import type { Status, ViewStatusName } from '@/lib/types';
-
-export const STATUS_LIST = VIEW_STATUSES as readonly ViewStatusName[];
+import { STALE, STATUS_ORDER } from '@shared/anchors/drift.js';
+import type { ViewStatusName } from '@/lib/types';
 
 export const STATUS_INFO: Record<ViewStatusName, { label: string; meaning: string }> = {
   invalid: { label: 'invalid', meaning: 'Its files break the atlas schema' },
@@ -20,5 +18,3 @@ export const isStale = (s: string | null | undefined): boolean => !!s && (STALE 
 
 /** Sort rank, worst first (`invalid` before every anchor status). */
 export const statusRank = (s: string): number => (s === 'invalid' ? -1 : (STATUS_ORDER as readonly string[]).indexOf(s));
-
-export const worstOf = (list: Status[]): Status => (STATUS_ORDER as readonly Status[])[Math.min(STATUS_ORDER.length - 1, ...list.map((s) => statusRank(s)))] ?? 'ok';

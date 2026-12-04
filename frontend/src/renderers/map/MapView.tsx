@@ -7,10 +7,10 @@ import { EmptyState } from '@/components/EmptyState';
 import { NodeBox } from '@/components/NodeBox';
 import { StageControls } from '@/components/ZoomStage';
 import type { MapDoc } from '@/lib/types';
-import { cn, hashString } from '@/lib/utils';
+import { cn, hashString, str } from '@/lib/utils';
 import type { RendererProps } from '../types';
 import { layout as runElk } from './elk';
-import { fromElk, roundedPath, toElkGraph, type LaidGroup, type MapLayout } from './toElkGraph';
+import { fromElk, mapNodes, roundedPath, toElkGraph, type LaidGroup, type MapLayout } from './toElkGraph';
 
 const cache = new Map<string, MapLayout>();
 
@@ -32,8 +32,8 @@ function ElementNode({ data }: NodeProps<Node<ElementData>>) {
 function GroupNode({ data }: NodeProps<Node<GroupData>>) {
   const g = data.group.group;
   return (
-    <div className="atlas-group" data-kind={g.kind} role="group" aria-label={`${g.kind} ${g.label}`}>
-      <span className="atlas-group-label">{g.label}</span>
+    <div className="atlas-group" data-kind={g.kind} role="group" aria-label={`${str(g.kind)} ${str(g.label) || g.id}`}>
+      <span className="atlas-group-label">{str(g.label) || g.id}</span>
     </div>
   );
 }
@@ -96,7 +96,7 @@ function Controls({ layout, box }: { layout: MapLayout; box: React.RefObject<HTM
 }
 
 function useLayout(doc: MapDoc, kindOf: (ref: string) => string | undefined) {
-  const key = `${doc.id}:${hashString(JSON.stringify(doc))}:${hashString(doc.nodes.map((n) => kindOf(n) ?? '').join(','))}`;
+  const key = `${doc.id}:${hashString(JSON.stringify(doc))}:${hashString(mapNodes(doc).map((n) => kindOf(n) ?? '').join(','))}`;
   const [state, setState] = useState<{ key: string; layout?: MapLayout; error?: string }>(() => ({ key, layout: cache.get(key) }));
   useEffect(() => {
     if (cache.has(key)) { setState({ key, layout: cache.get(key) }); return; }
@@ -113,6 +113,13 @@ function useLayout(doc: MapDoc, kindOf: (ref: string) => string | undefined) {
 }
 
 export default function MapView(props: RendererProps) {
+  const doc = props.reply.view as MapDoc;
+  // A view whose `nodes` is missing or unusable (it has schema problems) has nothing to lay out.
+  if (!mapNodes(doc).length) return <EmptyState icon={TriangleAlert} title="This map shows no elements">{props.reply.status.problems.length ? 'Its problems are listed above.' : 'Its nodes list is empty.'}</EmptyState>;
+  return <MapCanvas {...props} />;
+}
+
+function MapCanvas(props: RendererProps) {
   const doc = props.reply.view as MapDoc;
   const kindOf = (ref: string) => props.docs.get(ref)?.kind;
   const { layout, error } = useLayout(doc, kindOf);
@@ -133,15 +140,14 @@ export default function MapView(props: RendererProps) {
     if (!layout) return [];
     const focus = new Set([hovered, props.selected].filter(Boolean));
     return layout.edges.map((e): Edge<EdgeData> => {
-      const src = doc.edges![e.index];
-      const active = focus.has(e.from) || focus.has(e.to);
-      return { id: e.id, source: e.from, target: e.to, type: 'atlas', className: active ? 'is-active' : undefined, zIndex: active ? 15 : 10, data: { points: e.points, label: src.label, technology: src.technology, box: e.label, active }, selectable: false, focusable: false };
+      const { from, to, label, technology } = e.edge;
+      const active = focus.has(from) || focus.has(to);
+      return { id: e.id, source: from, target: to, type: 'atlas', className: active ? 'is-active' : undefined, zIndex: active ? 15 : 10, data: { points: e.points, label: str(label) || undefined, technology: str(technology) || undefined, box: e.label, active }, selectable: false, focusable: false };
     });
-  }, [layout, hovered, props.selected, doc]);
+  }, [layout, hovered, props.selected]);
 
   if (error) return <EmptyState icon={TriangleAlert} title="This map could not be laid out">{error}</EmptyState>;
   if (!layout) return <div className="atlas-stage flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Laying out…</div>;
-  if (!doc.nodes.length) return <EmptyState icon={TriangleAlert} title="This map shows no elements" />;
 
   return (
     <ReactFlowProvider>

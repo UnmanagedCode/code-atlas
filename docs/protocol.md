@@ -121,7 +121,7 @@ The viewer's read-only routes (`restHandler`, `src/http/rest.js`). Each calls `s
 
 Served from `frontend/dist` (`serveAsset`, `src/http/static.js`):
 
-- `/` is `index.html`; any other path must match `ASSET_RE` (`index.html`, `assets/*`, `toolkit/*`; `.js`, `.css`, `.html`, `.svg`, `.woff`, `.woff2`; never a `.map`), else 404. There is no SPA fallback: the viewer's state is its query string.
+- `/` is `index.html`; any other path must match `ASSET_RE`, else 404: a file at the dist root (`index.html`, and what `frontend/public/` holds, such as `theme-init.js`), in `assets/` or in `toolkit/`, ending `.js`, `.css`, `.html`, `.svg`, `.woff` or `.woff2`; never a `.map`. There is no SPA fallback: the viewer's state is its query string.
 - Every file is resolved with `realpath` and must stay inside the real dist directory (a symlink out of it is 404).
 - `cache-control: no-cache`. Unbuilt (no `index.html`), an HTML name answers a plain-text 503 saying to build; other names are 404, so `pluginBridge.js` and `pluginTheme.css` 404 standalone as cc's contract asks.
 

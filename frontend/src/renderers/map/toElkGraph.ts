@@ -1,6 +1,6 @@
 // A map view as an ELK graph, and ELK's answer as absolute boxes and polylines. Pure; the layout itself runs in a worker.
 import type { ElkExtendedEdge, ElkLabel, ElkNode } from 'elkjs/lib/elk-api.js';
-import type { Group, MapDoc } from '@/lib/types';
+import type { Edge, Group, MapDoc } from '@/lib/types';
 
 export const NODE_W = 224;
 export const NODE_H = 60;
@@ -35,28 +35,42 @@ export function labelSize(label: string | undefined, technology: string | undefi
   return { width: Math.min(LABEL_MAX_W, Math.ceil(longest * LABEL_FONT_W) + 18), height: label && technology ? 36 : 22 };
 }
 
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const list = <T,>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []);
+
+/** The map's node refs, or none when the stored view lacks a usable `nodes` list (a view with schema problems). */
+export const mapNodes = (doc: MapDoc): string[] => [...new Set(list(doc.nodes).filter((n): n is string => typeof n === 'string'))];
+
+/**
+ * The edge for ELK edge id `e<n>`: `n` is the edge's index in the stored `edges` list, so a dropped edge (an endpoint
+ * that is not a node) never shifts the others.
+ */
+export const edgeIdOf = (index: number) => `e${index}`;
+export const edgeIndexOf = (id: string) => Number(id.slice(1));
+
 export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefined): ElkNode {
-  const nodes = doc.nodes ?? [];
+  const nodes = mapNodes(doc);
   const leaf = (ref: string): ElkNode => ({ id: ref, width: NODE_W, height: kindOf(ref) === 'store' ? STORE_H : NODE_H });
   const grouped = new Set<string>();
   const group = (g: Group): ElkNode => {
-    const members = (g.members ?? []).filter((m) => nodes.includes(m));
+    const members = list(g.members).filter((m) => nodes.includes(m) && !grouped.has(m));
     members.forEach((m) => grouped.add(m));
     return {
       id: `${GROUP_PREFIX}${g.id}`,
       layoutOptions: { 'elk.padding': GROUP_PADDING },
-      children: [...members.map(leaf), ...(g.groups ?? []).map(group)],
+      children: [...members.map(leaf), ...list(g.groups).filter(isObj).map(group)],
     };
   };
-  const groups = (doc.groups ?? []).map(group);
-  const edges: ElkExtendedEdge[] = (doc.edges ?? [])
-    .filter((e) => nodes.includes(e.from) && nodes.includes(e.to))
-    .map((e, i) => ({
-      id: `e${i}`,
+  const groups = list(doc.groups).filter(isObj).map(group);
+  const edges: ElkExtendedEdge[] = list(doc.edges)
+    .map((e, i) => [e, i] as const)
+    .filter(([e]) => isObj(e) && nodes.includes(e.from) && nodes.includes(e.to))
+    .map(([e, i]) => ({
+      id: edgeIdOf(i),
       sources: [e.from],
       targets: [e.to],
       // ELK skips a label with empty text, so a technology-only edge names its technology.
-      ...(e.label || e.technology ? { labels: [{ id: `e${i}-label`, text: e.label || e.technology || '', ...labelSize(e.label, e.technology) }] } : {}),
+      ...(e.label || e.technology ? { labels: [{ id: `${edgeIdOf(i)}-label`, text: e.label || e.technology || '', ...labelSize(e.label, e.technology) }] } : {}),
     }));
   return {
     id: 'root',
@@ -68,14 +82,15 @@ export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefi
 
 export interface LaidNode { id: string; x: number; y: number; width: number; height: number }
 export interface LaidGroup extends LaidNode { group: Group; depth: number }
-export interface LaidEdge { id: string; from: string; to: string; points: [number, number][]; label: { x: number; y: number; width: number; height: number } | null; index: number }
+/** `edge` is the stored edge this one draws. */
+export interface LaidEdge { id: string; edge: Edge; points: [number, number][]; label: { x: number; y: number; width: number; height: number } | null }
 export interface MapLayout { nodes: LaidNode[]; groups: LaidGroup[]; edges: LaidEdge[]; width: number; height: number }
 
 /** ELK's laid-out graph as absolute coordinates. Edge sections are relative to the edge's `container`. */
 export function fromElk(root: ElkNode, doc: MapDoc): MapLayout {
   const groupsById = new Map<string, Group>();
-  const walkGroups = (gs: Group[] | undefined) => gs?.forEach((g) => { groupsById.set(`${GROUP_PREFIX}${g.id}`, g); walkGroups(g.groups); });
-  walkGroups(doc.groups);
+  const walkGroups = (gs: Group[] | undefined) => gs?.forEach((g) => { groupsById.set(`${GROUP_PREFIX}${g.id}`, g); walkGroups(list(g.groups).filter(isObj)); });
+  walkGroups(list(doc.groups).filter(isObj));
   const offset = new Map<string, [number, number]>([['root', [0, 0]]]);
   const nodes: LaidNode[] = [];
   const groups: LaidGroup[] = [];
@@ -92,9 +107,8 @@ export function fromElk(root: ElkNode, doc: MapDoc): MapLayout {
     }
   };
   walk(root, 0, 0, 0);
-  const docEdges = (doc.edges ?? []).filter((e) => doc.nodes.includes(e.from) && doc.nodes.includes(e.to));
   const edges: LaidEdge[] = ((root.edges ?? []) as ElkExtendedEdge[]).map((e) => {
-    const index = Number(e.id.slice(1));
+    const edge = list(doc.edges)[edgeIndexOf(e.id)];
     const [ox, oy] = offset.get(e.container ?? 'root') ?? [0, 0];
     const points: [number, number][] = [];
     for (const s of e.sections ?? []) {
@@ -104,7 +118,7 @@ export function fromElk(root: ElkNode, doc: MapDoc): MapLayout {
     }
     const l = (e.labels as ElkLabel[] | undefined)?.[0];
     return {
-      id: e.id, index, from: docEdges[index].from, to: docEdges[index].to, points: orthogonal(points),
+      id: e.id, edge, points: orthogonal(points),
       label: l ? { x: ox + (l.x ?? 0), y: oy + (l.y ?? 0), width: l.width ?? 0, height: l.height ?? 0 } : null,
     };
   });

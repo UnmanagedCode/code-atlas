@@ -10,6 +10,7 @@ import { mkTmp, startApp, write } from './_fixtures.js';
 function dist(t) {
   const dir = mkTmp(t);
   write(dir, 'index.html', '<!doctype html><title>Code Atlas</title>');
+  write(dir, 'theme-init.js', '(function () {})();');
   write(dir, 'assets/a-1.js', 'console.log(1)');
   write(dir, 'assets/elk-worker.min-AbC1.js', 'x');
   write(dir, 'assets/a-1.js.map', '{}');
@@ -19,14 +20,14 @@ function dist(t) {
   return dir;
 }
 
-test('/ is index.html under the viewer CSP; assets get their MIME types', async (t) => {
+test('/ is index.html under the viewer CSP; root files such as theme-init.js and assets get their MIME types', async (t) => {
   const app = await startApp(t, { distDir: dist(t) });
   const home = await app.raw('GET', '/');
   assert.equal(home.status, 200);
   assert.equal(home.headers.get('content-type'), 'text/html; charset=utf-8');
   assert.equal(home.headers.get('content-security-policy'), VIEWER_CSP);
   assert.equal(home.headers.get('cache-control'), 'no-cache');
-  for (const [p, type] of [['/assets/a-1.js', 'text/javascript; charset=utf-8'], ['/assets/elk-worker.min-AbC1.js', 'text/javascript; charset=utf-8'], ['/assets/a-1.css', 'text/css; charset=utf-8'], ['/toolkit/atlas.js', 'text/javascript; charset=utf-8'], ['/toolkit/atlas.css', 'text/css; charset=utf-8']]) {
+  for (const [p, type] of [['/theme-init.js', 'text/javascript; charset=utf-8'], ['/assets/a-1.js', 'text/javascript; charset=utf-8'], ['/assets/elk-worker.min-AbC1.js', 'text/javascript; charset=utf-8'], ['/assets/a-1.css', 'text/css; charset=utf-8'], ['/toolkit/atlas.js', 'text/javascript; charset=utf-8'], ['/toolkit/atlas.css', 'text/css; charset=utf-8']]) {
     const r = await app.raw('GET', p);
     assert.equal(r.status, 200, p);
     assert.equal(r.headers.get('content-type'), type, p);

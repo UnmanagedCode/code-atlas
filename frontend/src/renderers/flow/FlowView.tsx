@@ -5,6 +5,7 @@ import { NodeBox } from '@/components/NodeBox';
 import { ZoomStage } from '@/components/ZoomStage';
 import { formatAnchor } from '@shared/model/anchorString.js';
 import type { AnchorStatus, FlowDoc, Step } from '@/lib/types';
+import { str } from '@/lib/utils';
 import { isStale, STATUS_INFO } from '@/theme/status';
 import type { RendererProps } from '../types';
 import { LANE, SEQ, layoutFlow, type SequenceLayout, type SwimlaneLayout } from './layoutFlow';
@@ -30,11 +31,12 @@ const dash = (s: Step) => (s.kind === 'reply' ? '5 4' : undefined);
 
 /** A step's label: plain text, or a code link with a stale badge when the step is anchored. */
 function StepLabel({ step, anchor }: { step: Step; anchor: AnchorStatus | null }) {
+  const label = str(step.label);
   const stale = anchor && isStale(anchor.status);
   const body = anchor?.editorLink ? (
-    <a href={anchor.editorLink} className="atlas-link" data-atlas-status={anchor.status} title={`${anchor.ref}: open in the code editor`}>{step.label}</a>
+    <a href={anchor.editorLink} className="atlas-link" data-atlas-status={anchor.status} title={`${anchor.ref}: open in the code editor`}>{label}</a>
   ) : (
-    <span title={anchor ? `${anchor.ref}: ${anchor.reason ?? anchor.status}` : undefined}>{step.label}</span>
+    <span title={anchor ? `${anchor.ref}: ${anchor.reason ?? anchor.status}` : undefined}>{label}</span>
   );
   return (
     <>
@@ -45,7 +47,7 @@ function StepLabel({ step, anchor }: { step: Step; anchor: AnchorStatus | null }
 }
 
 function useStepAnchors(doc: FlowDoc, anchors: AnchorStatus[]) {
-  return useMemo(() => doc.steps.map((s, i) => (s.anchor ? anchors.find((a) => a.owner.step === i) ?? anchors.find((a) => a.ref === formatAnchor(s.anchor!)) ?? null : null)), [doc, anchors]);
+  return useMemo(() => (Array.isArray(doc.steps) ? doc.steps : []).map((s, i) => (s?.anchor ? anchors.find((a) => a.owner.step === i) ?? anchors.find((a) => a.ref === formatAnchor(s.anchor!)) ?? null : null)), [doc, anchors]);
 }
 
 export function FlowView(props: RendererProps) {
@@ -100,7 +102,7 @@ function Sequence({ layout, stepAnchors, ...props }: { layout: SequenceLayout; s
           style={s.self ? { left: s.labelX, top: s.labelY, transform: 'translate(0, -50%)', textAlign: 'left', maxWidth: SEQ.COL - SEQ.SELF_W - 20 } : { left: s.labelX, top: s.labelY, maxWidth: Math.max(120, Math.abs(s.x2 - s.x1) - 24) }}
         >
           <span className="block truncate"><StepLabel step={s.step} anchor={stepAnchors[s.index]} /></span>
-          {s.step.note && <span className="atlas-flow-note truncate">{s.step.note}</span>}
+          {str(s.step.note) && <span className="atlas-flow-note truncate">{str(s.step.note)}</span>}
         </div>
       ))}
     </>
@@ -129,7 +131,7 @@ function Swimlanes({ layout, stepAnchors, ...props }: { layout: SwimlaneLayout; 
         const kind = props.docs.get(c.step.from)?.kind;
         const self = c.step.from === c.step.to;
         return (
-          <div key={c.index} className="atlas-flow-card" data-step-kind={c.step.kind ?? 'sync'} title={c.step.note} style={{ left: c.x, top: c.y, width: c.w, height: c.h, ['--atlas-kind' as string]: kind ? `var(--atlas-kind-${kind})` : undefined }}>
+          <div key={c.index} className="atlas-flow-card" data-step-kind={c.step.kind ?? 'sync'} title={str(c.step.note) || undefined} style={{ left: c.x, top: c.y, width: c.w, height: c.h, ['--atlas-kind' as string]: kind ? `var(--atlas-kind-${kind})` : undefined }}>
             <div className="flex min-w-0 items-start gap-1.5">
               <span className="mt-px flex size-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9.5px] font-bold text-primary-foreground">{c.index + 1}</span>
               <span className="line-clamp-2 min-w-0"><StepLabel step={c.step} anchor={stepAnchors[c.index]} /></span>

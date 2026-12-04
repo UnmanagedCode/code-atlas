@@ -128,7 +128,3 @@ export function useRoute(onArrive?: () => void): Route {
   const search = useSyncExternalStore(subscribe, () => location.search);
   return parseRoute(normalise(search) ?? search);
 }
-
-/** A primary click with no modifier: the only click a link handles itself. */
-export const isPlainClick = (e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean =>
-  e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;

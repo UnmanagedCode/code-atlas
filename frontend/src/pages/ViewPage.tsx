@@ -5,6 +5,7 @@ import { Inspector, anchorRows, type InspectorData } from '@/components/Inspecto
 import { LegendContent } from '@/components/Legend';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TierIcon } from '@/components/TierIcon';
+import { ViewProblems } from '@/components/ViewProblems';
 import { activateElement, drill, select } from '@/lib/activate';
 import { viewContext } from '@/lib/context';
 import { TIER_LABEL, tierKey, viewsShowing } from '@/lib/derive';
@@ -91,6 +92,7 @@ function LoadedView({ target, read, check, reply, selected, nav }: { target: Tar
         </div>
         {doc?.description && <p className="mt-1 line-clamp-2 max-w-4xl text-sm text-muted-foreground">{doc.description}</p>}
       </div>
+      {doc && <ViewProblems problems={reply.status.problems} />}
       <div className="relative min-h-0 flex-1">
         {!doc ? (
           <div className="h-full overflow-y-auto">

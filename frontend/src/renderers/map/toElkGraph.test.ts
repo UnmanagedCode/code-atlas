@@ -54,4 +54,19 @@ describe('toElkGraph', () => {
     expect(orthogonal([[0, 0], [40, 100], [40, 100], [80, 100]])).toEqual([[0, 0], [0, 50], [40, 50], [40, 100], [80, 100]]);
     for (const [a, b] of orthogonal([[0, 0], [40, 100]]).map((p, i, all) => [p, all[i + 1]]).slice(0, -1)) expect(a[0] === b[0] || a[1] === b[1]).toBe(true);
   });
+
+  it('an edge dropped for a non-node endpoint does not shift the edges after it', () => {
+    const doc: MapDoc = { id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['ui', 'api'], edges: [{ from: 'ghost', to: 'api' }, { from: 'ui', to: 'api', label: 'POST' }] };
+    const g = toElkGraph(doc, () => undefined);
+    expect(g.edges!.map((e) => e.id)).toEqual(['e1']);
+    const laid: ElkNode = { ...g, edges: [{ ...(g.edges![0] as object), sections: [{ id: 's', startPoint: { x: 0, y: 0 }, endPoint: { x: 0, y: 50 } }] } as never] };
+    expect(fromElk(laid, doc).edges[0].edge).toBe(doc.edges![1]);
+  });
+
+  it('a map without usable lists lays out nothing instead of throwing', () => {
+    const broken = { id: 'm', title: 'M', tier: 'schema', type: 'map', groups: [null], edges: [null, { from: 'a' }] } as unknown as MapDoc;
+    const g = toElkGraph(broken, () => undefined);
+    expect(g.children).toEqual([]);
+    expect(g.edges).toEqual([]);
+  });
 });

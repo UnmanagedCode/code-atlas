@@ -2,7 +2,7 @@
 // classes from the toolkit.
 import type { ElementInfo } from '@/lib/context';
 import type { ElementDoc } from '@/lib/types';
-import { cn } from '@/lib/utils';
+import { cn, str } from '@/lib/utils';
 import { kindLabel } from '@/theme/kinds';
 import { isStale, STATUS_INFO } from '@/theme/status';
 
@@ -24,8 +24,8 @@ const badged = (s: string | undefined) => !!s && (isStale(s) || s === 'unreachab
 export function NodeBox({ ref_, info, doc, size, fixed, selected, drillTitle, onActivate, className }: Props) {
   const ghost = !doc;
   const status = info?.status;
-  const meta = ghost ? (status === 'unreachable' ? 'project unreachable' : 'missing element') : [kindLabel(doc.kind), doc.technology].filter(Boolean).join(' · ');
-  const name = doc?.name ?? ref_;
+  const meta = ghost ? (status === 'unreachable' ? 'project unreachable' : 'missing element') : [kindLabel(doc.kind), str(doc.technology)].filter(Boolean).join(' · ');
+  const name = str(doc?.name) || ref_;
   const activate = onActivate ? () => onActivate(ref_) : undefined;
   const hint = info?.drill ? `Opens ${drillTitle ?? info.drill.view}` : info?.primary?.editorLink ? 'Opens its code' : undefined;
   return (

@@ -31,4 +31,7 @@ export function hashString(s: string): string {
   return (h >>> 0).toString(36);
 }
 
+/** `v` when it is a string, else '' (a stored document may break the schema; render nothing rather than crash). */
+export const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
