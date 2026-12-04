@@ -9,24 +9,24 @@
     --atlas-kind-actor: var(--primary);
     --atlas-kind-ui: var(--info);
     --atlas-kind-service: var(--plan);
-    --atlas-kind-module: color-mix(in oklch, var(--info) 30%, var(--muted-foreground));
-    --atlas-kind-store: color-mix(in oklch, var(--info) 50%, var(--success));
-    --atlas-kind-queue: color-mix(in oklch, var(--plan) 50%, var(--primary));
+    --atlas-kind-module: color-mix(in oklab, var(--info) 30%, var(--muted-foreground));
+    --atlas-kind-store: color-mix(in oklab, var(--info) 50%, var(--success));
+    --atlas-kind-queue: color-mix(in oklab, var(--plan) 50%, var(--primary));
     --atlas-kind-external: var(--muted-foreground);
 
     /* Per status (VIEW_STATUSES, src/anchors/drift.js). */
     --atlas-status-invalid: var(--destructive);
     --atlas-status-missing: var(--destructive);
-    --atlas-status-ambiguous: color-mix(in oklch, var(--destructive) 45%, var(--warning));
+    --atlas-status-ambiguous: color-mix(in oklab, var(--destructive) 45%, var(--warning));
     --atlas-status-changed: var(--warning);
     --atlas-status-unreachable: var(--muted-foreground);
     --atlas-status-unsupported: var(--muted-foreground);
     --atlas-status-unverified: var(--muted-foreground);
     --atlas-status-ok: var(--success);
 
-    --atlas-edge: color-mix(in oklch, var(--muted-foreground) 70%, var(--background));
-    --atlas-group-stroke: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
-    --atlas-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 8%, transparent), 0 2px 8px -2px color-mix(in oklch, var(--foreground) 8%, transparent);
+    --atlas-edge: color-mix(in oklab, var(--muted-foreground) 70%, var(--background));
+    --atlas-group-stroke: color-mix(in oklab, var(--muted-foreground) 38%, transparent);
+    --atlas-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 8%, transparent), 0 2px 8px -2px color-mix(in oklab, var(--foreground) 8%, transparent);
     --atlas-font: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
     --atlas-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -70,10 +70,10 @@
     box-sizing: border-box;
     height: 18px;
     padding: 0 7px 0 5px;
-    border: 1px solid color-mix(in oklch, var(--atlas-status, var(--muted-foreground)) 70%, transparent);
+    border: 1px solid color-mix(in oklab, var(--atlas-status, var(--muted-foreground)) 70%, transparent);
     border-radius: 999px;
-    background: color-mix(in oklch, var(--atlas-status, var(--muted-foreground)) 16%, var(--card));
-    color: color-mix(in oklch, var(--atlas-status, var(--muted-foreground)) 62%, var(--foreground));
+    background: color-mix(in oklab, var(--atlas-status, var(--muted-foreground)) 16%, var(--card));
+    color: color-mix(in oklab, var(--atlas-status, var(--muted-foreground)) 62%, var(--foreground));
     font: 600 10.5px/1 var(--atlas-font);
     letter-spacing: 0.01em;
     white-space: nowrap;
@@ -108,9 +108,9 @@
   .atlas-node {
     --atlas-kind: var(--atlas-kind-module);
     --atlas-kind-glyph: var(--atlas-glyph-package);
-    --atlas-node-fill: color-mix(in oklch, var(--atlas-kind) 9%, var(--card));
-    --atlas-node-stroke: color-mix(in oklch, var(--atlas-kind) 50%, var(--border));
-    --atlas-icon-tile: color-mix(in oklch, var(--atlas-kind) 18%, var(--card));
+    --atlas-node-fill: color-mix(in oklab, var(--atlas-kind) 9%, var(--card));
+    --atlas-node-stroke: color-mix(in oklab, var(--atlas-kind) 50%, var(--border));
+    --atlas-icon-tile: color-mix(in oklab, var(--atlas-kind) 18%, var(--card));
     --atlas-tile-left: 9px;
     --atlas-tile: 28px;
     position: relative;
@@ -175,7 +175,7 @@
   .atlas-node[data-kind='ui'] {
     --atlas-kind: var(--atlas-kind-ui);
     --atlas-kind-glyph: var(--atlas-glyph-app-window);
-    border-top: 7px solid color-mix(in oklch, var(--atlas-kind) 75%, var(--card));
+    border-top: 7px solid color-mix(in oklab, var(--atlas-kind) 75%, var(--card));
     border-radius: 8px;
     padding-top: 4px;
   }
@@ -206,13 +206,17 @@
   .atlas-node[data-kind='store'] {
     --atlas-kind: var(--atlas-kind-store);
     --atlas-kind-glyph: var(--atlas-glyph-database);
+    --atlas-cap: 11px;
     border-radius: 50% / 13px;
     padding-top: 22px;
     padding-bottom: 10px;
-    /* The cylinder's top rim: the lower arc of the top ellipse, over a tinted cap. */
-    background-image: radial-gradient(50% 12px at 50% 12px, var(--atlas-icon-tile) calc(100% - 1.5px), var(--atlas-node-stroke) calc(100% - 1.5px), var(--atlas-node-stroke) 100%, transparent 100%);
-    background-size: 100% 25px;
-    background-position: 0 -1px;
+    /* The cylinder's top: a tinted cap closed by the lower arc of the top ellipse. Only the lower arc is drawn, so it
+       never meets the curved border. */
+    background-image:
+      radial-gradient(50% var(--atlas-cap) at 50% 0, var(--atlas-icon-tile) calc(100% - 1.5px), var(--atlas-node-stroke) calc(100% - 1.5px), var(--atlas-node-stroke) 100%, transparent calc(100% + 0.5px)),
+      linear-gradient(var(--atlas-icon-tile), var(--atlas-icon-tile));
+    background-size: 100% calc(var(--atlas-cap) + 2px), 100% var(--atlas-cap);
+    background-position: 0 var(--atlas-cap), 0 0;
     background-repeat: no-repeat;
   }
   .atlas-node[data-kind='store']::before, .atlas-node[data-kind='store']::after { margin-top: calc(var(--atlas-tile) / -2 + 6px); }
@@ -232,7 +236,7 @@
   .atlas-node[data-kind='external'] {
     --atlas-kind: var(--atlas-kind-external);
     --atlas-kind-glyph: var(--atlas-glyph-globe);
-    --atlas-node-fill: color-mix(in oklch, var(--muted) 70%, var(--card));
+    --atlas-node-fill: color-mix(in oklab, var(--muted) 70%, var(--card));
     border-style: dashed;
     box-shadow: none;
   }
@@ -249,14 +253,14 @@
   .atlas-node[data-size='sm']::after { mask-size: 12px 12px; }
   .atlas-node[data-size='sm'][data-kind='service'] { --atlas-tile-left: 9px; box-shadow: inset 3px 0 0 var(--atlas-kind), var(--atlas-shadow); }
   .atlas-node[data-size='sm'][data-kind='module'] { --atlas-tile-left: 11px; background-size: 6px 4px, 6px 4px; background-position: 0 calc(50% - 5px), 0 calc(50% + 5px); }
-  .atlas-node[data-size='sm'][data-kind='store'] { border-radius: 50% / 8px; padding-top: 12px; padding-bottom: 5px; background-image: radial-gradient(50% 7px at 50% 7px, var(--atlas-icon-tile) calc(100% - 1.5px), var(--atlas-node-stroke) calc(100% - 1.5px), var(--atlas-node-stroke) 100%, transparent 100%); background-size: 100% 15px; }
+  .atlas-node[data-size='sm'][data-kind='store'] { --atlas-cap: 6px; border-radius: 50% / 8px; padding-top: 12px; padding-bottom: 5px; }
   .atlas-node[data-size='sm'][data-kind='store']::before, .atlas-node[data-size='sm'][data-kind='store']::after { margin-top: calc(var(--atlas-tile) / -2 + 3px); }
   .atlas-node[data-size='sm'][data-kind='queue'] { padding-right: 22px; background-size: 15px 100%; background-image: radial-gradient(7px 50% at 50% 50%, var(--atlas-icon-tile) calc(100% - 1.5px), var(--atlas-node-stroke) calc(100% - 1.5px), var(--atlas-node-stroke) 100%, transparent 100%); }
   .atlas-node[data-size='sm'][data-kind='ui'] { border-top-width: 5px; padding-top: 3px; }
 
   /* Status on a node: stale ones get an outline and a corner badge; the rest stay calm on diagrams. */
   .atlas-node[data-atlas-status='missing'], .atlas-node[data-atlas-status='ambiguous'], .atlas-node[data-atlas-status='changed'], .atlas-node[data-atlas-status='invalid'] {
-    outline: 2px solid color-mix(in oklch, var(--atlas-status) 80%, transparent);
+    outline: 2px solid color-mix(in oklab, var(--atlas-status) 80%, transparent);
     outline-offset: 2px;
   }
   .atlas-node > .atlas-badge {
@@ -264,13 +268,13 @@
     top: -10px;
     right: -8px;
     z-index: 1;
-    box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 12%, transparent);
+    box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent);
   }
   /* An element a view shows that does not exist. */
   .atlas-node[data-ghost] {
     --atlas-kind: var(--destructive);
     --atlas-kind-glyph: var(--atlas-glyph-unlink);
-    --atlas-node-fill: color-mix(in oklch, var(--destructive) 5%, var(--card));
+    --atlas-node-fill: color-mix(in oklab, var(--destructive) 5%, var(--card));
     border-style: dashed;
     box-shadow: none;
     background-image: none;
@@ -279,13 +283,15 @@
 
   /* Drillable: a layers glyph in the bottom-right corner. */
   .atlas-node[data-drill] { padding-right: 26px; }
+  .atlas-node[data-drill][data-size='sm'] { padding-right: 24px; }
+  .atlas-node[data-drill][data-size='sm'] > .atlas-drill { bottom: calc(50% - 6.5px); }
   .atlas-node[data-drill] > .atlas-drill {
     position: absolute;
     right: 7px;
     bottom: 6px;
     width: 13px;
     height: 13px;
-    background: color-mix(in oklch, var(--atlas-kind) 80%, var(--foreground));
+    background: color-mix(in oklab, var(--atlas-kind) 80%, var(--foreground));
     mask: var(--atlas-glyph-layers) center / contain no-repeat;
   }
 
@@ -320,7 +326,7 @@
     color: var(--foreground);
     font: 500 11px/1.35 var(--atlas-font);
     text-align: center;
-    box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 5%, transparent);
+    box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 5%, transparent);
   }
   .atlas-edge-tech { display: block; color: var(--muted-foreground); font-weight: 450; font-size: 10.5px; }
 
@@ -330,12 +336,12 @@
     padding: 34px 16px 16px;
     border: 1.5px dashed var(--atlas-group-stroke);
     border-radius: 14px;
-    background: color-mix(in oklch, var(--muted) 35%, transparent);
+    background: color-mix(in oklab, var(--muted) 35%, transparent);
   }
   .atlas-group[data-kind='layer'] {
     border-color: transparent;
     border-radius: 10px;
-    background: color-mix(in oklch, var(--muted) 70%, transparent);
+    background: color-mix(in oklab, var(--muted) 70%, transparent);
   }
   .atlas-group-label {
     position: absolute;

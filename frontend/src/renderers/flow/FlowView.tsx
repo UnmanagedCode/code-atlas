@@ -9,8 +9,8 @@ import { isStale, STATUS_INFO } from '@/theme/status';
 import type { RendererProps } from '../types';
 import { LANE, SEQ, layoutFlow, type SequenceLayout, type SwimlaneLayout } from './layoutFlow';
 
-const LINE = 'color-mix(in oklch, var(--foreground) 55%, var(--background))';
-const LIFE = 'color-mix(in oklch, var(--muted-foreground) 40%, transparent)';
+const LINE = 'color-mix(in oklab, var(--foreground) 55%, var(--background))';
+const LIFE = 'color-mix(in oklab, var(--muted-foreground) 40%, transparent)';
 
 function Markers() {
   return (
@@ -111,8 +111,9 @@ function Swimlanes({ layout, stepAnchors, ...props }: { layout: SwimlaneLayout; 
   const nameOf = (ref: string) => props.docs.get(ref)?.name ?? ref;
   return (
     <>
+      <div className="absolute inset-0 rounded-xl border bg-card/30 shadow-xs" />
       {layout.lanes.map((l, i) => (
-        <div key={l.ref} className="absolute right-0 left-0 border-b border-dashed" style={{ top: l.y, height: l.h, background: i % 2 === 0 ? 'color-mix(in oklch, var(--muted) 55%, transparent)' : 'color-mix(in oklch, var(--card) 40%, transparent)', borderColor: LIFE }}>
+        <div key={l.ref} className={`absolute right-0 left-0 ${i ? 'border-t border-dashed' : ''} ${i === 0 ? 'rounded-t-xl' : ''} ${i === layout.lanes.length - 1 ? 'rounded-b-xl' : ''}`} style={{ top: l.y, height: l.h, background: i % 2 === 0 ? 'color-mix(in oklab, var(--muted) 55%, transparent)' : 'transparent', borderColor: LIFE }}>
           <div className="absolute top-0 bottom-0 left-0 flex items-center border-r border-dashed px-3" style={{ width: LANE.LABEL_W, borderColor: LIFE }}>
             <NodeBox ref_={l.ref} info={props.ctx.elements[l.ref]} doc={props.docs.get(l.ref)} size="sm" selected={props.selected === l.ref} drillTitle={props.drillTitle(l.ref)} onActivate={props.onActivate} className="max-w-full" />
           </div>
@@ -133,7 +134,7 @@ function Swimlanes({ layout, stepAnchors, ...props }: { layout: SwimlaneLayout; 
               <span className="mt-px flex size-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9.5px] font-bold text-primary-foreground">{c.index + 1}</span>
               <span className="line-clamp-2 min-w-0"><StepLabel step={c.step} anchor={stepAnchors[c.index]} /></span>
             </div>
-            {!self && <div className="truncate pl-5.5 text-[11px] font-normal text-muted-foreground">→ {nameOf(c.step.to)}</div>}
+            {!self && <div className="truncate pl-5.5 text-[11px] leading-4 font-normal text-muted-foreground">→ {nameOf(c.step.to)}</div>}
           </div>
         );
       })}

@@ -71,8 +71,13 @@
   .atlas-map .react-flow__edge-path { stroke: var(--atlas-edge); stroke-width: 1.5; }
   .atlas-map .react-flow__edge.is-active .react-flow__edge-path { stroke: var(--primary); stroke-width: 2; }
   .atlas-map .react-flow__attribution { display: none; }
-  .atlas-map .atlas-node--fixed { width: 208px; max-width: none; height: 64px; }
-  .atlas-map .atlas-node--fixed[data-kind='store'] { height: 84px; }
+  .atlas-map .atlas-node--fixed { --atlas-tile: 32px; width: 224px; max-width: none; height: 60px; padding-left: calc(var(--atlas-tile-left) + var(--atlas-tile) + 11px); }
+  .atlas-map .atlas-node--fixed[data-kind='store'] { height: 80px; }
+  .atlas-map .atlas-node--fixed::after { mask-size: 18px 18px; }
+  .atlas-map .atlas-node--fixed .atlas-node-name { font-size: 15px; }
+  .atlas-map .atlas-node--fixed .atlas-node-meta { font-size: 12px; }
+  .atlas-map .atlas-edge { font-size: 12px; max-width: 220px; }
+  .atlas-map .atlas-edge-tech { font-size: 11.5px; }
   .atlas-map .atlas-group { width: 100%; height: 100%; padding: 0; }
   .atlas-map .react-flow__edgelabel-renderer .atlas-edge.is-active { border-color: var(--primary); }
 
@@ -86,11 +91,11 @@
   .atlas-sketch g[data-kind='queue'] { --atlas-kind: var(--atlas-kind-queue); }
   .atlas-sketch g[data-kind='external'] { --atlas-kind: var(--atlas-kind-external); }
   .atlas-sketch g[data-kind] :is(rect, path, polygon, circle, ellipse):not(.atlas-sketch-badge *) {
-    fill: color-mix(in oklch, var(--atlas-kind) 12%, var(--card)) !important;
-    stroke: color-mix(in oklch, var(--atlas-kind) 60%, var(--border)) !important;
+    fill: color-mix(in oklab, var(--atlas-kind) 12%, var(--card)) !important;
+    stroke: color-mix(in oklab, var(--atlas-kind) 60%, var(--border)) !important;
     stroke-width: 1.5px !important;
   }
-  .atlas-sketch .atlas-link { cursor: pointer; }
+  .atlas-sketch .atlas-link { cursor: pointer; color: inherit; text-decoration: none; }
   .atlas-sketch .atlas-link:hover :is(rect, path, polygon, circle, ellipse) { stroke: var(--primary) !important; }
   .atlas-sketch .atlas-link:focus-visible { outline: none; }
   .atlas-sketch .atlas-link:focus-visible :is(rect, path, polygon, circle, ellipse) { stroke: var(--primary) !important; stroke-width: 2.5px !important; }
@@ -123,7 +128,7 @@
     flex-direction: column;
     justify-content: space-between;
     padding: 7px 10px;
-    border: 1.5px solid color-mix(in oklch, var(--atlas-kind, var(--muted-foreground)) 55%, var(--border));
+    border: 1.5px solid color-mix(in oklab, var(--atlas-kind, var(--muted-foreground)) 55%, var(--border));
     border-radius: 8px;
     background: var(--card);
     box-shadow: var(--atlas-shadow);
@@ -132,5 +137,5 @@
     line-height: 1.3;
   }
   .atlas-flow-card[data-step-kind='async'] { border-style: dashed; }
-  .atlas-flow-card[data-step-kind='reply'] { border-style: dotted; background: color-mix(in oklch, var(--muted) 60%, var(--card)); }
+  .atlas-flow-card[data-step-kind='reply'] { border-style: dotted; background: color-mix(in oklab, var(--muted) 60%, var(--card)); }
 }

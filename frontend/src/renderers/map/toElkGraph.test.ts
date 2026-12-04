@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ElkNode } from 'elkjs/lib/elk-api.js';
 import type { MapDoc } from '@/lib/types';
-import { GROUP_PREFIX, LAYOUT_OPTIONS, NODE_H, STORE_H, fromElk, toElkGraph } from './toElkGraph';
+import { GROUP_PREFIX, LAYOUT_OPTIONS, NODE_H, STORE_H, fromElk, orthogonal, toElkGraph } from './toElkGraph';
 
 const map: MapDoc = {
   id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['ui', 'api', 'db', 'ext'],
@@ -42,11 +42,16 @@ describe('toElkGraph', () => {
     const laid: ElkNode = {
       id: 'root', width: 500, height: 300,
       children: [{ id: `${GROUP_PREFIX}sys`, x: 100, y: 50, width: 300, height: 200, children: [{ id: 'api', x: 20, y: 40, width: 208, height: 64 }] }, { id: 'ui', x: 0, y: 0, width: 208, height: 64 }],
-      edges: [{ id: 'e0', sources: ['ui'], targets: ['api'], container: `${GROUP_PREFIX}sys`, sections: [{ id: 's', startPoint: { x: -10, y: 0 }, endPoint: { x: 20, y: 72 }, bendPoints: [{ x: 0, y: 72 }] }] } as never],
+      edges: [{ id: 'e0', sources: ['ui'], targets: ['api'], container: `${GROUP_PREFIX}sys`, sections: [{ id: 's', startPoint: { x: -10, y: 0 }, endPoint: { x: 20, y: 72 }, bendPoints: [{ x: -10, y: 72 }] }] } as never],
     };
     const out = fromElk(laid, { ...map, nodes: ['ui', 'api'], groups: [{ id: 'sys', label: 'System', kind: 'boundary', members: ['api'] }], edges: [{ from: 'ui', to: 'api' }] });
     expect(out.nodes.find((n) => n.id === 'api')).toMatchObject({ x: 120, y: 90 });
     expect(out.groups[0]).toMatchObject({ x: 100, y: 50, depth: 0 });
-    expect(out.edges[0].points).toEqual([[90, 50], [100, 122], [120, 122]]);
+    expect(out.edges[0].points).toEqual([[90, 50], [90, 122], [120, 122]]);
+  });
+
+  it('orthogonal replaces a diagonal segment with a vertical-horizontal-vertical dog-leg', () => {
+    expect(orthogonal([[0, 0], [40, 100], [40, 100], [80, 100]])).toEqual([[0, 0], [0, 50], [40, 50], [40, 100], [80, 100]]);
+    for (const [a, b] of orthogonal([[0, 0], [40, 100]]).map((p, i, all) => [p, all[i + 1]]).slice(0, -1)) expect(a[0] === b[0] || a[1] === b[1]).toBe(true);
   });
 });

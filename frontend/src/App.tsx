@@ -133,6 +133,15 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
   );
 }
 
+function Unreachable({ name, reason, onRetry }: { name: string; reason: string; onRetry?: () => void }) {
+  return (
+    <EmptyState icon={CloudOff} title={`${name}'s machine can't be reached`} action={onRetry && <Button variant="outline" onClick={onRetry}>Try again</Button>}>
+      <p>Its atlas lives on that machine, so it shows again once the machine answers.</p>
+      <p className="mt-2 font-mono text-xs opacity-80">{reason}</p>
+    </EmptyState>
+  );
+}
+
 function Loading({ children }: { children: ReactNode }) {
   return <div className="flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />{children}</div>;
 }
@@ -147,13 +156,13 @@ function Main({ target }: { target: Target | null }) {
   const tk = targetKey(target);
   if (target.scope === 'project') {
     const row = state.atlases.data.projects.find((p) => p.name === target.project);
-    if (row?.unreachable) return <EmptyState icon={CloudOff} title={`${target.project}'s machine can't be reached`}>{row.unreachable}</EmptyState>;
+    if (row?.unreachable) return <Unreachable name={target.project} reason={row.unreachable} />;
   }
   const read = state.reads[tk];
   if (!read?.data) {
     if (read?.status === 'error') {
       const e = read.error!;
-      if (e.code === 'SYSTEM_UNREACHABLE' || e.code === 'TIMEOUT') return <EmptyState icon={CloudOff} title={`${atlasName(target)}'s machine can't be reached`}>{e.message}</EmptyState>;
+      if (e.code === 'SYSTEM_UNREACHABLE' || e.code === 'TIMEOUT') return <Unreachable name={atlasName(target)} reason={e.message} onRetry={() => void store.recheck(target, route.view)} />;
       return <EmptyState icon={OctagonAlert} tone="destructive" title="This atlas could not be read" action={<Button variant="outline" onClick={() => void store.recheck(target, route.view)}>Retry</Button>}>{e.message}</EmptyState>;
     }
     return <Loading>Reading the atlas…</Loading>;

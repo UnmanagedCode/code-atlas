@@ -44,7 +44,7 @@ export function KindTile({ kind, size = 32, className }: { kind: string | null |
     <span
       aria-hidden
       className={cn('inline-flex shrink-0 items-center justify-center', className)}
-      style={{ width: size, height: size, borderRadius: kind === 'actor' ? '50%' : 8, background: `color-mix(in oklch, ${colour} 18%, var(--card))` }}
+      style={{ width: size, height: size, borderRadius: kind === 'actor' ? '50%' : 8, background: `color-mix(in oklab, ${colour} 18%, var(--card))` }}
     >
       <KindGlyph kind={kind} style={{ width: size / 2, height: size / 2 }} />
     </span>

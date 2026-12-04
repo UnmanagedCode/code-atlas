@@ -2,35 +2,37 @@
 import type { ElkExtendedEdge, ElkLabel, ElkNode } from 'elkjs/lib/elk-api.js';
 import type { Group, MapDoc } from '@/lib/types';
 
-export const NODE_W = 208;
-export const NODE_H = 64;
-export const STORE_H = 84;
+export const NODE_W = 224;
+export const NODE_H = 60;
+export const STORE_H = 80;
 export const GROUP_PREFIX = 'group:';
 
-/** Fixed, so the same view always lays out the same. */
+/** Fixed, so the same view always lays out the same. Top-down: architecture maps are deep chains, which a wide screen fits better stacked. */
 export const LAYOUT_OPTIONS: Record<string, string> = {
   'elk.algorithm': 'layered',
-  'elk.direction': 'RIGHT',
+  'elk.direction': 'DOWN',
   'elk.edgeRouting': 'ORTHOGONAL',
   'elk.randomSeed': '1',
   'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
-  'elk.spacing.nodeNode': '40',
-  'elk.layered.spacing.nodeNodeBetweenLayers': '72',
-  'elk.layered.spacing.edgeNodeBetweenLayers': '28',
-  'elk.spacing.edgeLabel': '6',
+  'elk.spacing.nodeNode': '48',
+  'elk.layered.spacing.nodeNodeBetweenLayers': '36',
+  'elk.layered.spacing.edgeNodeBetweenLayers': '16',
+  'elk.spacing.componentComponent': '64',
+  'elk.spacing.edgeLabel': '4',
   'elk.edgeLabels.placement': 'CENTER',
+  'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
   'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
   'elk.layered.mergeEdges': 'false',
 };
-export const GROUP_PADDING = '[top=40,left=20,bottom=20,right=20]';
+export const GROUP_PADDING = '[top=36,left=20,bottom=20,right=20]';
 
-const LABEL_FONT_W = 6.3;
-const LABEL_MAX_W = 200;
+const LABEL_FONT_W = 6.9;
+const LABEL_MAX_W = 220;
 
 /** The size an edge label pill takes: one line for the label, a second for the technology. */
 export function labelSize(label: string | undefined, technology: string | undefined): { width: number; height: number } {
   const longest = Math.max((label ?? '').length, technology ? technology.length + 2 : 0);
-  return { width: Math.min(LABEL_MAX_W, Math.ceil(longest * LABEL_FONT_W) + 18), height: label && technology ? 34 : 20 };
+  return { width: Math.min(LABEL_MAX_W, Math.ceil(longest * LABEL_FONT_W) + 18), height: label && technology ? 36 : 22 };
 }
 
 export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefined): ElkNode {
@@ -53,7 +55,8 @@ export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefi
       id: `e${i}`,
       sources: [e.from],
       targets: [e.to],
-      ...(e.label || e.technology ? { labels: [{ id: `e${i}-label`, text: e.label ?? '', ...labelSize(e.label, e.technology) }] } : {}),
+      // ELK skips a label with empty text, so a technology-only edge names its technology.
+      ...(e.label || e.technology ? { labels: [{ id: `e${i}-label`, text: e.label || e.technology || '', ...labelSize(e.label, e.technology) }] } : {}),
     }));
   return {
     id: 'root',
@@ -101,11 +104,30 @@ export function fromElk(root: ElkNode, doc: MapDoc): MapLayout {
     }
     const l = (e.labels as ElkLabel[] | undefined)?.[0];
     return {
-      id: e.id, index, from: docEdges[index].from, to: docEdges[index].to, points,
+      id: e.id, index, from: docEdges[index].from, to: docEdges[index].to, points: orthogonal(points),
       label: l ? { x: ox + (l.x ?? 0), y: oy + (l.y ?? 0), width: l.width ?? 0, height: l.height ?? 0 } : null,
     };
   });
   return { nodes, groups, edges, width: root.width ?? 0, height: root.height ?? 0 };
+}
+
+/**
+ * `points` with every diagonal segment replaced by a vertical-horizontal-vertical dog-leg (ELK occasionally returns one
+ * for an edge that crosses a group boundary), and repeated points dropped.
+ */
+export function orthogonal(points: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const p of points) {
+    const prev = out[out.length - 1];
+    if (prev && prev[0] === p[0] && prev[1] === p[1]) continue;
+    if (prev && prev[0] !== p[0] && prev[1] !== p[1]) {
+      const midY = (prev[1] + p[1]) / 2;
+      if (Math.abs(prev[0] - p[0]) < 1) out[out.length - 1] = [p[0], prev[1]];
+      else out.push([prev[0], midY], [p[0], midY]);
+    }
+    out.push(p);
+  }
+  return out;
 }
 
 /** An orthogonal polyline with rounded corners (radius `r`, shrunk on short segments). */

@@ -1,4 +1,4 @@
-import { FolderGit2, GitBranch, Globe, Map as MapIcon } from 'lucide-react';
+import { CloudOff, FolderGit2, GitBranch, Globe, Map as MapIcon } from 'lucide-react';
 import { EmptyState } from '@/components/EmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { staleCount, summary } from '@/lib/derive';
@@ -8,7 +8,7 @@ import { plural } from '@/lib/utils';
 import { useApp } from '@/state/appContext';
 
 const HINT = (
-  <>Agents create one with <code className="rounded bg-muted px-1 font-mono text-xs">code-atlas__put_elements</code> and <code className="rounded bg-muted px-1 font-mono text-xs">code-atlas__put_view</code>.</>
+  <>Agents create one with <code className="rounded bg-muted px-1 font-mono text-xs whitespace-nowrap">code-atlas__put_elements</code> and <code className="rounded bg-muted px-1 font-mono text-xs whitespace-nowrap">code-atlas__put_view</code>.</>
 );
 export const NO_ATLAS_HINT = HINT;
 
@@ -38,7 +38,7 @@ function Card({ t, label, sub }: { t: Target; label: string; sub?: string }) {
             {s.errors > 0 && <span className="atlas-badge" data-status="invalid">{plural(s.errors, 'problem')}</span>}
           </>
         ) : read?.status === 'error' ? (
-          <span>{read.error?.message}</span>
+          <span className="inline-flex items-center gap-1.5"><CloudOff className="size-3.5" />{read.error?.code === 'SYSTEM_UNREACHABLE' || read.error?.code === 'TIMEOUT' ? "Its machine can't be reached" : "Can't be read"}</span>
         ) : (
           <><Skeleton className="h-3.5 w-14" /><Skeleton className="h-3.5 w-20" /></>
         )}

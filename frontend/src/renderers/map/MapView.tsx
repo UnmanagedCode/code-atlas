@@ -2,7 +2,7 @@
 // `.atlas-node` boxes; groups are boundary and layer containers. Not editable: the atlas is written by agents.
 import { BaseEdge, EdgeLabelRenderer, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from '@xyflow/react';
 import { Loader2, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { NodeBox } from '@/components/NodeBox';
 import { StageControls } from '@/components/ZoomStage';
@@ -22,9 +22,9 @@ function ElementNode({ data }: NodeProps<Node<ElementData>>) {
   const { ref, props, drillTitle } = data;
   return (
     <>
-      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <Handle type="target" position={Position.Top} isConnectable={false} />
       <NodeBox ref_={ref} info={props.ctx.elements[ref]} doc={props.docs.get(ref)} fixed selected={props.selected === ref} drillTitle={drillTitle} onActivate={props.onActivate} />
-      <Handle type="source" position={Position.Right} isConnectable={false} />
+      <Handle type="source" position={Position.Bottom} isConnectable={false} />
     </>
   );
 }
@@ -56,12 +56,43 @@ function AtlasEdge({ id, data }: EdgeProps<Edge<EdgeData>>) {
   );
 }
 
-const nodeTypes = { element: ElementNode, group: GroupNode };
+// Not React Flow's own `group` type, which brings its own border and fill.
+const nodeTypes = { element: ElementNode, atlasGroup: GroupNode };
 const edgeTypes = { atlas: AtlasEdge };
 
-function Controls() {
+const FIT_PAD = 48;
+
+/** The viewport that shows the whole layout centred with FIT_PAD around it, never above 100%. */
+function fitted(layout: MapLayout, el: HTMLElement) {
+  const cw = el.clientWidth;
+  const ch = el.clientHeight;
+  const zoom = Math.max(0.15, Math.min(1, (cw - FIT_PAD * 2) / layout.width, (ch - FIT_PAD * 2) / layout.height));
+  return { zoom, x: (cw - layout.width * zoom) / 2, y: Math.max(FIT_PAD, (ch - layout.height * zoom) / 2) };
+}
+
+/** Fits on first show and on every resize until the user pans or zooms; the controls zoom or re-fit. */
+function Controls({ layout, box }: { layout: MapLayout; box: React.RefObject<HTMLDivElement | null> }) {
   const rf = useReactFlow();
-  return <StageControls onZoomIn={() => rf.zoomIn({ duration: 150 })} onZoomOut={() => rf.zoomOut({ duration: 150 })} onFit={() => rf.fitView({ padding: 0.12, maxZoom: 1, duration: 200 })} />;
+  const touched = useRef(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => { if (!touched.current) void rf.setViewport(fitted(layout, el)); };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    const touch = () => { touched.current = true; };
+    el.addEventListener('wheel', touch, { passive: true });
+    el.addEventListener('pointerdown', touch);
+    return () => { ro.disconnect(); el.removeEventListener('wheel', touch); el.removeEventListener('pointerdown', touch); };
+  }, [layout, rf, box]);
+  return (
+    <StageControls
+      onZoomIn={() => { touched.current = true; void rf.zoomIn({ duration: 150 }); }}
+      onZoomOut={() => { touched.current = true; void rf.zoomOut({ duration: 150 }); }}
+      onFit={() => { touched.current = false; if (box.current) void rf.setViewport(fitted(layout, box.current), { duration: 200 }); }}
+    />
+  );
 }
 
 function useLayout(doc: MapDoc, kindOf: (ref: string) => string | undefined) {
@@ -86,11 +117,12 @@ export default function MapView(props: RendererProps) {
   const kindOf = (ref: string) => props.docs.get(ref)?.kind;
   const { layout, error } = useLayout(doc, kindOf);
   const [hovered, setHovered] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
 
   const nodes = useMemo<Node[]>(() => {
     if (!layout) return [];
     return [
-      ...layout.groups.map((g): Node<GroupData> => ({ id: g.id, type: 'group', position: { x: g.x, y: g.y }, width: g.width, height: g.height, style: { width: g.width, height: g.height }, data: { group: g }, zIndex: g.depth, selectable: false, draggable: false, focusable: false })),
+      ...layout.groups.map((g): Node<GroupData> => ({ id: g.id, type: 'atlasGroup', position: { x: g.x, y: g.y }, width: g.width, height: g.height, style: { width: g.width, height: g.height }, data: { group: g }, zIndex: g.depth, selectable: false, draggable: false, focusable: false })),
       ...layout.nodes.map((n): Node<ElementData> => {
         return { id: n.id, type: 'element', position: { x: n.x, y: n.y }, width: n.width, height: n.height, data: { ref: n.id, props, drillTitle: props.drillTitle(n.id) }, zIndex: 20, selectable: false, draggable: false, focusable: false };
       }),
@@ -113,7 +145,7 @@ export default function MapView(props: RendererProps) {
 
   return (
     <ReactFlowProvider>
-      <div className="atlas-map atlas-stage h-full w-full" role="region" aria-label={`${doc.title}: map`}>
+      <div ref={box} className="atlas-map atlas-stage h-full w-full" role="region" aria-label={`${doc.title}: map`}>
         <svg width="0" height="0" className="absolute" aria-hidden>
           <defs>
             <marker id="atlas-map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0.5 L10 5 L0 9.5 Z" style={{ fill: 'var(--atlas-edge)' }} /></marker>
@@ -131,8 +163,6 @@ export default function MapView(props: RendererProps) {
           elementsSelectable={false}
           nodesFocusable={false}
           edgesFocusable={false}
-          fitView
-          fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
           minZoom={0.15}
           maxZoom={2.5}
           proOptions={{ hideAttribution: true }}
@@ -140,7 +170,7 @@ export default function MapView(props: RendererProps) {
           onNodeMouseLeave={() => setHovered(null)}
           zoomOnDoubleClick={false}
         >
-          <Controls />
+          <Controls layout={layout} box={box} />
         </ReactFlow>
       </div>
     </ReactFlowProvider>

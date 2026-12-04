@@ -2,7 +2,7 @@
 import type { FlowDoc, Step } from '@/lib/types';
 
 export const SEQ = { COL: 200, HEADER_H: 56, TOP_GAP: 30, LINE: 16, PAD_BELOW: 26, SELF_W: 34, SELF_H: 20, FOOT: 30 } as const;
-export const LANE = { H: 84, LABEL_W: 184, CARD_W: 148, CARD_H: 58, PITCH: 172, GAP_LEFT: 28, PAD_RIGHT: 28 } as const;
+export const LANE = { H: 88, LABEL_W: 184, CARD_W: 152, CARD_H: 66, PITCH: 176, GAP_LEFT: 28, PAD_RIGHT: 28 } as const;
 
 export interface SeqStep {
   index: number;

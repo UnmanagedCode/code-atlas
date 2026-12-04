@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 /** A centred icon tile, heading, body and optional action. */
 export function EmptyState({ icon: Icon, title, children, action, className, tone = 'muted' }: { icon: LucideIcon; title: string; children?: ReactNode; action?: ReactNode; className?: string; tone?: 'muted' | 'destructive' }) {
   return (
-    <div className={cn('flex flex-col items-center justify-center px-6 py-16 text-center', className)}>
+    <div className={cn('flex min-h-full flex-col items-center justify-center px-6 py-16 pb-[12vh] text-center', className)}>
       <div className={cn('mb-4 flex size-12 items-center justify-center rounded-xl', tone === 'destructive' ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground')}>
         <Icon className="size-6" strokeWidth={1.75} />
       </div>

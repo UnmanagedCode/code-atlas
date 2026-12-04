@@ -31,10 +31,10 @@ export function AtlasTabs({ target, read, check, tab, onTab }: { target: Target;
     <Tabs value={tab} onValueChange={(v) => onTab(v as TabName)} className="flex min-h-0 flex-1 flex-col gap-0">
       <div className="px-3 pt-3 pb-2">
         <TabsList className="flex h-8 w-full" aria-label="Atlas contents">
-          <TabsTrigger value="views" className="px-1.5 text-xs">Views</TabsTrigger>
-          <TabsTrigger value="elements" className="px-1.5 text-xs">Elements</TabsTrigger>
-          <TabsTrigger value="problems" className="px-1.5 text-xs">Problems<Count n={problems.length} tone={errors ? 'destructive' : undefined} /></TabsTrigger>
-          <TabsTrigger value="drift" className="px-1.5 text-xs">Drift<Count n={drifted.length} tone="warning" /></TabsTrigger>
+          <TabsTrigger value="views" className="px-1 text-xs">Views</TabsTrigger>
+          <TabsTrigger value="elements" className="px-1 text-xs">Elements</TabsTrigger>
+          <TabsTrigger value="problems" className="px-1 text-xs">Problems<Count n={problems.length} tone={errors ? 'destructive' : undefined} /></TabsTrigger>
+          <TabsTrigger value="drift" className="px-1 text-xs">Drift<Count n={drifted.length} tone="warning" /></TabsTrigger>
         </TabsList>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
@@ -196,7 +196,7 @@ function DriftList({ target, check, read }: { target: Target; check: CheckReply 
                   </div>
                   <div className="mt-0.5 pl-3.5 text-[11px] text-muted-foreground">
                     {STATUS_INFO[a.status].label}
-                    {a.owner.element ? ` · ${a.owner.element}` : a.owner.step !== undefined ? ` · step ${a.owner.step + 1}` : a.owner.node ? ` · node ${a.owner.node}` : ''}
+                    {a.owner.element ? ` · ${a.owner.element}` : a.owner.step !== undefined ? ` · step ${a.owner.step + 1}` : a.owner.node ? ` · node ${a.owner.node}` : ' · canvas link'}
                     {a.reason && !a.editorLink ? ` · ${a.reason}` : ''}
                   </div>
                 </li>
