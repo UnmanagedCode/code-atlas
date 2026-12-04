@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { ATLAS_FILE_BYTES_MAX } from '../limits.js';
+import { ATLAS_FILE_BYTES_MAX, ATLAS_MAX_BYTES } from '../limits.js';
 import { Refusal } from '../refusals.js';
 import { ATLAS_FILE_RE } from './files.js';
 
@@ -20,30 +20,42 @@ export function fsStore(dataDir) {
       const dir = root();
       if (!fs.existsSync(dir)) return { root: dir, mode: 'absent', files: [] };
       const real = fs.realpathSync(dir);
-      const files = [];
       const rels = ['atlas.json'];
       for (const sub of ['elements', 'views']) {
         let names = [];
         try { names = fs.readdirSync(path.join(dir, sub)); } catch { /* absent */ }
         for (const n of names.sort()) rels.push(`${sub}/${n}`);
       }
+      // Stat everything first, so the whole read is refused before any byte is read when it would pass ATLAS_MAX_BYTES.
+      const planned = [];
+      let total = 0;
       for (const rel of rels) {
         if (!ATLAS_FILE_RE.test(rel)) continue;
-        const p = path.join(dir, rel);
         let target;
-        try { target = fs.realpathSync(p); } catch { continue; }
-        if (!target.startsWith(real + path.sep)) { files.push({ rel, escaped: true }); continue; }
+        try { target = fs.realpathSync(path.join(dir, rel)); } catch { continue; }
+        if (!target.startsWith(real + path.sep)) { planned.push({ rel, escaped: true }); continue; }
         const st = fs.statSync(target);
         if (!st.isFile()) continue;
-        if (st.size > ATLAS_FILE_BYTES_MAX) files.push({ rel, size: st.size, tooLarge: true });
-        else files.push({ rel, text: fs.readFileSync(target, 'utf8') });
+        if (st.size > ATLAS_FILE_BYTES_MAX) { planned.push({ rel, size: st.size, tooLarge: true }); continue; }
+        total += st.size;
+        planned.push({ rel, target });
       }
+      if (total > ATLAS_MAX_BYTES) throw new Refusal('ATLAS_TOO_LARGE', `the cross-project atlas holds ${total} bytes; at most ${ATLAS_MAX_BYTES} are read`);
+      const files = planned.map(({ target, ...f }) => (target ? { rel: f.rel, text: fs.readFileSync(target, 'utf8') } : f));
       return { root: dir, mode: 'in-tree', files };
     },
     async write(rel, text) {
       check(rel);
-      const dest = path.join(root(), rel);
-      fs.mkdirSync(path.dirname(dest), { recursive: true, mode: 0o700 });
+      const dir = root();
+      const dest = path.join(dir, rel);
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      // As ops.sh: a symlinked elements/ or views/, or a symlink at the destination, is refused wherever it points.
+      const sub = path.dirname(dest);
+      if (sub !== dir) {
+        if (fs.lstatSync(sub, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Refusal('STORE_FAILED', `${path.dirname(rel)}/ in the cross-project atlas is a symlink`);
+        fs.mkdirSync(sub, { recursive: true, mode: 0o700 });
+      }
+      if (fs.lstatSync(dest, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Refusal('STORE_FAILED', `${rel} in the cross-project atlas is a symlink`);
       const tmp = path.join(path.dirname(dest), `.code-atlas-${randomBytes(6).toString('hex')}`);
       try {
         fs.writeFileSync(tmp, text, { mode: 0o600 });

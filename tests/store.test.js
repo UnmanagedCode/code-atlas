@@ -77,3 +77,33 @@ test('the cross store creates its directory private to the user', async (t) => {
   await fsStore(data).write('elements/a.json', '{}');
   assert.equal(fs.statSync(path.join(data, 'cross')).mode & 0o777, 0o700);
 });
+
+test('the cross store refuses a read past ATLAS_MAX_BYTES before reading any file', async (t) => {
+  const { ATLAS_FILE_BYTES_MAX, ATLAS_MAX_BYTES } = await import('../src/limits.js');
+  const data = mkTmp(t);
+  const views = path.join(data, 'cross/views');
+  fs.mkdirSync(views, { recursive: true });
+  // Sparse files: their sizes count, but they take no disk space.
+  const n = Math.floor(ATLAS_MAX_BYTES / ATLAS_FILE_BYTES_MAX) + 1;
+  for (let i = 0; i < n; i++) {
+    const f = path.join(views, `v${i}.html`);
+    fs.writeFileSync(f, '');
+    fs.truncateSync(f, ATLAS_FILE_BYTES_MAX);
+  }
+  await assert.rejects(fsStore(data).readAll(), { code: 'ATLAS_TOO_LARGE' });
+});
+
+test('the cross store refuses to write through a symlinked elements/ or views/, or onto a symlink', async (t) => {
+  const data = mkTmp(t);
+  const outside = mkTmp(t);
+  const cross = path.join(data, 'cross');
+  fs.mkdirSync(cross, { recursive: true });
+  fs.symlinkSync(outside, path.join(cross, 'elements'));
+  await assert.rejects(fsStore(data).write('elements/a.json', '{}'), { code: 'STORE_FAILED' });
+  fs.mkdirSync(path.join(cross, 'views'));
+  fs.writeFileSync(path.join(outside, 'target.json'), 'orig');
+  fs.symlinkSync(path.join(outside, 'target.json'), path.join(cross, 'views/v.json'));
+  await assert.rejects(fsStore(data).write('views/v.json', '{}'), { code: 'STORE_FAILED' });
+  assert.deepEqual(fs.readdirSync(outside), ['target.json']);
+  assert.equal(fs.readFileSync(path.join(outside, 'target.json'), 'utf8'), 'orig');
+});

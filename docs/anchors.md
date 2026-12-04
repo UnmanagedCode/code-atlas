@@ -5,7 +5,8 @@ How an anchor (`{project?, path, symbol?}`, [schema.md](schema.md#anchor)) is fo
 ## Where parsing runs
 
 - Source bytes are fetched through cc's exec (`ops.sh read-files`, one batch of up to `SOURCES_PER_READ_MAX` paths per call, per checkout) and parsed in the backend with tree-sitter compiled to WASM. Nothing is needed on the target System but `sh` and coreutils.
-- Runtime and grammars both come from `@vscode/tree-sitter-wasm`, so the grammar ABI always matches the runtime. The package has no install script; `npm install --ignore-scripts` is a working setup (`tests/deps.test.js`).
+- Runtime and grammars both come from `@vscode/tree-sitter-wasm`, so the grammar ABI always matches the runtime.
+- `tests/deps.test.js` pins that no package in `package-lock.json` has an install script (`hasInstallScript`) and that this package is the only runtime dependency; so `npm install` never falls back to a native build. `tests/symbols.test.js` loads every grammar.
 - A file larger than `SOURCE_MAX_BYTES` is not parsed. A parse running past `PARSE_BUDGET_MS` is aborted.
 
 ## Language table
@@ -31,7 +32,7 @@ The definition node types are `DEFINITION_TYPES.js` and `DEFINITION_TYPES.python
 
 ## Hash
 
-`bodyHash`: sha256 of the definition node's text after CRLF→LF and stripping trailing whitespace from every line, truncated to 16 hex characters. With no `symbol`, the whole file is hashed and the anchor points at line 1.
+`bodyHash`: sha256 of the definition node's text after CRLF→LF and stripping trailing whitespace from every line, truncated to the length `HASH_RE` requires. With no `symbol`, the whole file is hashed and the anchor points at line 1.
 
 The **body hash is the drift signal**, not a commit diff:
 
@@ -57,13 +58,14 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 
 - **Stale** (`STALE`) = `missing`, `ambiguous`, `changed`: the description no longer matches the code.
 - An **element**'s status is the worst of its anchors; an element without anchors is `ok` (nothing can drift). An element a view shows that does not exist is `missing`; one in a project whose atlas could not be read is `unreachable`.
-- A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes, canvas `data-atlas-anchor`). A view whose own files have an error problem is `invalid` (`VIEW_STATUSES`).
+- A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes, canvas `data-atlas-anchor`). A view is `invalid` (`VIEW_STATUSES`) when its own files, or the file of an element of this atlas it shows, have an error problem (a conflicted or unparsable element file included).
 
 ## Stamp — `check {stamp: true}`
 
 "I reviewed these views against the code."
 
-- **Refused** `STAMP_REFUSED` (details: `causes[]` with `view`, `reason`, and the offending `problems` or `anchors`) if any targeted view is `invalid` or reaches a `missing`/`ambiguous` anchor (`UNSTAMPABLE`).
+- **Refused** `STAMP_REFUSED` (details: `causes[]` with `view`, `reason`, and the offending `problems` or `anchors`) if any targeted view is `invalid` or reaches a `missing`/`ambiguous` anchor (`UNSTAMPABLE`). Nothing is written.
+- **Refused** `ATLAS_INVALID` (details: `TOO_LARGE` problems) if a stamped file would exceed its byte cap; every stamped file is serialised and checked before any is written.
 - **Otherwise writes:**
   - the current hash into every resolved anchor the views reach: the anchors of their elements in this atlas, flow step anchors, sketch anchor nodes;
   - canvas `anchorHashes`, rebuilt from the current `data-atlas-anchor` values (stale keys dropped);

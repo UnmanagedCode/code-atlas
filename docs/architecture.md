@@ -52,7 +52,7 @@ Both stores answer the same calls, so `src/ops.js` never knows which it has:
 3. **Store**: `readAll()` once per call → `fromFiles` → `{meta, elements, views, problems}`.
 4. **Model**: `validateAtlas`. In the cross atlas, `project:id` refs are first loaded from each project's main checkout (`loadExternal`), one read per project.
 5. **Resolver** (check, get_view): every anchor use the views reach is keyed by checkout + path + symbol; `resolveLocations` reads each checkout's sources in one batch, parses each file once, and returns per-location results; statuses are computed per use against its stored hash.
-6. **Writes** (puts, delete, stamp): validated as a whole before and after; only the changed files are written, `atlas.json` first when the atlas has none.
+6. **Writes**: puts validate the whole atlas before and after, then write every document supplied in the call (and the view's source); delete removes the named files; a stamp writes the element files whose hashes changed and every targeted view, after size-checking them all. `atlas.json` is written first when the atlas has none.
 
 ## On-disk state
 
@@ -71,7 +71,7 @@ No other state: the backend holds no cache between calls beyond the loaded gramm
 
 `npm test` runs `node --test "tests/*.test.js"`; `npm run typecheck` runs `tsc` with `checkJs` over `server.js` and `src/`.
 
-- **Fake cc** (`tests/_fakeCc.js`, from the code-editor plugin): serves `GET /api/projects`, `/api/projects/:name/worktrees`, `/api/instances` and form-A `POST /api/exec`, running argv for real in temp checkouts. A project with `system` other than `local` is emulated as remote: its reported path does not exist locally, its environment is replaced, and stdin is staged through a file.
+- **Fake cc** (`tests/_fakeCc.js`, from the code-editor plugin): serves `GET /api/projects`, `/api/projects/:name/worktrees`, `/api/instances` and form-A `POST /api/exec`, running argv for real in temp checkouts. A project with `system` other than `local` is emulated as remote: the path `GET /api/projects` reports does not exist locally, its environment is replaced, and stdin is staged through a file. Exec still runs in the real local directory, and `ops.sh` echoes it as the root, so the fake cannot catch a backend reading that root with `node:fs`: **`tests/no-local-fs.test.js` is the real guard** against local file access.
 - **Fixtures** (`tests/_fixtures.js`): temp git repos with JS/TS/TSX/Python sources (`makeRepo`, `addWorktree`), and `startApp`, which builds the app with an explicit `ccUrl`, `dataDir` and a fixed clock.
 - **No test** spawns `server.js`, reads `PROJECTS_ROOT`, or uses the real data dir; `tests/config.test.js` pins `process.env` to `src/config.js`.
 - **Store contract** (`tests/store.test.js`): one suite over execStore (local and emulated-remote) and fsStore.

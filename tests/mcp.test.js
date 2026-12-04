@@ -299,3 +299,120 @@ test('envelope errors: unknown tool, unknown view, malformed envelope, bad argum
   const fmt = await app.raw('POST', '/api/mcp', { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tool: 'read_atlas', format: 'xml' }) });
   assert.equal(fmt.status, 400);
 });
+
+/** Every file under `dir` with its bytes, for "nothing was written" assertions. */
+function snapshot(dir) {
+  const out = {};
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p); else out[path.relative(dir, p)] = fs.readFileSync(p, 'utf8');
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+test('replies stay schema-valid when a stored view does not parse', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  write(repo, '.atlas/views/broken.json', '{nope');
+  const got = await call('get_view', { view: 'broken' });
+  assert.equal(got.view, null);
+  assert.equal(got.status.status, 'invalid');
+  assert.deepEqual(got.status.problems.map((p) => p.code), ['PARSE_ERROR']);
+  const read = await call('read_atlas');
+  assert.deepEqual(read.views.find((v) => v.id === 'broken'), { id: 'broken', title: null, tier: null });
+  assert.equal((await call('check')).views.find((v) => v.id === 'broken').status, 'invalid');
+});
+
+test('a malformed stored verifiedAt is never echoed, and a put drops it', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  for (const bad of [{ commit: 5, at: 6, extra: true }, { commit: null }, { commit: null, at: 'yesterday' }, { commit: 'abc', at: '2026-01-01T00:00:00Z', extra: 1 }]) {
+    write(repo, '.atlas/views/main.json', JSON.stringify({ ...MAP, verifiedAt: bad }));
+    const read = await call('read_atlas');
+    assert.equal(read.views.find((v) => v.id === 'main').verifiedAt, undefined, JSON.stringify(bad));
+    assert.ok(read.problems.some((p) => p.code === 'FIELD_INVALID' && p.path === '$.verifiedAt'));
+    assert.equal((await call('get_view', { view: 'main' })).status.verifiedAt, null);
+    assert.equal((await call('check', { views: ['main'] })).views[0].verifiedAt, null);
+  }
+  await call('put_view', { view: MAP });
+  assert.ok(!('verifiedAt' in JSON.parse(fs.readFileSync(path.join(repo, '.atlas/views/main.json'), 'utf8'))));
+});
+
+test('an error in a shown element’s file makes the view invalid and blocks the stamp; unreachable does not', async (t) => {
+  const { repo, app, call } = await setup(t, { projects: { lib: { dir: makeRepo(t, { name: 'lib' }) } } });
+  await populate(call);
+  const before = snapshot(path.join(repo, '.atlas'));
+  write(repo, '.atlas/elements/api.json', '<<<<<<< HEAD\n{"id":"api"}\n=======\n{}\n>>>>>>> other\n');
+  const c = await call('check', { views: ['main'] });
+  assert.equal(c.views[0].status, 'invalid');
+  assert.ok(c.views[0].problems.some((p) => p.code === 'PARSE_ERROR' && p.file === 'elements/api.json'));
+  const corrupt = snapshot(path.join(repo, '.atlas'));
+  assert.equal((await call('check', { views: ['main'], stamp: true })).code, 'STAMP_REFUSED');
+  assert.deepEqual(snapshot(path.join(repo, '.atlas')), corrupt, 'a refused stamp writes nothing');
+  write(repo, '.atlas/elements/api.json', before['elements/api.json']);
+  await call('put_elements', { elements: [{ ...SVC, anchors: [{ project: 'lib', path: 'app/service.py', symbol: 'Service.run' }] }] });
+  app.fake.systemDown('lib');
+  const s = await call('check', { views: ['main'], stamp: true });
+  assert.equal(s.views[0].status, 'unreachable', 'an unreachable anchor is stampable and keeps its status');
+  assert.ok(s.stamped);
+});
+
+test('a stamp that would push a view past VIEW_BYTES_MAX is refused and writes nothing', async (t) => {
+  const dir = Array.from({ length: 4 }, (_, i) => `${'d'.repeat(189)}${i}`).join('/');
+  const names = Array.from({ length: 600 }, (_, i) => `f${i}_${'x'.repeat(240)}`);
+  const { repo, call } = await setup(t);
+  write(repo, `${dir}/big.js`, names.map((n) => `function ${n}() {}\n`).join(''));
+  await call('put_elements', { elements: [SVC] });
+  const source = names.map((n) => `<i data-atlas-anchor="${dir}/big.js#${n}"></i>`).join('\n');
+  const put = await call('put_view', { view: CANVAS, source });
+  assert.equal(put.view, 'cv', JSON.stringify(put).slice(0, 300));
+  const before = snapshot(path.join(repo, '.atlas'));
+  const r = await call('check', { views: ['cv'], stamp: true });
+  assert.equal(r.code, 'ATLAS_INVALID');
+  assert.deepEqual(r.details.problems.map((p) => `${p.code} ${p.file}`), ['TOO_LARGE views/cv.json']);
+  assert.deepEqual(snapshot(path.join(repo, '.atlas')), before);
+});
+
+test('a view’s own anchors drive its status: flow step, sketch node, canvas attribute', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  await call('check', { stamp: true });
+  const edit = (rel, from, to) => {
+    const p = path.join(repo, rel);
+    const text = fs.readFileSync(p, 'utf8');
+    assert.ok(text.includes(from), `${rel} contains ${from}`);
+    fs.writeFileSync(p, text.replace(from, to));
+  };
+  for (const [view, rel, from, to, ref] of [
+    ['req', 'app/service.py', 'return 2', 'return 3', 'app/service.py#helper'],
+    ['sk', 'src/types.ts', 'interface Item { id: string }', 'interface Item { id: number }', 'src/types.ts#Item'],
+    ['cv', 'src/App.tsx', '<div/>', '<span/>', 'src/App.tsx#App'],
+  ]) {
+    edit(rel, from, to);
+    const s = (await call('check', { views: [view] })).views[0];
+    assert.equal(s.status, 'changed', view);
+    assert.ok(s.elements.every((e) => e.status === 'ok'), `${view}: its elements are untouched`);
+    assert.deepEqual(s.anchors.filter((a) => a.status === 'changed').map((a) => a.ref), [ref]);
+  }
+});
+
+test('cross atlas: an external project that is down makes its elements and the view unreachable; a cross stamp never writes into it', async (t) => {
+  const data = mkTmp(t);
+  const lib = makeRepo(t, { name: 'lib' });
+  const { app, call } = await setup(t, { projects: { lib: { dir: lib } }, dataDir: data });
+  await call('put_elements', { elements: [SVC] }, { project: 'lib' });
+  const view = { id: 'land', title: 'Landscape', tier: 'schema', type: 'map', nodes: ['lib:svc'] };
+  await call('put_view', { atlas: 'cross', view });
+  const s = await call('check', { atlas: 'cross', stamp: true });
+  assert.equal(s.stamped.anchors, 0);
+  const stored = JSON.parse(fs.readFileSync(path.join(lib, '.atlas/elements/svc.json'), 'utf8'));
+  assert.ok(stored.anchors.every((a) => !('hash' in a)), 'the project element file has no hash');
+  app.fake.systemDown('lib');
+  const got = await call('get_view', { atlas: 'cross', view: 'land' });
+  assert.deepEqual(got.status.elements, [{ ref: 'lib:svc', status: 'unreachable' }]);
+  assert.equal(got.status.status, 'unreachable');
+  assert.deepEqual(got.elements, [], 'get_view.elements holds only elements it could read');
+});

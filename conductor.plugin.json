@@ -294,8 +294,12 @@
               }
             },
             "view": {
-              "type": "object",
-              "additionalProperties": true
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": true,
+              "description": "The stored view document; null when its file does not parse (status.problems says why)."
             },
             "source": {
               "type": [

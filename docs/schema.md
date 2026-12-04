@@ -26,7 +26,7 @@ Keys, in canonical order (`CANONICAL_KEYS.element`). Any other key is `KEY_UNKNO
 | `technology` | string | C4's technology label, ≤ `NAME_MAX` |
 | `tags` | string[] | ≤ `TAGS_MAX` tags, each ≤ `TAG_MAX` |
 | `anchors` | Anchor[] | ≤ `ANCHORS_MAX`; the first is the element's primary click target |
-| `drill` | string | id of a deeper view in the same atlas (drill-down); `DRILL_DANGLING` when no such view |
+| `drill` | string | id of a deeper view in the element's own atlas (drill-down); `DRILL_DANGLING` when no such view. Shown in the cross atlas as `<project>:<id>`, it names a view of that project's atlas ([protocol.md → Drill-down](protocol.md#drill-down)) |
 
 `KINDS` (`src/model/schema.js`):
 
@@ -49,7 +49,7 @@ An anchor names code by **path and symbol**, never by line.
 | `project` | string | a cc project name (`PROJECT_RE`, ≤ `PROJECT_NAME_MAX`). Absent = the atlas's own checkout. **Required in the cross-project atlas** (`ANCHOR_PROJECT_REQUIRED`) |
 | `path` | string | required; relative POSIX path (`anchorPathProblem`): no leading `/`, no `\`, no control characters, no empty, `.` or `..` segment, no `.git` segment in any letter case, ≤ `ANCHOR_PATH_MAX` |
 | `symbol` | string | dotted qualified name (`SYMBOL_RE`): each segment `#?[A-Za-z_$][\w$]*`, so a JS private member `Store.#cache` is allowed; ≤ `SYMBOL_MAX` |
-| `hash` | string | 16 lowercase hex (`HASH_RE`). **Written only by `check {stamp: true}`**; tools refuse it as input |
+| `hash` | string | `HASH_RE`. **Written only by `check {stamp: true}`**; tools refuse it as input |
 
 Qualified names per language: [anchors.md](anchors.md#qualified-names).
 
@@ -75,7 +75,7 @@ Common keys (`VIEW_COMMON_KEYS`):
 | `title` | string | required, non-empty, ≤ `TITLE_MAX` |
 | `description` | string | ≤ `DESCRIPTION_MAX` |
 | `tier` | string | required; one of `TIERS`: `schema`, `sketch`, `canvas` |
-| `verifiedAt` | `{commit: string\|null, at: ISO time}` | written only by `check {stamp: true}`; tools refuse it as input |
+| `verifiedAt` | `{commit: string\|null, at: string}` | exactly these keys; `at` an ISO 8601 date-time with seconds and a `Z` or `±hh:mm` offset (`ISO_TIME_RE`). Written only by `check {stamp: true}`; tools refuse it as input |
 
 Each tier (and schema `type`) adds its own keys (`VIEW_TIER_KEYS`); a key from another tier is `KEY_UNKNOWN`. Every list in a view is capped at `VIEW_ITEMS_MAX` (`COUNT_EXCEEDED`).
 

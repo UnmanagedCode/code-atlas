@@ -1,5 +1,9 @@
 // Copied from the code-editor plugin's tests/_fakeCc.js. One change: it never sets CONDUCTOR_URL (code-atlas is given
 // the cc URL explicitly), so `close()` has nothing to restore.
+//
+// Limit of the remote emulation: exec still runs in the project's real local directory, and ops.sh echoes that
+// directory as the checkout root, so a backend that read that root with node:fs would pass here. The guard against
+// local file access is tests/no-local-fs.test.js, not this fake.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';

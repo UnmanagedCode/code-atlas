@@ -94,7 +94,9 @@ test('write: creates .atlas and its directories, atomically, leaving no temp fil
   assert.equal(fs.readFileSync(path.join(d, '.atlas/elements/a.json'), 'utf8'), '{"id":"a"}\n');
   assert.equal(run(d, 'write', ['elements/a.json'], 'v2').code, 0);
   assert.equal(fs.readFileSync(path.join(d, '.atlas/elements/a.json'), 'utf8'), 'v2');
+  assert.deepEqual(fs.readdirSync(path.join(d, '.atlas')).sort(), ['atlas.json', 'elements', 'views']);
   assert.deepEqual(fs.readdirSync(path.join(d, '.atlas/elements')), ['a.json']);
+  assert.deepEqual(fs.readdirSync(path.join(d, '.atlas/views')), ['v.html']);
   assert.ok(fs.lstatSync(path.join(d, '.atlas')).isDirectory());
 });
 

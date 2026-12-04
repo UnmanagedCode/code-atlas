@@ -4,7 +4,7 @@ The scope still to build. Each unit removes its own section when it lands.
 
 ## 1. Viewer page
 
-- Manifest `frontend` (`name`, `navLabel`, page `<title>` and `<h1>` all "Code Atlas") and `menuItems`: an "Atlas" item at project and worktree scope.
+- Manifest `frontend: {path: "/", navLabel: "Code Atlas", …}` (cc's `validateFrontend` accepts no `name` there; the display name is the manifest's top-level `name`, and the page's own `<title>` and `<h1>` read "Code Atlas"), and `menuItems`: an "Atlas" item at project and worktree scope.
 - Stack as in the sibling plugins: Vite, React, Tailwind, radix; `prepare` runs the build so a Library install serves it.
 - Static serving with a CSP; the read-only REST routes in [protocol.md → REST surface](protocol.md#rest-surface-built-in-the-viewer-unit), all over `src/ops.js`.
 - Renderers:

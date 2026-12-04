@@ -26,7 +26,7 @@ Where an atlas lives and which one a call means. Model: [schema.md](schema.md). 
 | `linked` | a link to the main checkout's `.atlas` | untracked; `/.atlas` in `info/exclude` |
 | `absent` | nothing yet | — |
 
-- **Linked mode** reuses the worktree-hook mechanism this repo uses for `.wiki`: `.code-conductor/post-worktree-create.sh` links every name in its `LINKS` list from the parent checkout and adds it to `info/exclude`; `pre-worktree-delete.sh` removes the links. The scaffold that asks a project which mode to use is a later unit ([roadmap.md](roadmap.md)).
+- **Linked mode** relies on cc worktree hooks in the **target project** (the one whose atlas it is): its `.code-conductor/post-worktree-create.sh` links every name in its `LINKS` list from the parent checkout and adds it to `info/exclude`, and `pre-worktree-delete.sh` removes the links. code-atlas does not ship these hooks; the scaffold unit adds `.atlas` to a project's hooks when the project picks linked mode ([roadmap.md](roadmap.md)).
 - **Known limitation:** in linked mode every worktree shares one atlas, so views do not travel with a branch.
 - **Absent** degrades gracefully: the first write creates a real `.atlas` directory (in-tree).
 - Reads and writes go through cc's `POST /api/exec` on the project's own System, so remote projects work like local ones.
@@ -36,7 +36,9 @@ Where an atlas lives and which one a call means. Model: [schema.md](schema.md). 
 - One per cc install, on cc's machine, read and written with `node:fs` (`src/store/fsStore.js`).
 - May hold its own elements (a third-party system, a shared queue) and refers to project elements as `<project>:<id>`, never copying them. Those resolve against the project's **main checkout** atlas.
 - Every anchor in it names its `project`.
-- Unset or relative data dir → `STORE_UNCONFIGURED`. The directory is created on first write with mode `0o700`. `mode` is `in-tree` once it exists.
+- Unset or relative data dir → `STORE_UNCONFIGURED`. The directory is created on first write, private to the user (`fsStore.write`, `src/store/fsStore.js`). `mode` is `in-tree` once it exists.
+- Reads are capped like a project atlas's: each file by its kind's cap, the total by `ATLAS_MAX_BYTES` (`ATLAS_TOO_LARGE`, refused before any file is read).
+- Writes refuse a symlinked `elements/` or `views/` and a symlink at the destination, as `ops.sh` does (`STORE_FAILED`).
 
 ## Target resolution — `resolveTarget` (`src/target.js`)
 

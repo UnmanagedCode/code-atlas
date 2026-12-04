@@ -44,6 +44,13 @@ test('a conductor, or nobody, without a project is PROJECT_REQUIRED', async (t) 
   assert.deepEqual(await resolveTarget({ project: 'app' }, { sessionId: 's-c' }, { ccUrl: fake.url }), { scope: 'project', project: 'app', worktree: null });
 });
 
+test('a worktree without a project applies to the caller’s project', async (t) => {
+  const fake = await cc(t, [worker, mainSession]);
+  assert.deepEqual(await resolveTarget({ worktree: 'other' }, { sessionId: 's-1' }, { ccUrl: fake.url }), { scope: 'project', project: 'app', worktree: 'other' });
+  assert.deepEqual(await resolveTarget({ worktree: 'other' }, { sessionId: 's-2' }, { ccUrl: fake.url }), { scope: 'project', project: 'app', worktree: 'other' });
+  assert.deepEqual(await resolveTarget({ worktree: 'other' }, { project: 'app' }, { ccUrl: fake.url }), { scope: 'project', project: 'app', worktree: 'other' });
+});
+
 test('the cross atlas takes no project', async (t) => {
   const fake = await cc(t);
   assert.deepEqual(await resolveTarget({ atlas: 'cross' }, { sessionId: 's-1' }, { ccUrl: fake.url }), { scope: 'cross', project: null, worktree: null });

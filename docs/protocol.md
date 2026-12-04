@@ -24,8 +24,8 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 
 | Tool | Inputs | Output (`structured`) |
 |---|---|---|
-| `read_atlas` | common | `{atlas, elements: Element[], views: [{id, title, tier, type?, verifiedAt?}], problems}`. One exec; no anchor resolution; `project:id` refs are not checked |
-| `get_view` | `view`, common | `{atlas, view, source: string\|null, elements: Element[], status: ViewStatus}`. `elements` are those the view shows; a `project:id` element carries that ref as its `id` and its project on every anchor |
+| `read_atlas` | common | `{atlas, elements: Element[], views: [{id, title, tier, type?, verifiedAt?}], problems}`. One store read (one exec for a project atlas, none for the cross atlas); no anchor resolution; `project:id` refs are not checked |
+| `get_view` | `view`, common | `{atlas, view: object\|null, source: string\|null, elements: Element[], status: ViewStatus}` |
 | `put_elements` | `elements: object[]`, common | `{atlas, created: id[], updated: id[]}`. Whole documents; validate all, then write |
 | `put_view` | `view: object`, `source?: string`, common | `{atlas, view: id, created: boolean}`. `source` required for sketch and canvas, refused for schema; a tier change removes the old source file |
 | `delete` | `elements?: id[]`, `views?: id[]`, common | `{atlas, deleted: {elements, views}}` |
@@ -39,12 +39,20 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 - `delete` refuses `REFERENCED` (details: `references: [{from: "view:<id>"|"element:<id>", file, ref}]`) while a view or element outside the call still refers to an item: a view showing a deleted element, an element drilling into a deleted view. Unknown ids: `ELEMENT_UNKNOWN`, `VIEW_UNKNOWN`.
 - `check {stamp: true}`: [anchors.md → Stamp](anchors.md#stamp--check-stamp-true).
 
+### What the replies include
+
+- `read_atlas.elements`: every element document that parses. An element file that does not parse is absent here; its `PARSE_ERROR` (or `TOO_LARGE`) is in `problems`.
+- `read_atlas.views`: every view file, parsed or not; `title` and `tier` are null when the file does not parse or lacks them.
+- `get_view.view`: the stored document, or **null when its file does not parse** (`status.problems` holds the `PARSE_ERROR`; `status.status` is `invalid`).
+- `get_view.elements`: the element documents the view shows **that could be read** (parseable, and for `project:id`, from a reachable project). A `project:id` element carries that ref as its `id` and its project on every anchor. `status.elements` lists **every** ref the view shows, including those absent from `elements`, with `missing` or `unreachable`.
+- `verifiedAt` appears (and `ViewStatus.verifiedAt` is non-null) only when the stored value is exactly `{commit: string|null, at: <ISO 8601 date-time>}` (`cleanVerifiedAt`, `src/model/schema.js`); any other stored value reads as absent and is a `FIELD_INVALID` problem.
+
 ### Shapes
 
-- **`ViewStatus`** = `{id, status, verifiedAt: {commit, at} | null, elements: [{ref, status}], anchors: AnchorStatus[], problems}`. `status` is one of `VIEW_STATUSES`; `anchors` lists the shown elements' anchors, then the view's own; `problems` are those of the view's own files.
+- **`ViewStatus`** = `{id, status, verifiedAt: {commit, at} | null, elements: [{ref, status}], anchors: AnchorStatus[], problems}`. `status` is one of `VIEW_STATUSES`; `anchors` lists the shown elements' anchors, then the view's own; `problems` are those of the view's own files and of the files of the elements of this atlas it shows.
 - **`AnchorStatus`** = `{ref, owner: {element?, view?, step?, node?}, status, line, endLine, editorLink, reason}`. `ref` is the anchor string form; `line`, `endLine`, `editorLink` are null unless resolved; `reason` is null when resolved.
 - **Element and view documents** are `{type: object, additionalProperties: true}` in the `outputSchema`s; `src/model/validate.js` is the single source of their shape.
-- The manifest's status, scope and mode enums are pinned to `STATUS_ORDER`, `VIEW_STATUSES`, `ATLAS_SCOPES` and `MODES` by `tests/manifest.test.js`.
+- Every status, scope and mode enum in every tool's `outputSchema` is pinned to `STATUS_ORDER`, `VIEW_STATUSES`, `ATLAS_SCOPES` or `MODES` by `tests/manifest.test.js`.
 
 ### Refusal codes
 
@@ -58,9 +66,9 @@ Owned by `CODES` (`src/refusals.js`).
 | `SYSTEM_UNREACHABLE` | the project's System cannot be asked |
 | `CONDUCTOR_UNAVAILABLE` | cc itself did not answer |
 | `STORE_UNCONFIGURED` | the cross atlas without an absolute `CONDUCTOR_PLUGIN_DATA_DIR` |
-| `STORE_FAILED` | the store refused or failed: `.atlas` not a directory, a confinement refusal, permission denied, a tool missing on the System |
-| `ATLAS_INVALID` | a write would add error problems, or the atlas format is unsupported |
-| `ATLAS_TOO_LARGE` | a read reply over `ATLAS_MAX_BYTES` (or cc's exec cap) |
+| `STORE_FAILED` | the store refused or failed: `.atlas` not a directory, a confinement refusal (including a symlinked `elements/`, `views/` or destination file in either store), permission denied, a tool missing on the System |
+| `ATLAS_INVALID` | a write would add error problems; a stamp would write a file over its cap (details: `TOO_LARGE` problems); the atlas format is unsupported |
+| `ATLAS_TOO_LARGE` | a read over `ATLAS_MAX_BYTES` (an exec reply, or the summed file sizes of the cross atlas), or over cc's exec cap |
 | `VIEW_UNKNOWN`, `ELEMENT_UNKNOWN` | no such id |
 | `REFERENCED` | delete would leave a dangling reference |
 | `STAMP_REFUSED` | stamp with an invalid view or a missing/ambiguous anchor |
@@ -104,6 +112,22 @@ Read-only `GET`s, all calling `src/ops.js`. There is no second implementation.
 
 ## Deep links
 
-- `http://cc.internal/#plugin/code-atlas/?project=<p>[&worktree=<w>]&view=<id>[&el=<id>]`, or `?atlas=cross&view=<id>[&el=<ref>]`.
-- Query values are percent-encoded.
-- The viewer reads them on load and on `popstate`, and writes them with `pushState` (cc's bridge demotes it to `replaceState`).
+The viewer's state is its **own location inside the plugin frame**: the query string (and path) of the page cc serves at the plugin's frontend `path`.
+
+| Query parameter | Meaning |
+|---|---|
+| `project`, `worktree` | the project atlas (worktree optional) |
+| `atlas=cross` | the cross-project atlas (instead of `project`) |
+| `view` | the view shown |
+| `el` | the element ref selected in it |
+
+- The viewer reads `location.search` on load and on `popstate`, and writes it with `history.pushState`, which cc's bridge demotes to `replaceState`; the bridge reports the route to cc.
+- Values are percent-encoded (`URLSearchParams`).
+- **External form only:** a link from outside the plugin (a chat message, another plugin) is `http://cc.internal/#plugin/code-atlas/?<the same query>`. cc maps it to the frame's location; the viewer never reads or writes cc's `#plugin/…` hash itself.
+- A cc row menu item delivers `ccProject` / `ccWorktree` instead; the viewer treats them as `project` / `worktree`.
+
+## Drill-down
+
+- Drilling an element opens its `drill` view **in the atlas that owns the element**.
+- In a project atlas that is the same atlas.
+- In the cross atlas, a bare-id element's `drill` is a cross-atlas view; a `<project>:<id>` element's `drill` is a view of that project's **main-checkout** atlas, so drilling switches the viewer to `?project=<project>&view=<drill>`.

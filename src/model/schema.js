@@ -18,6 +18,18 @@ export const isSymbol = (v) => typeof v === 'string' && v.length <= SYMBOL_MAX &
 
 export const HASH_RE = /^[0-9a-f]{16}$/;
 
+// An ISO 8601 UTC-or-offset date-time with seconds, as `Date.prototype.toISOString` writes it (fraction optional).
+export const ISO_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+export const isIsoTime = (v) => typeof v === 'string' && ISO_TIME_RE.test(v) && !Number.isNaN(Date.parse(v));
+
+/** A stored `verifiedAt` exactly as the schema allows it, or null for any other value. */
+export function cleanVerifiedAt(va) {
+  if (!va || typeof va !== 'object' || Array.isArray(va)) return null;
+  if (Object.keys(va).some((k) => k !== 'commit' && k !== 'at')) return null;
+  if (!(va.commit === null || typeof va.commit === 'string') || !isIsoTime(va.at)) return null;
+  return { commit: va.commit, at: va.at };
+}
+
 // A Mermaid node id a sketch may map: identifier characters only, so a token boundary is unambiguous.
 export const MERMAID_ID_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 

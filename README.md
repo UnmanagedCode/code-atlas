@@ -13,7 +13,7 @@ A code-conductor (cc) plugin where agents describe a codebase as architecture vi
 ## Quick start
 
 ```sh
-npm install        # one runtime dependency, no install scripts
+npm install        # dependencies in package.json; none has an install script (tests/deps.test.js)
 npm test           # node --test "tests/*.test.js"
 npm run typecheck  # tsc --checkJs over server.js and src/
 ```
@@ -40,7 +40,7 @@ As a cc plugin: add this repo as a cc project, Rescan in Settings → Plugins, e
 
 ## Stack
 
-Node ≥ 24, ES modules, `node:http`, no framework. tree-sitter runs in the backend as WASM (`@vscode/tree-sitter-wasm`). Project trees are read and written only through cc's `POST /api/exec`, so remote projects work like local ones.
+Node (version in `package.json` `engines`), ES modules, `node:http`, no framework. tree-sitter runs in the backend as WASM (`@vscode/tree-sitter-wasm`). Project trees are read and written only through cc's `POST /api/exec`, so remote projects work like local ones.
 
 ## Docs
 

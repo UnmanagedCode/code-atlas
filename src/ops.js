@@ -5,7 +5,7 @@ import { editorLink } from './links.js';
 import { ELEMENTS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
 import { parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
-import { ATLAS_SCOPES, FORMAT_VERSION, SOURCE_EXT, TIERS, anchorPathProblem, isId, isProjectName, isSymbol } from './model/schema.js';
+import { ATLAS_SCOPES, FORMAT_VERSION, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isProjectName, isSymbol } from './model/schema.js';
 import { isError, problem, problemKey, validateAtlas, viewProblems } from './model/validate.js';
 import { Refusal } from './refusals.js';
 import { execStore } from './store/execStore.js';
@@ -199,15 +199,16 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
 
     const statusOf = (id) => {
       const v = model.views.get(id);
-      const own = viewProblems(problems, model, id);
       const refs = v?.doc ? shownRefs(v.doc, v.source) : [];
+      // The view's own files, then the files of the elements of this atlas it shows: an error in either makes it invalid.
+      const shownFiles = new Set(refs.map((ref) => parseRef(ref, scope)).filter((p) => !p.error && p.project === undefined && model.elements.has(p.id)).map((p) => model.elements.get(p.id).file));
+      const own = [...viewProblems(problems, model, id), ...problems.filter((p) => shownFiles.has(p.file))];
       const elements = refs.map((ref) => ({ ref, status: elementStatus(ref) }));
       const anchors = [...refs.flatMap((ref) => slice(elementUses.get(ref))), ...slice(viewUses.get(id))];
       const status = own.some(isError) || !v?.doc
         ? 'invalid'
         : worst([...elements.map((e) => e.status), ...slice(viewUses.get(id)).map((s) => s.status)]);
-      const va = v?.doc?.verifiedAt;
-      return { id, status, verifiedAt: isObj(va) ? { commit: va.commit ?? null, at: va.at } : null, elements, anchors, problems: own };
+      return { id, status, verifiedAt: cleanVerifiedAt(v?.doc?.verifiedAt), elements, anchors, problems: own };
     };
     return { statusOf, uses, resolved, elementUses, viewUses, anchorStatusOf };
   }
@@ -235,7 +236,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       return {
         id, title: typeof d?.title === 'string' ? d.title : null, tier: typeof d?.tier === 'string' ? d.tier : null,
         ...(typeof d?.type === 'string' ? { type: d.type } : {}),
-        ...(isObj(d?.verifiedAt) ? { verifiedAt: d.verifiedAt } : {}),
+        ...(cleanVerifiedAt(d?.verifiedAt) ? { verifiedAt: cleanVerifiedAt(d.verifiedAt) } : {}),
       };
     });
     return { atlas: info, elements, views, problems };
@@ -286,7 +287,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const stored = ctx.model.elements.get(e.id)?.doc;
       const doc = clone(e);
       if (Array.isArray(doc.anchors) && Array.isArray(stored?.anchors)) {
-        const hashes = new Map(stored.anchors.filter((a) => isObj(a) && typeof a.path === 'string' && a.hash).map((a) => [anchorKey(a), a.hash]));
+        const hashes = new Map(stored.anchors.filter((a) => isObj(a) && typeof a.path === 'string' && HASH_RE.test(a.hash ?? '')).map((a) => [anchorKey(a), a.hash]));
         for (const a of doc.anchors) if (isObj(a) && typeof a.path === 'string' && hashes.has(anchorKey(a))) a.hash = hashes.get(anchorKey(a));
       }
       const rel = elementFile(e.id);
@@ -320,9 +321,9 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const stored = ctx.model.views.get(id);
     const doc = clone(view);
     if (stored?.doc) {
-      if (isObj(stored.doc.verifiedAt)) doc.verifiedAt = stored.doc.verifiedAt;
+      if (cleanVerifiedAt(stored.doc.verifiedAt)) doc.verifiedAt = cleanVerifiedAt(stored.doc.verifiedAt);
       const old = new Map();
-      for (const va of viewAnchors(stored.doc, stored.source)) if (va.anchor && va.hash && typeof va.anchor.path === 'string') old.set(anchorKey(va.anchor), va.hash);
+      for (const va of viewAnchors(stored.doc, stored.source)) if (va.anchor && HASH_RE.test(va.hash ?? '') && typeof va.anchor.path === 'string') old.set(anchorKey(va.anchor), va.hash);
       for (const va of viewAnchors(doc, args.source)) {
         if (!va.anchor || typeof va.anchor.path !== 'string' || !old.has(anchorKey(va.anchor))) continue;
         if (doc.tier === 'canvas') (doc.anchorHashes ??= {})[anchorKey(va.anchor)] = old.get(anchorKey(va.anchor));
@@ -422,9 +423,15 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       }
       v.doc.verifiedAt = { commit, at };
     }
+    // Every stamped file is serialised and size-checked before any is written: a stamp never writes a file over its cap.
+    const writes = [
+      ...[...touchedElements].map((id) => [elementFile(id), serialize.element(ctx.model.elements.get(id).doc)]),
+      ...[...touchedViews].map((id) => [viewFile(id), serialize.view(ctx.model.views.get(id).doc)]),
+    ];
+    const oversized = writes.flatMap(([rel, text]) => tooLarge(rel, text));
+    if (oversized.length) throw new Refusal('ATLAS_INVALID', `stamping would write ${oversized.length} file(s) over their size cap: ${oversized.map((p) => p.file).join(', ')}`, { problems: oversized });
     await ensureMeta(ctx.store, ctx.model);
-    for (const id of touchedElements) await ctx.store.write(elementFile(id), serialize.element(ctx.model.elements.get(id).doc));
-    for (const id of touchedViews) await ctx.store.write(viewFile(id), serialize.view(ctx.model.views.get(id).doc));
+    for (const [rel, text] of writes) await ctx.store.write(rel, text);
     const after = await statuses(ctx, ids, ctx.problems, first.resolved);
     return { atlas: written(ctx.info), valid, problems: ctx.problems, views: ids.map(after.statusOf), stamped: { views: ids, anchors, commit, at } };
   }

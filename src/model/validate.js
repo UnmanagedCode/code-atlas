@@ -6,7 +6,7 @@ import { parseAnchor } from './anchorString.js';
 import { parseRef, scanCanvas } from './refs.js';
 import {
   CANONICAL_KEYS, FLOW_STYLES, GROUP_KINDS, HASH_RE, KINDS, MERMAID_ID_RE, STEP_KINDS, TIERS, VIEW_COMMON_KEYS,
-  VIEW_TIER_KEYS, VIEW_TYPES, anchorPathProblem, isId, isProjectName, isSymbol,
+  VIEW_TIER_KEYS, VIEW_TYPES, anchorPathProblem, cleanVerifiedAt, isId, isProjectName, isSymbol,
 } from './schema.js';
 
 /** Every problem code and its severity. docs/schema.md → Problems says what each means. */
@@ -268,10 +268,7 @@ function checkView(c, v, fileId, source, ctx, sc) {
   c.str(v, 'title', '$', { required: true, max: TITLE_MAX });
   c.str(v, 'description', '$', { max: DESCRIPTION_MAX });
   if (v.verifiedAt !== undefined) {
-    const va = v.verifiedAt;
-    if (!isObj(va) || !(va.commit === null || typeof va.commit === 'string') || typeof va.at !== 'string' || Number.isNaN(Date.parse(va.at))) {
-      c.add('FIELD_INVALID', '$.verifiedAt', "'verifiedAt' must be {commit: string|null, at: ISO time}");
-    } else c.keys(va, CANONICAL_KEYS.verifiedAt, '$.verifiedAt');
+    if (!cleanVerifiedAt(v.verifiedAt)) c.add('FIELD_INVALID', '$.verifiedAt', "'verifiedAt' must be exactly {commit: string|null, at: ISO 8601 date-time}");
   }
   c.oneOf(v, 'tier', '$', TIERS, { required: true });
   let shape = null;

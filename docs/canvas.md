@@ -29,9 +29,9 @@ Exposed by the viewer; the toolkit calls it directly (no message protocol).
 
 | Member | Contract |
 |---|---|
-| `context(viewId)` | `{elements: {<ref>: {name, kind, status, drill, primary: AnchorStatus \| null}}, anchors: {<anchor string>: AnchorStatus}}` for the view |
+| `context(viewId)` | `{elements: {<ref>: {name, kind, status, drill, primary: AnchorStatus \| null}}, anchors: {<anchor string>: AnchorStatus}}` for the view. `drill` is `{project: string \| null, view: string} \| null`: `project` is null for a view of the current atlas and names the project for a `<project>:<id>` element ([protocol.md → Drill-down](protocol.md#drill-down)) |
 | `open(editorLink)` | opens a code-editor link the way a map node click does |
-| `drill(elementRef)` | navigates to the element's `drill` view |
+| `drill(elementRef)` | navigates to the element's `drill` view, switching atlas when `drill.project` is set |
 | `onUpdate(fn)` | calls `fn()` after the viewer re-checks the view; returns an unsubscribe function |
 
 `AnchorStatus`: [protocol.md → Shapes](protocol.md#shapes).

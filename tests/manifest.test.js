@@ -66,12 +66,29 @@ test('every outputSchema is inside cc’s strict subset with an object root', ()
   }
 });
 
-test('status and mode enums in the output schemas are the code’s own lists', () => {
-  const check = manifest.mcp.tools.find((t) => t.name === 'check').outputSchema;
-  const vs = check.properties.views.items.properties;
-  assert.deepEqual(vs.status.enum, VIEW_STATUSES);
-  assert.deepEqual(vs.anchors.items.properties.status.enum, STATUS_ORDER);
-  assert.deepEqual(vs.elements.items.properties.status.enum, STATUS_ORDER);
-  assert.deepEqual(check.properties.atlas.properties.mode.enum, MODES);
-  assert.deepEqual(check.properties.atlas.properties.scope.enum, ATLAS_SCOPES);
+/** Every enum under a property named `key` in `schema`: `[{path, enum, parent}]`, `parent` being the object schema holding it. */
+function enumsNamed(schema, key, at = '$', parent = null, out = []) {
+  if (!schema || typeof schema !== 'object') return out;
+  if (Array.isArray(schema.enum) && at.endsWith(`.${key}`)) out.push({ path: at, enum: schema.enum, parent });
+  for (const [k, s] of Object.entries(schema.properties ?? {})) enumsNamed(s, key, `${at}.${k}`, schema, out);
+  if (schema.items) enumsNamed(schema.items, key, `${at}[]`, parent, out);
+  return out;
+}
+
+test('every status, scope and mode enum in every output schema is the code’s own list', () => {
+  for (const tool of manifest.mcp.tools) {
+    const o = tool.outputSchema;
+    const scopes = enumsNamed(o, 'scope');
+    const modes = enumsNamed(o, 'mode');
+    assert.ok(scopes.length >= 1 && modes.length >= 1, `${tool.name} reports its atlas`);
+    for (const e of scopes) assert.deepEqual(e.enum, ATLAS_SCOPES, `${tool.name} ${e.path}`);
+    for (const e of modes) assert.deepEqual(e.enum, MODES, `${tool.name} ${e.path}`);
+    for (const e of enumsNamed(o, 'status')) {
+      // A ViewStatus object (it lists anchors) takes VIEW_STATUSES; an element or anchor status takes STATUS_ORDER.
+      const expected = e.parent?.properties?.anchors ? VIEW_STATUSES : STATUS_ORDER;
+      assert.deepEqual(e.enum, expected, `${tool.name} ${e.path}`);
+    }
+  }
+  const statusTools = manifest.mcp.tools.filter((t) => enumsNamed(t.outputSchema, 'status').length).map((t) => t.name).sort();
+  assert.deepEqual(statusTools, ['check', 'get_view']);
 });

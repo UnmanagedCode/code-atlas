@@ -53,6 +53,16 @@ test('a JS private member and class fields', async () => {
   assert.equal(f.state, 'resolved');
 });
 
+test('locals inside functions count in JS and TS; Python counts class-level, not function-local, assignments', async () => {
+  const got = await resolve({
+    'a.js': 'export function top() {\n  const inner = 1;\n  return inner;\n}\n',
+    'b.ts': 'function outer(): number {\n  let local: number = 2;\n  return local;\n}\n',
+    'c.py': 'class K:\n    y: int = 2\n    def m(self):\n        z = 3\n',
+  }, [['a.js', 'top.inner'], ['b.ts', 'outer.local'], ['c.py', 'K.y'], ['c.py', 'K.m.z']]);
+  assert.deepEqual(got.map((r) => r.state), ['resolved', 'resolved', 'resolved', 'missing']);
+  assert.deepEqual([got[0].line, got[2].line], [2, 2]);
+});
+
 test('missing and ambiguous symbols, a missing file', async () => {
   const [missing, ambiguous, noFile] = await resolve(
     { 'a.js': 'function f() {}\nclass A { get x() { return 1 } set x(v) {} }\n' },
