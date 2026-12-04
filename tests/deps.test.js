@@ -22,7 +22,7 @@ test('no package in the lockfile has an install script, except optional macOS-on
   }
 });
 
-test('the runtime dependency is the wasm-only grammar bundle', () => {
+test('the runtime dependencies are the wasm grammar bundle and the sketch parser (mermaid, happy-dom)', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.deepEqual(Object.keys(pkg.dependencies), ['@vscode/tree-sitter-wasm']);
+  assert.deepEqual(Object.keys(pkg.dependencies).sort(), ['@vscode/tree-sitter-wasm', 'happy-dom', 'mermaid']);
 });

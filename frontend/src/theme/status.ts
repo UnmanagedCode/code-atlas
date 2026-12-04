@@ -3,7 +3,7 @@ import { STALE, STATUS_ORDER } from '@shared/anchors/drift.js';
 import type { ViewStatusName } from '@/lib/types';
 
 export const STATUS_INFO: Record<ViewStatusName, { label: string; meaning: string }> = {
-  invalid: { label: 'invalid', meaning: 'Its files break the atlas schema' },
+  invalid: { label: 'invalid', meaning: 'Its files break the atlas schema, or its Mermaid does not parse' },
   missing: { label: 'missing', meaning: 'The file or symbol no longer exists' },
   ambiguous: { label: 'ambiguous', meaning: 'The name now matches more than one definition' },
   changed: { label: 'changed', meaning: 'The code changed since the view was last stamped' },

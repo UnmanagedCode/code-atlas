@@ -754,7 +754,7 @@
       },
       {
         "name": "put_view",
-        "description": "Create or replace one view. Pick the most structured tier that fits: tier `schema` with type `map` (nodes, groups, edges: logical structure) or `flow` (participants, ordered steps: a functional flow); tier `sketch` (Mermaid in `source`, `nodes` maps Mermaid node ids to {element} or {anchor}; no click directives); tier `canvas` (an HTML body fragment in `source`, with data-atlas-el / data-atlas-anchor attributes). The reply resolves the view's own anchors (flow steps, sketch nodes, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems; verifiedAt and hashes are kept from the stored view. See docs/schema.md.",
+        "description": "Create or replace one view. Pick the most structured tier that fits: tier `schema` with type `map` (nodes, groups, edges: logical structure) or `flow` (participants, ordered steps: a functional flow); tier `sketch` (Mermaid in `source`, `nodes` maps Mermaid node ids to {element} or {anchor}; no click directives); tier `canvas` (an HTML body fragment in `source`, with data-atlas-el / data-atlas-anchor attributes). The reply resolves the view's own anchors (flow steps, sketch nodes, canvas attributes) as put_elements does. Refused SKETCH_PARSE_ERROR, with Mermaid's message, when a sketch's source does not parse; refused ATLAS_INVALID only for new error problems; verifiedAt and hashes are kept from the stored view. See docs/schema.md.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1085,7 +1085,7 @@
       },
       {
         "name": "check",
-        "description": "Validate the atlas and resolve every anchor the views reach against the code now: each view's status is the worst of its elements and anchors (missing, ambiguous, changed = stale). Text replies list only the views and anchors that need action; verbose:true lists every anchor. With stamp:true, records that you reviewed these views against the code: writes the current body hashes and each view's verifiedAt; refused STAMP_REFUSED (details.causes give each anchor's reason) while a view has error problems or a missing/ambiguous anchor. Run it, and stamp, before hand-off.",
+        "description": "Validate the atlas (sketch Mermaid included) and resolve every anchor the views reach against the code now: each view's status is the worst of its elements and anchors (missing, ambiguous, changed = stale), `invalid` when its files have error problems, and at best `unverified` until the view itself is stamped. Text replies list only the views and anchors that need action; verbose:true lists every anchor. With stamp:true, records that you reviewed these views against the code: writes the current body hashes and each view's verifiedAt; refused STAMP_REFUSED (details.causes give each anchor's reason) while a view has error problems or a missing/ambiguous anchor. Run it, and stamp, before hand-off.",
         "inputSchema": {
           "type": "object",
           "properties": {

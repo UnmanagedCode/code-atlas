@@ -10,6 +10,7 @@ import path from 'node:path';
 import { ATLAS_SCOPES, FORMAT_VERSION, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isProjectName, isSymbol } from './model/schema.js';
 import { isError, problem, problemKey, validateAtlas, viewProblems } from './model/validate.js';
 import { Refusal } from './refusals.js';
+import { parseSketch, sketchProblems } from './sketch/parse.js';
 import { execStore } from './store/execStore.js';
 import { capFor, elementFile, fromFiles, serialize, sourceFile, viewFile } from './store/files.js';
 import { fsStore } from './store/fsStore.js';
@@ -241,10 +242,15 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const anchors = [...refs.flatMap((ref) => slice(elementUses.get(ref))), ...slice(viewUses.get(id))];
       const status = own.some(isError) || !v?.doc
         ? 'invalid'
-        : worst([...elements.map((e) => e.status), ...slice(viewUses.get(id)).map((s) => s.status)]);
+        : worst([...elements.map((e) => e.status), ...slice(viewUses.get(id)).map((s) => s.status), ...(cleanVerifiedAt(v.doc.verifiedAt) ? [] : ['unverified'])]);
       return { id, status, verifiedAt: cleanVerifiedAt(v?.doc?.verifiedAt), elements, anchors, problems: own };
     };
     return { statusOf, uses, resolved, elementUses, viewUses, anchorStatusOf };
+  }
+
+  /** Every problem of the atlas: the schema's, plus each sketch source Mermaid cannot parse. */
+  async function atlasProblems(model, opts) {
+    return [...validateAtlas(model, opts), ...await sketchProblems(model)];
   }
 
   /** The atlas context of a call: its target, store, model, and (cross atlas) the external elements `viewIds` show. */
@@ -255,7 +261,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     if (ctx.info.scope === 'cross') {
       Object.assign(ctx, await loadExternal(crossRefsOf(ctx.model, viewIds ?? [...ctx.model.views.keys()])));
     }
-    ctx.problems = validateAtlas(ctx.model, { scope: ctx.info.scope, external: ctx.external });
+    ctx.problems = await atlasProblems(ctx.model, { scope: ctx.info.scope, external: ctx.external });
     return ctx;
   }
 
@@ -263,7 +269,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
 
   async function readAtlas(args, caller) {
     const { model, info } = await open(args, caller);
-    const problems = validateAtlas(model, { scope: info.scope });
+    const problems = await atlasProblems(model, { scope: info.scope });
     const elements = [...model.elements.keys()].sort().map((id) => model.elements.get(id).doc).filter(Boolean);
     const views = [...model.views.keys()].sort().map((id) => {
       const d = model.views.get(id).doc;
@@ -281,7 +287,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const ctx = await open(args, caller);
     if (!ctx.model.views.has(args.view)) throw new Refusal('VIEW_UNKNOWN', `no view '${args.view}' in this atlas`);
     if (ctx.info.scope === 'cross') Object.assign(ctx, await loadExternal(crossRefsOf(ctx.model, [args.view])));
-    const problems = validateAtlas(ctx.model, { scope: ctx.info.scope, external: ctx.external });
+    const problems = await atlasProblems(ctx.model, { scope: ctx.info.scope, external: ctx.external });
     const { statusOf } = await statuses(ctx, [args.view], problems);
     const v = ctx.model.views.get(args.view);
     const elements = [];
@@ -355,6 +361,10 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const ext = SOURCE_EXT[view.tier];
     if (ext && typeof args.source !== 'string') throw invalid(`a ${view.tier} view needs its source (${view.tier === 'sketch' ? 'Mermaid' : 'HTML'}) in source`);
     if (!ext && args.source !== undefined) throw invalid(TIERS.includes(view.tier) ? 'a schema view takes no source' : 'source is only for sketch and canvas views');
+    if (view.tier === 'sketch') {
+      const r = await parseSketch(args.source);
+      if (!r.ok) throw new Refusal('SKETCH_PARSE_ERROR', `sketch '${view.id}': Mermaid cannot parse the source: ${r.message}`);
+    }
     const ctx = await open(args, caller);
     refuseMissingLink(ctx.info);
     refuseUnsupported(ctx.model);
