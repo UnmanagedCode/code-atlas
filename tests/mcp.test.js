@@ -1049,10 +1049,12 @@ test('remapping a sketch node named hash or blob reads rearranged', async (t) =>
   for (const id of ['hash', 'blob']) {
     const { call } = await setup(t);
     await populate(call);
-    const sketch = (element) => ({ view: { ...SKETCH, nodes: { ...SKETCH.nodes, [id]: { element } } }, source: `flowchart LR\n  A[API] --> ${id}[Named]\n` });
-    await call('put_view', sketch('api'));
+    const sketch = (element) => ({ view: { ...SKETCH, nodes: { ...SKETCH.nodes, [id]: { element } } }, source: `flowchart LR\n  A[API] --> T[Types]\n  A --> ${id}[Named]\n` });
+    const first = await call('put_view', sketch('api'));
+    assert.equal(first.view, 'sk', JSON.stringify(first));
     await call('check', { stamp: true });
-    await call('put_view', sketch('svc'));
+    const second = await call('put_view', sketch('svc'));
+    assert.equal(second.view, 'sk', JSON.stringify(second));
     const c = (await call('check', { views: ['sk'] })).views[0];
     assert.deepEqual([c.status, c.rearranged], ['unverified', true], id);
   }
