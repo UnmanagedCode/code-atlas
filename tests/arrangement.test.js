@@ -58,3 +58,10 @@ test('source: CRLF, trailing whitespace and blank lines are ignored; indentation
 test('a schema view ignores a stray source', () => {
   assert.equal(h(MAP, 'anything'), h(MAP));
 });
+
+test('a sketch node named hash or blob is material: remapping it changes the hash', () => {
+  for (const id of ['hash', 'blob']) {
+    const sketch = (element) => ({ ...SKETCH, nodes: { ...SKETCH.nodes, [id]: { element } } });
+    assert.notEqual(h(sketch('b'), SRC), h(sketch('a'), SRC), id);
+  }
+});
