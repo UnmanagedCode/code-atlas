@@ -7,7 +7,8 @@ import test from 'node:test';
 const FRONTEND = path.join(import.meta.dirname, '..', 'frontend');
 const SRC = path.join(FRONTEND, 'src');
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
-const sources = walk(SRC).filter((f) => /\.(tsx?|css)$/.test(f) && !/\.test\.tsx?$/.test(f));
+// The viewer's own code: tests and their support files (src/test/) are not shipped.
+const sources = walk(SRC).filter((f) => /\.(tsx?|css)$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.startsWith(path.join(SRC, 'test') + path.sep));
 const rel = (f) => path.relative(SRC, f).split(path.sep).join('/');
 const text = (f) => fs.readFileSync(f, 'utf8');
 

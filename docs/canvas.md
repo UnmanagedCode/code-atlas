@@ -1,17 +1,17 @@
-# Canvas toolkit and host API
+# Canvas toolkit, host API and sketch rendering
 
-**Built in the viewer unit** ([roadmap.md](roadmap.md)); specified here so that unit can plan against it. The canvas tier's stored form is in [schema.md → Canvas tier](schema.md#canvas-tier--free-html). Trust stance: [security.md](security.md).
+How the viewer renders the two free-form tiers: canvases (an HTML fragment on the toolkit) and sketches (Mermaid). The canvas tier's stored form is in [schema.md → Canvas tier](schema.md#canvas-tier--free-html); the sketch tier's in [schema.md → Sketch tier](schema.md#sketch-tier--mermaid). Trust stance: [security.md](security.md).
 
 ## The composed document — `GET canvas?…&view=`
 
-The backend serves one HTML document per canvas view:
+The backend serves one HTML document per canvas view (`composeCanvas`, `src/http/canvasDoc.js`), in this order:
 
 1. `<link rel="stylesheet" href="../../pluginTheme.css">` (cc's theme tokens, base-path-safe form);
 2. `<link rel="stylesheet" href="toolkit/atlas.css">`;
 3. `<script src="toolkit/atlas.js"></script>`;
-4. the agent's fragment (`views/<id>.html`) as the body.
+4. the agent's fragment (`views/<id>.html`), verbatim, as `<body class="atlas-canvas">`.
 
-CSP on this response:
+The `<title>` is the view's title, escaped. CSP on this response (`CANVAS_CSP`):
 
 ```
 script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-ancestors 'self'
@@ -19,48 +19,67 @@ script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'se
 
 ## The frame
 
-- The viewer embeds `<iframe src="canvas?…&view=<id>">`: **same-origin, no `sandbox` attribute**.
+- The viewer embeds `<iframe src="canvas?…&view=<id>">`: **same-origin, no `sandbox` attribute** (`CanvasView`).
 - The iframe isolates the canvas's CSS and globals from the React viewer, and switching views tears it down cleanly.
+- The frame reloads only when the view id or its source text changes; a re-check reaches a loaded canvas through `onUpdate`.
 - Theme: the toolkit mirrors the `dark` class from `parent.document.documentElement` with a `MutationObserver`, as cc's bridge does for plugin pages.
 
 ## Host API — `window.parent.codeAtlasHost`
 
-Exposed by the viewer; the toolkit calls it directly (no message protocol).
+Exposed by the viewer (`installHost`, `frontend/src/lib/host.ts`); the toolkit calls it directly (no message protocol).
 
 | Member | Contract |
 |---|---|
 | `context(viewId)` | `{elements: {<ref>: {name, kind, status, drill, primary: AnchorStatus \| null}}, anchors: {<anchor string>: AnchorStatus}}` for the view. `drill` is `{project: string \| null, view: string} \| null`: `project` is null for a view of the current atlas and names the project for a `<project>:<id>` element ([protocol.md → Drill-down](protocol.md#drill-down)) |
 | `open(editorLink)` | opens a code-editor link the way a map node click does |
 | `drill(elementRef)` | navigates to the element's `drill` view, switching atlas when `drill.project` is set |
-| `onUpdate(fn)` | calls `fn()` after the viewer re-checks the view; returns an unsubscribe function |
+| `onUpdate(fn)` | calls `fn()` after the viewer re-checks the view (its Re-check button, or a route arriving from cc); returns an unsubscribe function |
 
 `AnchorStatus`: [protocol.md → Shapes](protocol.md#shapes).
 
 ## Toolkit behaviour (`toolkit/atlas.js`)
 
-- On load, every `[data-atlas-el]` and `[data-atlas-anchor]` gets the class `atlas-link`, a `data-atlas-status` attribute (the element's or anchor's status) and a stale badge when the status is in `STALE`.
-- A click activates it with the rule map nodes use (`activateElement`, owned by the viewer): drill if the element has `drill`, else open its primary anchor. A `data-atlas-anchor` click opens that anchor.
-- `window.atlas = {elements, anchors, open, drill, onUpdate}` exposes the same context to the agent's own script.
-- Standalone (no `codeAtlasHost` in the parent), every call is a no-op, so a canvas file opened directly still renders.
+Built from `frontend/src/toolkit/atlas.ts` as one classic script.
+
+- On `DOMContentLoaded`, every `[data-atlas-el]` and `[data-atlas-anchor]` gets the class `atlas-link`, a `data-atlas-status` attribute (the element's or anchor's status), `role="link"` (unless it is an `<a>` or `<button>`), `tabindex="0"`, and a `.atlas-badge` child when the status is in `STALE`.
+- A `data-atlas-anchor` value is normalised (`parseAnchor` then `formatAnchor`) before it is looked up, so any valid spelling finds its anchor.
+- A click or Enter activates it with the rule map nodes use (`activateElement`, `frontend/src/lib/activate.ts`): drill if the element has `drill`, else open its primary anchor. A `data-atlas-anchor` opens that anchor.
+- `window.atlas = {elements, anchors, open, drill, onUpdate}` exposes the same context to the agent's own script. On every update the toolkit re-reads the context and re-decorates (statuses and badges) before the agent's own `onUpdate` callbacks run.
+- Standalone (no `codeAtlasHost` in the parent, or a parent it cannot read), nothing is decorated and every call is a no-op that never throws, so a canvas file opened directly still renders.
 
 ## CSS vocabulary (`toolkit/atlas.css`)
 
-Classes an agent's canvas uses for a consistent look; the palette is owned by the viewer and derived from cc's tokens.
+Classes an agent's canvas uses for a consistent look. They are the viewer's own (`frontend/src/theme/atlas.css`, shared by the viewer and the toolkit), so a canvas looks exactly like a map. Every colour derives from cc's theme tokens, so light and dark follow cc. The rules sit in `@layer components`: a canvas's own unlayered styles win.
 
 | Class / token | Use |
 |---|---|
-| `.atlas-node[data-kind]` | a box for an element; `data-kind` is one of `KINDS` |
-| `.atlas-edge` | a connector or arrow label |
-| `.atlas-group` | a boundary or layer container |
-| `.atlas-badge` | the stale badge the toolkit adds |
-| `--atlas-kind-<kind>` | per-kind colour token |
+| `.atlas-node[data-kind]` | a box for an element, shaped and coloured by kind; `data-kind` is one of `KINDS`. Inside it, `.atlas-node-name` and `.atlas-node-meta` (a muted second line) |
+| `data-size="sm"` on `.atlas-node` | the compact box |
+| `.atlas-edge` | a connector or arrow label pill; `.atlas-edge-tech` a muted second line |
+| `.atlas-group[data-kind]` | a container: `boundary` (dashed) or `layer` (filled); `.atlas-group-label` its caption |
+| `.atlas-badge[data-status]` | a status pill (the toolkit adds one to stale links) |
+| `.atlas-dot[data-status]` | a status dot |
+| `.atlas-canvas`, `.atlas-empty` | the document body; a centred muted message |
+| `--atlas-kind-<kind>`, `--atlas-status-<status>` | per-kind and per-status colour tokens |
+| `--atlas-font`, `--atlas-mono` | cc's Geist stacks |
 
 ## Opening links
 
-`host.open(href)` creates an `<a href>` to the `cc.internal` link in the viewer's document and `.click()`s it. cc's plugin bridge claims plain clicks on `cc.internal` links (it does not check `isTrusted`), so code-editor opens in the dock or the full view exactly as it does for map-node clicks.
+`host.open(href)` creates an `<a href target="_blank">` to the `cc.internal` link in the viewer's document, `.click()`s it and removes it (`openLink`). cc's plugin bridge claims plain clicks on `cc.internal` links whatever their target (it does not check `isTrusted`), so code-editor opens in the dock or the full view exactly as it does for map-node clicks; standalone, `_blank` keeps the viewer open.
 
-## Mermaid (sketch tier), for the same unit
+## Sketches (Mermaid)
 
-- Rendered in the viewer DOM with `securityLevel: 'loose'` and `theme: 'base'`, themed from cc tokens. `loose` keeps HTML labels and the markup the node-id lookup relies on.
-- Click-through comes only from the view's `nodes` table: the viewer binds its own listeners to the rendered node for each mapped id. Validation refuses `click` directives in the source.
-- How rendered node ids map back to Mermaid node ids is pinned per supported diagram type in that unit.
+- Rendered in the viewer DOM (`SketchView`) with `securityLevel: 'loose'` and `theme: 'base'`. `loose` keeps HTML labels and the markup the node-id lookup relies on.
+- **Theme:** Mermaid's `themeVariables` come from cc's tokens (`THEME_TOKENS`, `frontend/src/theme/mermaidTheme.ts`). Mermaid parses only hex, rgb and hsl colours and cc's tokens are oklch, so each token is resolved to the sRGB colour the browser paints, through a 1×1 canvas. The sketch re-renders when cc's theme flips.
+- **Click-through** comes only from the view's `nodes` table: the viewer binds its own listeners to the rendered node for each mapped id (`bindNodes`). Validation refuses `click` directives in the source. A mapped `{element}` node is tinted by kind and follows the activation rule; an `{anchor}` node opens its code. Stale ones get a status outline and a badge. Unmapped nodes stay plain.
+- **Rendered ids → Mermaid ids** (`NODE_ID_PATTERNS`, `frontend/src/renderers/sketch/nodeIds.ts`). Each pattern is anchored at the end of the rendered `<g>` id, so the per-render prefix Mermaid adds is tolerated; Mermaid ids hold no `-` (`MERMAID_ID_RE`), so the capture is exact. Checked against the bundled Mermaid by the harness's `sketch-ids` scenario:
+
+| Diagram type (`diagramType` from `mermaid.parse`) | Rendered node id | Example |
+|---|---|---|
+| `flowchart`, `flowchart-v2`, `graph` | `…flowchart-<id>-<n>` | `atlas-sketch-1-flowchart-Api-1` |
+| `stateDiagram`, `stateDiagram-v2` | `…state-<id>-<n>` | `atlas-sketch-1-state-Paid-3` |
+| `classDiagram` | `…classId-<id>-<n>` | `atlas-sketch-1-classId-Order-2` |
+| `er` (`erDiagram`) | `…entity-<id>-<n>` | `atlas-sketch-1-entity-CUSTOMER-0` |
+
+- **Any other diagram type** renders with no click-through. When its `nodes` table is not empty, a banner says links aren't supported for that type.
+- **A source Mermaid cannot parse** shows an error card with Mermaid's message and the source.
