@@ -22,11 +22,11 @@ const FULL_WIDTH = 1920;
 
 /** check `what` → why it fails today, with the observed metrics. */
 const KNOWN = {
-  'hide focus: focus is still on after a hide and show': 'a hide drops focus: ViewPage useSize measures the display:none stage as 0×0, focusFits turns false and replaceRoute removes focus=1, so the whole map shows on return (observed: url ?project=conductor&view=system-map&el=agent-runner, banner 0, 26 nodes at scale 0.396, was 8 nodes at scale 1)',
-  "hide focus: the neighbourhood's nodes render clear, names at least FOCUS_MIN_PX, after a hide and show": 'same cause as the lost focus (observed: 26 rendered of 8, 20 clear, 5.9px)',
-  'hide focus: the zoom is unchanged by a hide and show': 'same cause as the lost focus (observed: 1 → 0.396)',
-  "boot hidden: the fit is a never-hidden open's": 'a viewer booted in a display:none frame lays the map out to different extents than a never-hidden one in the same stage; cause unconfirmed (edge labels measured before Geist loaded?) (observed: scale 0.097 vs 0.099, same 419×862 stage, same node size)',
-  'docked min-width flow: D2 the whole flow lies inside the stage': 'ZoomStage clamps the fit at its MIN zoom (0.2): the flow is wider than the minimum-width dock stage can hold at that zoom (observed: stage 279×862, picture 320×294 at scale 0.2, 81 px outside)',
+  'hide focus: focus is still on after a hide and show': 'a hide drops focus: ViewPage useSize measures the display:none stage as 0×0, focusFits turns false and replaceRoute removes focus=1, so the whole map shows on return',
+  "hide focus: the neighbourhood's nodes render clear, names at least FOCUS_MIN_PX, after a hide and show": 'same cause as the lost focus',
+  'hide focus: the zoom is unchanged by a hide and show': 'same cause as the lost focus',
+  "boot hidden: the fit is a never-hidden open's": 'a viewer booted in a display:none frame lays the map out to different extents than a never-hidden one in the same stage; cause unconfirmed (edge labels measured before Geist loaded?)',
+  'docked min-width flow: D2 the whole flow lies inside the stage': 'ZoomStage clamps the fit at its MIN zoom (0.2): the flow is wider than the minimum-width dock stage can hold at that zoom',
 };
 
 const metric = (step, m) => console.log(`  metrics ${step} ${JSON.stringify(m)}`);
