@@ -15,7 +15,8 @@ import { parseSketch, sketchProblems } from './sketch/parse.js';
 import { execStore } from './store/execStore.js';
 import { capFor, elementFile, fromFiles, serialize, sourceFile, viewFile } from './store/files.js';
 import { fsStore } from './store/fsStore.js';
-import { resolveTarget } from './target.js';
+import { linkInfo, linkRemedy } from './linkRemedy.js';
+import { MAIN_CHECKOUT, resolveTarget } from './target.js';
 
 /** The size line of a change: `+a −b of N lines, in x, y, z (+n more)`. */
 function sizeLine({ added, removed, lines, in: where }) {
@@ -51,8 +52,19 @@ const tooLarge = (rel, text) => {
   return size > capFor(rel) ? [problem('TOO_LARGE', rel, '$', `${size} bytes; at most ${capFor(rel)}`)] : [];
 };
 
-/** Whether writes reach other checkouts at once, never through a diff: the cross atlas, a link, or an out-of-tree project's main checkout (a real `.atlas` that git ignores). */
-const isShared = (scope, mode, ignored) => scope === 'cross' || mode === 'out-of-tree' || (mode === 'in-tree' && ignored);
+/** How the project keeps its atlas: the physical mode, except that a project checkout's real `.atlas` that git ignores is the out-of-tree project's main copy. */
+const atlasMode = (scope, physical, ignored) => (scope === 'project' && physical === 'in-tree' && ignored ? 'out-of-tree' : physical);
+
+/** Whether writes reach other checkouts at once, never through a diff: the cross atlas, or an out-of-tree atlas. */
+const isShared = (scope, mode) => scope === 'cross' || mode === 'out-of-tree';
+
+/** The write tools take no `@main`: a write lands where the session works, never unseen in the main checkout's tree. */
+function refuseMainSelector(args) {
+  if (args.worktree === MAIN_CHECKOUT) throw invalid(`worktree "${MAIN_CHECKOUT}" selects the main checkout for read_atlas, get_view and check only: put_elements, put_view and delete write where your session works, so an edit never lands unseen in the main checkout's working tree. Write from your own checkout (in an out-of-tree project that is the same shared atlas).`);
+}
+
+/** What a stamp from worktree `w` of a shared atlas did to every other checkout's baseline. */
+const stampNotice = (w) => `This atlas is shared: the stamp made worktree ${w}'s code the baseline every checkout compares against, the main checkout included. Until ${w} merges, the main checkout reads these views as changed wherever its code differs. If ${w} will not merge, stamp the main checkout instead: code-atlas__check with worktree: "${MAIN_CHECKOUT}", stamp: true and the same views. Name the stamped views in your hand-off.`;
 
 export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   /** The store of another project's main checkout (cross refs, anchors naming a project). */
@@ -63,9 +75,12 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     checkCommon(args);
     const target = await resolveTarget(args, caller, { ccUrl });
     const store = target.scope === 'cross' ? fsStore(dataDir) : execStore(ccUrl, target);
-    const { root, mode, ignored, files } = await store.readAll();
+    const { root, mode: physical, ignored, main, files } = await store.readAll();
     const model = fromFiles(files);
-    const info = { scope: target.scope, project: target.project, worktree: target.worktree, root, mode, ignored, shared: isShared(target.scope, mode, ignored) };
+    const mode = atlasMode(target.scope, physical, ignored);
+    // A worktree of an out-of-tree project that lacks its link: where the link goes (docs/storage.md → Modes).
+    const link = target.scope === 'project' && target.worktree !== null && mode === 'absent' && ignored ? linkInfo(root, main) : null;
+    const info = { scope: target.scope, project: target.project, worktree: target.worktree, root, mode, ignored, shared: isShared(target.scope, mode), link };
     return { target, store, model, info };
   }
 
@@ -134,16 +149,16 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     if (added.length) throw new Refusal('ATLAS_INVALID', `the change adds ${added.length} error problem(s): ${added.slice(0, 3).map((p) => `${p.code} ${p.file} ${p.path}`).join('; ')}`, { problems: added });
   }
 
-  /** The info after a write: an absent atlas is now an in-tree one. */
+  /** The info after a write: an absent atlas is now the one the first write created (the project's shared copy when git ignores it). */
   const written = (info) => {
-    const mode = info.mode === 'absent' ? 'in-tree' : info.mode;
-    return { ...info, mode, shared: isShared(info.scope, mode, info.ignored) };
+    const mode = info.mode === 'absent' ? atlasMode(info.scope, 'in-tree', info.ignored) : info.mode;
+    return { ...info, mode, shared: isShared(info.scope, mode), link: null };
   };
 
-  /** A project checkout with no `.atlas` that git ignores lacks its link: a write would create a copy that dies with the worktree. */
+  /** A worktree that lacks its link would create a copy that dies with it; the main checkout's first write creates the shared directory. */
   const refuseMissingLink = (info) => {
-    if (info.scope === 'project' && info.mode === 'absent' && info.ignored) {
-      throw new Refusal('LINK_MISSING', 'this checkout has no .atlas, but the project keeps its atlas untracked (git ignores .atlas): a write would create a copy that is lost with the worktree. Run the project\'s .code-conductor/post-worktree-create.sh by hand (argv in the code-conductor:worktree-hooks skill\'s "How it runs"), then retry.');
+    if (info.link) {
+      throw new Refusal('LINK_MISSING', `this worktree has no .atlas, but the project keeps its atlas out of tree (git ignores .atlas): a write here would create a copy that is lost with the worktree. Run the project's .code-conductor/post-worktree-create.sh by hand (argv in the code-conductor:worktree-hooks skill's "How it runs"), then retry.${linkRemedy(info.link)}`, { link: info.link });
     }
   };
 
@@ -337,6 +352,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   }
 
   async function putElements(args, caller) {
+    refuseMainSelector(args);
     const input = args.elements;
     if (!Array.isArray(input) || input.length === 0) throw invalid('elements must be a non-empty array of element objects');
     if (input.length > ELEMENTS_MAX) throw invalid(`at most ${ELEMENTS_MAX} elements per call`);
@@ -386,6 +402,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   }
 
   async function putView(args, caller) {
+    refuseMainSelector(args);
     const view = args.view;
     if (!isObj(view)) throw invalid('view must be a view object');
     if (!isId(view.id)) throw invalid('view.id must be a lowercase kebab id');
@@ -442,6 +459,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   }
 
   async function remove(args, caller) {
+    refuseMainSelector(args);
     const elements = idList(args.elements, 'elements');
     const views = idList(args.views, 'views');
     if (!elements.length && !views.length) throw invalid('name at least one element or view to delete');
@@ -508,6 +526,8 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const { commit, dirty } = await ctx.store.head(allPaths);
     const dirtySet = new Set(dirty ?? []);
     const at = now().toISOString();
+    // A worktree stamping a shared atlas makes its own code every checkout's baseline: record which worktree it was.
+    const from = ctx.info.shared && ctx.info.scope === 'project' && ctx.target.worktree !== null ? ctx.target.worktree : null;
     const touchedElements = new Set();
     const touchedViews = new Set(ids);
     let anchors = 0;
@@ -540,7 +560,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
           if (v.doc[field] && !Object.keys(v.doc[field]).length) delete v.doc[field];
         }
       }
-      v.doc.verifiedAt = { commit, at, ...([...viewPaths.get(id)].some((p) => dirtySet.has(p)) ? { dirty: true } : {}) };
+      v.doc.verifiedAt = { commit, at, ...([...viewPaths.get(id)].some((p) => dirtySet.has(p)) ? { dirty: true } : {}), ...(from ? { worktree: from } : {}) };
     }
     // Every stamped file is serialised and size-checked before any is written: a stamp never writes a file over its cap.
     const writes = [
@@ -552,7 +572,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     await ensureMeta(ctx.store, ctx.model);
     for (const [rel, text] of writes) await ctx.store.write(rel, text);
     const after = await statuses(ctx, ids, ctx.problems, first.resolved, new Map(commit ? [[commit, 'reachable']] : []));
-    return { atlas: written(ctx.info), valid, problems: ctx.problems, views: ids.map(after.statusOf), stamped: { views: ids, anchors, commit, at } };
+    return { atlas: written(ctx.info), valid, problems: ctx.problems, views: ids.map(after.statusOf), stamped: { views: ids, anchors, commit, at, notice: from ? stampNotice(from) : null } };
   }
 
   /**

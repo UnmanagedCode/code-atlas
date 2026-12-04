@@ -127,6 +127,7 @@ Limits:
   - the file's git blob id beside each hash: `blob` on the anchor;
   - canvas `anchorHashes` and `anchorBlobs`, rebuilt together from the current `data-atlas-anchor` values (stale keys dropped from both);
   - each targeted view's `verifiedAt` = `{commit: HEAD of the target checkout or null, at: now}`, plus `dirty: true` when one of the checkout's files the view's resolved anchors point at (its elements' included) has uncommitted changes (staged, unstaged or untracked). One `ops.sh head <rel>...` call reads HEAD and the dirtiness of every such file; outside git there is no flag.
+- In a shared (out-of-tree) atlas, a stamp taken from a worktree also writes `verifiedAt.worktree` and the reply's `stamped.notice` says the stamp re-baselined every checkout (`null` otherwise); a main-checkout stamp writes none ([storage.md → Drift in a shared atlas](storage.md#drift-in-a-shared-atlas)).
 - Anchors that are `unreachable` or `unsupported` keep whatever hash and blob they had. A re-stamped old-scheme anchor is rewritten as `v2:`.
 - An element's anchor is the truth about the element: stamping it through one view clears its staleness in every view.
 - Elements shown in the cross atlas via `<project>:<id>` are not written by a cross-atlas stamp; they are stamped from their own project's atlas.

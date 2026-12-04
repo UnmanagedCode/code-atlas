@@ -24,7 +24,7 @@ test('usage errors exit 64; every refusal exit is mapped', (t) => {
 
 test('read-atlas: absent, then in-tree with every layout file framed, unsafe names skipped', (t) => {
   const d = mkTmp(t);
-  assert.deepEqual(readAtlas(d), { root: d, mode: 'absent', ignored: false, files: [] });
+  assert.deepEqual(readAtlas(d), { root: d, mode: 'absent', ignored: false, main: null, files: [] });
   write(d, '.atlas/atlas.json', '{"atlas":1}\n');
   write(d, '.atlas/elements/a.json', '{"id":"a"}\n');
   write(d, '.atlas/views/v.json', '{}');
@@ -233,12 +233,12 @@ const ignoring = (t) => {
 test('read-atlas I frame: ignored is git check-ignore of .atlas in the checkout, whether or not .atlas exists', (t) => {
   const plain = mkTmp(t);
   git(plain, 'init', '-q');
-  assert.deepEqual(readAtlas(plain), { root: plain, mode: 'absent', ignored: false, files: [] });
+  assert.deepEqual(readAtlas(plain), { root: plain, mode: 'absent', ignored: false, main: null, files: [] });
   write(plain, '.atlas/atlas.json', '{"atlas":1}\n');
   assert.equal(readAtlas(plain).ignored, false, 'a committed-style .atlas');
 
   const d = ignoring(t);
-  assert.deepEqual(readAtlas(d), { root: d, mode: 'absent', ignored: true, files: [] }, 'absent but ignored: the missing-link state');
+  assert.deepEqual(readAtlas(d), { root: d, mode: 'absent', ignored: true, main: null, files: [] }, 'absent but ignored: the missing-link state');
   write(d, '.atlas/atlas.json', '{"atlas":1}\n');
   const r = readAtlas(d);
   assert.deepEqual([r.mode, r.ignored], ['in-tree', true], 'an out-of-tree project’s main checkout');
@@ -270,4 +270,52 @@ test('read-atlas I frame: a directory-only pattern is ignored before and after .
   assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['absent', true]);
   write(d, '.atlas/atlas.json', '{"atlas":1}\n');
   assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['in-tree', true], 'the verdict does not flip when the directory appears');
+});
+
+// The `L` frame: where the main checkout is, for a worktree that lacks its .atlas link.
+const withWorktree = (t) => {
+  const main = ignoring(t);
+  write(main, 'a.txt', 'x\n');
+  git(main, 'add', '-A');
+  git(main, 'commit', '-q', '-m', 'init');
+  const wt = path.join(mkTmp(t), 'feat');
+  git(main, 'worktree', 'add', '-q', wt, '-b', 'feat');
+  return { main, wt: fs.realpathSync(wt) };
+};
+
+test('read-atlas L frame: an unlinked worktree whose .atlas git ignores names the main checkout and whether its .atlas is a directory', (t) => {
+  const { main, wt } = withWorktree(t);
+  assert.deepEqual(readAtlas(wt).main, { root: main, hasAtlas: false, windows: false });
+  write(main, '.atlas/atlas.json', '{"atlas":1}\n');
+  assert.deepEqual(readAtlas(wt).main, { root: main, hasAtlas: true, windows: false });
+  fs.rmSync(path.join(main, '.atlas'), { recursive: true });
+  fs.symlinkSync(wt, path.join(main, '.atlas'));
+  assert.equal(readAtlas(wt).main.hasAtlas, false, 'a link in main is not a directory to link to');
+});
+
+test('read-atlas sends no L frame in the main checkout, for a linked worktree, or when .atlas is not ignored', (t) => {
+  const { main, wt } = withWorktree(t);
+  assert.equal(readAtlas(main).main, null, 'the main checkout');
+  write(main, '.atlas/atlas.json', '{"atlas":1}\n');
+  fs.symlinkSync(path.join(main, '.atlas'), path.join(wt, '.atlas'));
+  assert.equal(readAtlas(wt).main, null, 'a linked worktree');
+  fs.rmSync(path.join(wt, '.atlas'));
+  fs.writeFileSync(path.join(main, '.git/info/exclude'), '');
+  assert.equal(readAtlas(wt).main, null, 'a worktree of a project that does not ignore .atlas');
+  const plain = mkTmp(t);
+  assert.equal(readAtlas(plain).main, null, 'outside git');
+});
+
+test('read-atlas L frame: a main checkout path with spaces and quotes is framed whole and parsed back', (t) => {
+  const main = path.join(mkTmp(t), "fr ame's box", "main 'x'");
+  fs.mkdirSync(main, { recursive: true });
+  git(main, 'init', '-q');
+  fs.appendFileSync(path.join(main, '.git/info/exclude'), '/.atlas\n');
+  write(main, 'a.txt', 'x\n');
+  git(main, 'add', '-A');
+  git(main, 'commit', '-q', '-m', 'init');
+  write(main, '.atlas/atlas.json', '{"atlas":1}\n');
+  const wt = path.join(path.dirname(main), "wt 'y'");
+  git(main, 'worktree', 'add', '-q', wt, '-b', 'feat');
+  assert.deepEqual(readAtlas(fs.realpathSync(wt)).main, { root: fs.realpathSync(main), hasAtlas: true, windows: false });
 });

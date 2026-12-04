@@ -63,3 +63,22 @@ test('cc down while looking up the session is CONDUCTOR_UNAVAILABLE', async (t) 
   await assert.rejects(resolveTarget({}, { sessionId: 's-1' }, { ccUrl: fake.url }), { code: 'CONDUCTOR_UNAVAILABLE' });
   await assert.rejects(resolveTarget({}, { sessionId: 's-1' }, { ccUrl: null }), { code: 'CONDUCTOR_UNAVAILABLE' });
 });
+
+test('"@main" from a worktree session targets the main checkout of the session’s project', async (t) => {
+  const fake = await cc(t, [worker]);
+  assert.deepEqual(await resolveTarget({ worktree: '@main' }, { sessionId: 's-1', project: 'app' }, { ccUrl: fake.url }), { scope: 'project', project: 'app', worktree: null });
+  assert.deepEqual(await resolveTarget({ worktree: '@main' }, { project: 'app' }, { ccUrl: fake.url }), { scope: 'project', project: 'app', worktree: null });
+});
+
+test('"@main" with an explicit project is that project’s main checkout, whatever the session', async (t) => {
+  const fake = await cc(t, [worker]);
+  assert.deepEqual(await resolveTarget({ project: 'app', worktree: '@main' }, { sessionId: 's-1' }, { ccUrl: fake.url }), { scope: 'project', project: 'app', worktree: null });
+  assert.deepEqual(await resolveTarget({ project: 'lib', worktree: '@main' }, { sessionId: 's-1' }, { ccUrl: fake.url }), { scope: 'project', project: 'lib', worktree: null });
+  await assert.rejects(resolveTarget({ atlas: 'cross', worktree: '@main' }, {}, { ccUrl: fake.url }), { code: 'INVALID_ARGUMENT' });
+});
+
+test('"@main" with an explicit project needs no session lookup: it resolves with no cc URL and with cc down', async () => {
+  for (const ccUrl of [null, 'http://127.0.0.1:1']) {
+    assert.deepEqual(await resolveTarget({ project: 'app', worktree: '@main' }, { sessionId: 's-1' }, { ccUrl }), { scope: 'project', project: 'app', worktree: null }, String(ccUrl));
+  }
+});

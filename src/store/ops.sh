@@ -1,6 +1,7 @@
 # code-atlas target-side helper. Run as: sh -c "$(cat ops.sh)" code-atlas <op> [args...]  (cwd = the checkout, LC_ALL=C).
 # Confinement follows the code-editor plugin's ops.sh. Exit codes: EXIT_REFUSALS in src/store/opsScript.js.
-#   read-atlas <max>            R <root> / M <mode> / I <0|1> / then per layout file: F <size> <rel>\n<bytes>\n | B <size> <rel> | X <rel>
+#   read-atlas <max>            R <root> / M <mode> / I <0|1> / [L <d> <w> <main>: only when .atlas is absent and ignored in a linked worktree: <main> is the main checkout,
+#                               d 1 when its .atlas is a real directory, w 1 on Windows (Git Bash)] / then per layout file: F <size> <rel>\n<bytes>\n | B <size> <rel> | X <rel>
 #   read-files <max> <rel>...   R <root> / then per argument, in order: F <size>\n<bytes>\n | M | X | B <size> | N
 #   write <rel>                 stdin = the bytes; atomic; creates .atlas, elements/, views/
 #   delete <rel>...             missing files are skipped
@@ -63,6 +64,22 @@ atlas_ignored() {
   if git check-ignore -q .atlas 2>/dev/null || git check-ignore -q .atlas/ 2>/dev/null; then printf 1; else printf 0; fi
 }
 
+# Prints the L frame for a worktree whose .atlas is absent and git-ignored: the main checkout and whether its .atlas is a directory
+# to link to. Nothing in the main checkout itself, outside git, or when the main checkout's path is not safe to print.
+main_frame() {
+  command -v git >/dev/null 2>&1 || return 0
+  _m=$(git worktree list --porcelain 2>/dev/null | head -n 1) || return 0
+  case $_m in "worktree "*) _m=${_m#worktree } ;; *) return 0 ;; esac
+  _m=$(cd -- "$_m" 2>/dev/null && pwd -P) || return 0
+  case $_m in "$ROOT" | "" | *"$NL"*) return 0 ;; esac
+  _d=0
+  { [ -d "$_m/.atlas" ] && [ ! -L "$_m/.atlas" ]; } && _d=1
+  _w=0
+  case $(uname -s 2>/dev/null) in MINGW* | MSYS* | CYGWIN*) _w=1 ;; esac
+  printf 'L %s %s %s\n' "$_d" "$_w" "$_m"
+  return 0
+}
+
 in_atlas() { case $1 in "$ATLAS"/*) return 0 ;; esac; return 1; }
 
 # The layout names (src/store/files.js ATLAS_FILE_RE): exits E_REFUSED for anything else.
@@ -120,8 +137,12 @@ case $op in
     max=$1
     printf 'R %s\n' "$ROOT"
     if atlas_dir; then present=1; else present=0; fi
-    printf 'M %s\nI %s\n' "$MODE" "$(atlas_ignored)"
-    if [ "$present" -eq 0 ]; then exit 0; fi
+    _i=$(atlas_ignored)
+    printf 'M %s\nI %s\n' "$MODE" "$_i"
+    if [ "$present" -eq 0 ]; then
+      if [ "$_i" = 1 ]; then main_frame; fi
+      exit 0
+    fi
     TMP=$(mktemp -d) || exit 64
     emit_atlas_file atlas.json
     for _f in "$ATLAS"/elements/*.json; do

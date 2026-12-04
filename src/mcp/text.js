@@ -1,9 +1,8 @@
 // The text views of each tool's reply: compact, carrying every id and ref an agent acts on.
 import { VIEW_STATUSES } from '../anchors/drift.js';
+import { SCAFFOLD_FILE, linkRemedy } from '../linkRemedy.js';
 import { ownerLabel } from '../model/refs.js';
 
-// The scaffold the Code Atlas convention ships (conductor.plugin.json conventions[atlas].scaffold.file); this backend reads no files.
-export const SCAFFOLD_FILE = 'scaffolds/atlas.md';
 /** Anchor statuses a compact check counts but does not list: nothing for the agent to act on. */
 const QUIET_ANCHOR_STATUSES = ['ok', 'unverified'];
 /** What to do about a view in a status, by status; a status without an entry gets no hint. */
@@ -14,6 +13,8 @@ const VIEW_NEXT_STEP = {
 const where = (a) => (a.scope === 'cross'
   ? `cross-project atlas (mode: ${a.mode}, shared: ${a.shared})`
   : `${a.project}${a.worktree ? `/${a.worktree}` : ''} atlas (mode: ${a.mode}, shared: ${a.shared}${a.ignored ? ', ignored: true' : ''})`);
+/** The hint for a worktree that lacks its link to the project's shared atlas, as a line after the header; none otherwise. */
+const linkHint = (a) => (a.link ? [`No atlas link here: this project keeps one shared atlas in its main checkout, and this worktree lacks the .atlas link to it, so no elements or views show. Run the project's .code-conductor/post-worktree-create.sh by hand (argv in the code-conductor:worktree-hooks skill's "How it runs").${linkRemedy(a.link)}`] : []);
 const problemLine = (p) => `  ${p.severity === 'error' ? 'E' : 'W'} ${p.code} ${p.file} ${p.path}: ${p.message}`;
 const problemsBlock = (ps) => (ps.length ? [`problems (${ps.length}):`, ...ps.map(problemLine)] : ['problems: none']);
 
@@ -36,7 +37,7 @@ function anchorLine(a, indent = '  ', inViews = null) {
   return `${indent}${a.status.padEnd(11)} ${a.ref}${loc} — ${ownerLabel(a.owner)}${inViews ? ` (in ${inViews.join(', ')})` : ''}${a.reason ? ` — ${a.reason}` : ''}`;
 }
 
-const verifiedClause = (s) => (s.verifiedAt ? `verified ${s.verifiedAt.at}${s.verifiedAt.commit ? ` at ${s.verifiedAt.commit.slice(0, 12)}` : ''}${s.verifiedAt.dirty ? ' + uncommitted' : ''}${s.commitReachable === false ? ', not reachable from HEAD' : ''}` : 'never verified');
+const verifiedClause = (s) => (s.verifiedAt ? `verified ${s.verifiedAt.at}${s.verifiedAt.commit ? ` at ${s.verifiedAt.commit.slice(0, 12)}` : ''}${s.verifiedAt.worktree ? ` in worktree ${s.verifiedAt.worktree}` : ''}${s.verifiedAt.dirty ? ' + uncommitted' : ''}${s.commitReachable === false ? ', not reachable from HEAD' : ''}` : 'never verified');
 
 function viewStatusBlock(s) {
   const lines = [`view ${s.id}: ${s.status} (${verifiedClause(s)})`];
@@ -87,7 +88,8 @@ function compactCheck(d) {
 export const views = {
   readAtlas: (d) => [
     `${where(d.atlas)} at ${d.atlas.root ?? '(no root)'}`,
-    ...(d.atlas.scope === 'project' && d.atlas.mode === 'absent' && !d.atlas.ignored
+    ...linkHint(d.atlas),
+    ...(d.atlas.scope === 'project' && d.atlas.mode === 'absent' && !d.atlas.link
       ? [`No atlas here yet. Before the first write, set it up with the Code Atlas convention's scaffold (${SCAFFOLD_FILE} in the code-atlas plugin; ask your conductor for it if you cannot read it): it has you ask the user whether the atlas is in-tree or out-of-tree.`]
       : []),
     `elements (${d.elements.length}): ${d.elements.map((e) => `${e.id} [${e.kind}]`).join(', ') || 'none'}`,
@@ -107,7 +109,9 @@ export const views = {
   remove: (d) => `${where(d.atlas)}: deleted elements ${d.deleted.elements.join(', ') || 'none'}; views ${d.deleted.views.join(', ') || 'none'}`,
   check: (d, args = {}) => [
     `${where(d.atlas)}: ${d.valid ? 'valid' : 'INVALID'}`,
+    ...linkHint(d.atlas),
     ...(d.stamped ? [`stamped ${d.stamped.anchors} anchor(s) in ${d.stamped.views.join(', ')} at ${d.stamped.at}${d.stamped.commit ? ` (HEAD ${d.stamped.commit.slice(0, 12)})` : ''}`] : []),
+    ...(d.stamped?.notice ? [`notice: ${d.stamped.notice}`] : []),
     ...(args.verbose === true ? d.views.flatMap(viewStatusBlock) : compactCheck(d)),
     ...problemsBlock(d.problems),
   ].join('\n'),

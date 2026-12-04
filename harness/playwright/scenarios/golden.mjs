@@ -17,6 +17,8 @@ export default async function golden(ctx) {
   await wip.waitFor();
   await app().getByRole('tree', { name: 'Atlases' }).getByRole('button', { name: /^wip.*out-of-tree/ }).waitFor();
   check(/out-of-tree/.test(await wip.innerText()), 'the worktree whose .atlas is a link carries the out-of-tree tag');
+  const samples = app().getByRole('tree', { name: 'Atlases' }).getByRole('button', { name: /^samples/ });
+  check(/out-of-tree/.test(await samples.innerText()), 'the main checkout of an out-of-tree project carries the out-of-tree tag too');
   await shot('out-of-tree-tree');
 
   await app().getByRole('tree', { name: 'Atlases' }).getByRole('button', { name: /^shop/ }).click();

@@ -52,7 +52,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" names the main checkout, even from a worktree session."
             }
           }
         },
@@ -76,7 +76,8 @@
                 "root",
                 "mode",
                 "ignored",
-                "shared"
+                "shared",
+                "link"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -113,15 +114,41 @@
                     "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
                 }
               }
             },
@@ -181,6 +208,10 @@
                       "dirty": {
                         "type": "boolean",
                         "description": "The stamp was taken while a stamped file had uncommitted changes."
+                      },
+                      "worktree": {
+                        "type": "string",
+                        "description": "The worktree that took the stamp, when a worktree stamped a shared atlas; absent for a main-checkout stamp and for an in-tree atlas."
                       }
                     }
                   }
@@ -257,7 +288,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" names the main checkout, even from a worktree session."
             }
           },
           "required": [
@@ -285,7 +316,8 @@
                 "root",
                 "mode",
                 "ignored",
-                "shared"
+                "shared",
+                "link"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -322,15 +354,41 @@
                     "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
                 }
               }
             },
@@ -407,6 +465,10 @@
                     "dirty": {
                       "type": "boolean",
                       "description": "The stamp was taken while a stamped file had uncommitted changes."
+                    },
+                    "worktree": {
+                      "type": "string",
+                      "description": "The worktree that took the stamp, when a worktree stamped a shared atlas; absent for a main-checkout stamp and for an in-tree atlas."
                     }
                   }
                 },
@@ -637,7 +699,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" is refused here: it is for read_atlas, get_view and check."
             }
           },
           "required": [
@@ -664,7 +726,8 @@
                 "root",
                 "mode",
                 "ignored",
-                "shared"
+                "shared",
+                "link"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -701,15 +764,41 @@
                     "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
                 }
               }
             },
@@ -880,7 +969,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" is refused here: it is for read_atlas, get_view and check."
             }
           },
           "required": [
@@ -907,7 +996,8 @@
                 "root",
                 "mode",
                 "ignored",
-                "shared"
+                "shared",
+                "link"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -944,15 +1034,41 @@
                     "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
                 }
               }
             },
@@ -1123,7 +1239,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" is refused here: it is for read_atlas, get_view and check."
             }
           }
         },
@@ -1145,7 +1261,8 @@
                 "root",
                 "mode",
                 "ignored",
-                "shared"
+                "shared",
+                "link"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -1182,15 +1299,41 @@
                     "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
                 }
               }
             },
@@ -1254,7 +1397,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" names the main checkout, even from a worktree session."
             },
             "verbose": {
               "type": "boolean",
@@ -1283,7 +1426,8 @@
                 "root",
                 "mode",
                 "ignored",
-                "shared"
+                "shared",
+                "link"
               ],
               "description": "The atlas the call used.",
               "properties": {
@@ -1320,15 +1464,41 @@
                     "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
                 }
               }
             },
@@ -1426,6 +1596,10 @@
                       "dirty": {
                         "type": "boolean",
                         "description": "The stamp was taken while a stamped file had uncommitted changes."
+                      },
+                      "worktree": {
+                        "type": "string",
+                        "description": "The worktree that took the stamp, when a worktree stamped a shared atlas; absent for a main-checkout stamp and for an in-tree atlas."
                       }
                     }
                   },
@@ -1633,7 +1807,8 @@
                 "views",
                 "anchors",
                 "commit",
-                "at"
+                "at",
+                "notice"
               ],
               "properties": {
                 "views": {
@@ -1653,6 +1828,13 @@
                 },
                 "at": {
                   "type": "string"
+                },
+                "notice": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Set when a worktree stamped a shared atlas: what the stamp did to the main checkout's baseline and how to stamp main instead. Null otherwise."
                 }
               }
             }

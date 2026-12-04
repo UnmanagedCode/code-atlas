@@ -164,3 +164,10 @@ test('verifiedAt.dirty accepts only true, through cleanVerifiedAt', async () => 
   expect({ 'views/map.json': { ...BASE['views/map.json'], verifiedAt: { ...base, dirty: false } } }, 'FIELD_INVALID', 'views/map.json', '$.verifiedAt');
   assert.deepEqual(problems({ 'views/map.json': { ...BASE['views/map.json'], verifiedAt: { ...base, dirty: true } } }), []);
 });
+
+test('cleanVerifiedAt keeps a non-empty worktree string and rejects any other worktree value', async () => {
+  const { cleanVerifiedAt } = await import('../src/model/schema.js');
+  const base = { commit: null, at: '2026-01-01T00:00:00.000Z' };
+  assert.deepEqual(cleanVerifiedAt({ ...base, worktree: 'feat' }), { ...base, worktree: 'feat' });
+  for (const worktree of ['', 1, null, true, {}]) assert.equal(cleanVerifiedAt({ ...base, worktree }), null, JSON.stringify(worktree));
+});

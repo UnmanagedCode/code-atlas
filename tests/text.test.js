@@ -8,7 +8,7 @@ import { views } from '../src/mcp/text.js';
 
 const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'conductor.plugin.json'), 'utf8'));
 
-const atlas = (over = {}) => ({ scope: 'project', project: 'app', worktree: null, root: '/w/app', mode: 'in-tree', ignored: false, shared: false, ...over });
+const atlas = (over = {}) => ({ scope: 'project', project: 'app', worktree: null, root: '/w/app', mode: 'in-tree', ignored: false, shared: false, link: null, ...over });
 const anchor = (ref, owner, status = 'ok', over = {}) => ({ ref, owner, status, line: 3, endLine: 9, editorLink: `http://cc.internal/#plugin/code-editor/?ccPath=/w/${ref}`, reason: null, ...over });
 const view = (id, status, anchors = [], over = {}) => ({ id, status, verifiedAt: { commit: 'a'.repeat(40), at: '2026-01-01T00:00:00.000Z' }, elements: [], anchors, problems: [], ...over });
 const check = (vs, over = {}) => ({ atlas: atlas(), valid: true, problems: [], views: vs, stamped: null, ...over });
@@ -106,7 +106,7 @@ test('every text reply names mode and shared by those names; ignored only when t
   const read = (a) => views.readAtlas({ atlas: a, elements: [], views: [], problems: [] });
   const header = (a) => lines(read(a))[0];
   assert.match(header(atlas({ mode: 'out-of-tree', shared: true })), /app atlas \(mode: out-of-tree, shared: true\)/);
-  assert.match(header(atlas({ ignored: true, shared: true })), /mode: in-tree, shared: true, ignored: true/);
+  assert.match(header(atlas({ mode: 'out-of-tree', ignored: true, shared: true })), /mode: out-of-tree, shared: true, ignored: true/);
   assert.ok(!header(atlas()).includes('ignored'));
   assert.match(header(atlas({ scope: 'cross', project: null, mode: 'in-tree', shared: true })), /^cross-project atlas \(mode: in-tree, shared: true\)/);
   assert.match(views.remove({ atlas: atlas({ worktree: 'wt' }), deleted: { elements: [], views: [] } }), /^app\/wt atlas \(mode: in-tree, shared: false\)/);
@@ -116,7 +116,8 @@ test('read_atlas text names the manifest’s scaffold file when a project atlas 
   const scaffold = manifest.conventions.find((c) => c.slug === 'atlas').scaffold.file;
   const read = (a) => views.readAtlas({ atlas: a, elements: [], views: [], problems: [] });
   assert.ok(read(atlas({ mode: 'absent' })).includes(scaffold));
-  assert.ok(!read(atlas({ mode: 'absent', ignored: true })).includes(scaffold), 'a missing link is not a missing atlas');
+  assert.ok(read(atlas({ mode: 'absent', ignored: true })).includes(scaffold), 'a main checkout of an out-of-tree project not yet set up');
+  assert.ok(!read(atlas({ mode: 'absent', ignored: true, worktree: 'wt', link: { main: null, command: null } })).includes(scaffold), 'a missing link is not a missing atlas');
   assert.ok(!read(atlas()).includes(scaffold));
   assert.ok(!read(atlas({ scope: 'cross', project: null, mode: 'absent', shared: true })).includes(scaffold));
 });
@@ -132,4 +133,33 @@ test('put replies list every anchor with its status, line range and reason', () 
     assert.ok(text.indexOf('Typo') < text.indexOf('src/a.js#A:'), 'worst first');
   }
   assert.match(views.putView({ atlas: atlas(), view: 'v', created: true, anchors: [] }), /anchors: none/);
+});
+
+test('verifiedClause names the worktree that stamped, after the commit and before the uncommitted mark', () => {
+  const at = '2026-01-01T00:00:00.000Z';
+  const text = views.check(check([view('main', 'changed', [], { verifiedAt: { commit: 'a'.repeat(40), at, worktree: 'feat', dirty: true } })]), {});
+  assert.match(text, /verified 2026-01-01T00:00:00.000Z at a{12} in worktree feat \+ uncommitted/);
+  assert.ok(!views.check(check([view('main', 'changed', [])]), {}).includes('in worktree'));
+});
+
+test('check prints the stamp notice on the line after the stamped line, and no notice line when there is none', () => {
+  const stamped = { views: ['main'], anchors: 1, commit: 'a'.repeat(40), at: '2026-01-01T00:00:00.000Z', notice: 'NOTICE TEXT' };
+  const l = lines(views.check(check([view('main', 'ok')], { stamped }), {}));
+  const i = l.findIndex((x) => x.startsWith('stamped '));
+  assert.equal(l[i + 1], 'notice: NOTICE TEXT');
+  assert.ok(!views.check(check([view('main', 'ok')], { stamped: { ...stamped, notice: null } }), {}).includes('notice:'));
+});
+
+test('read_atlas and check print the link hint after the header, with the remedy that fits what is known', () => {
+  const wt = (link) => atlas({ worktree: 'wt', mode: 'absent', ignored: true, link });
+  const read = (a) => lines(views.readAtlas({ atlas: a, elements: [], views: [], problems: [] }));
+  const chk = (a) => lines(views.check(check([], { atlas: a }), {}));
+  const withCommand = { main: '/w/app', command: "cd '/w/app-wt' && ln -s '/w/app/.atlas' .atlas" };
+  for (const out of [read(wt(withCommand)), chk(wt(withCommand))]) {
+    assert.match(out[1], /^No atlas link here: .*post-worktree-create\.sh.*"How it runs"\)\. If that hook does not link \.atlas yet, link it from this worktree instead: cd /);
+    assert.ok(out[1].endsWith(withCommand.command));
+  }
+  assert.match(read(wt({ main: '/w/app', command: null }))[1], /\(\/w\/app\) has no \.atlas directory yet: set the atlas up there first.*scaffolds\/atlas\.md/);
+  assert.ok(read(wt({ main: null, command: null }))[1].endsWith('"How it runs").'));
+  assert.ok(!read(atlas()).some((x) => x.startsWith('No atlas link here')));
 });

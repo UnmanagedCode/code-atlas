@@ -39,6 +39,7 @@ src/sketch/config.js     MERMAID_CONFIG, shared with the viewer
 src/sketch/worker.js     worker thread: happy-dom window, then Mermaid parse
 src/sketch/parse.js      createSketchParser, parseSketch, sketchProblems (SKETCH_PARSE_BUDGET_MS in limits)
 src/links.js              encodeCcPath, editorLink
+src/linkRemedy.js         shQuote, linkInfo (atlas.link), linkRemedy (the hint's remedy sentences), SCAFFOLD_FILE
 conventions/atlas.md      project convention fragment and its skill part (`cc-project-code-atlas:atlas`)
 scaffolds/atlas.md        one-time setup: in-tree or out-of-tree, hooks, seed
 src/limits.js             every cap
@@ -77,7 +78,7 @@ Both stores answer the same calls, so `src/ops.js` never knows which it has:
 
 | Method | execStore (project) | fsStore (cross) |
 |---|---|---|
-| `readAll()` → `{root, mode, ignored, files}` | `ops.sh read-atlas` | `node:fs` walk of `ATLAS_FILE_RE` names |
+| `readAll()` → `{root, mode, ignored, main, files}` (`main`: `{root, hasAtlas, windows}` from the `L` frame, else null; always null for fsStore) | `ops.sh read-atlas` | `node:fs` walk of `ATLAS_FILE_RE` names |
 | `write(rel, text)` | `ops.sh write` | temp file + rename |
 | `remove(rels)` | `ops.sh delete` | `rm` |
 | `head(paths)` → `{commit, dirty}` | `ops.sh head <rel>…` | `{commit: null, dirty: null}` |
@@ -120,7 +121,7 @@ The one read-time exception is the unmarked body hash: it is compared through th
 - **Sketch parser** (`tests/sketch-parse.test.js`): the real worker, plus fake workers (`tests/_sketchWorkerHang.js`, `tests/_sketchWorkerCrash.js`) for the budget and crash paths.
 - **Store contract** (`tests/store.test.js`): one suite over execStore (local and emulated-remote) and fsStore, including `head(paths)`, `commitStates` and `readBlobs`.
 - **Change description** (`tests/change.test.js`): `lineDiff` and `describeChanges` over in-memory sources, the stamped bytes served by blob id. `tests/ops-script.test.js` runs `head`, `commits` and `read-blobs` against real temp repos, and with a `PATH` that has no git.
-- **Convention text** (`tests/convention.test.js`): pins the convention fragment, skill part and scaffold to the manifest tools, cc's skill-marker grammar, the status lists, the `atlas.shared` field the shared-write rule keys on, and the worktree-hooks sample labels; `tests/manifest.test.js` pins the `conventions` entry to cc's rules and the mode and `ignored`/`shared` fields of every output schema.
+- **Convention text** (`tests/convention.test.js`): pins the convention fragment, skill part and scaffold to the manifest tools, cc's skill-marker grammar, the status lists, the `atlas.shared` field the shared-write rule keys on, and the worktree-hooks sample labels; `tests/manifest.test.js` pins the `conventions` entry to cc's rules and the mode, `ignored`, `shared` and `link` fields of every output schema, `verifiedAt.worktree` and the required `stamped.notice`.
 - **Text views** (`tests/text.test.js`): `src/mcp/text.js` over hand-built replies, no app: compact and verbose `check`, put blocks, headers, the scaffold line.
 - **Output schemas** (`tests/mcp.test.js`): every json reply is validated against its manifest `outputSchema` with `tests/_jsonSchemaSubset.js`, a port of cc's validator.
 - **REST** (`tests/rest.test.js`): every REST reply deep-equals the MCP tool's for the same target; `api/check` refuses `stamp` and leaves the atlas byte-identical; `api/atlases` makes no exec call.
@@ -133,11 +134,11 @@ Drives the built viewer in headless Chromium through code-playwright's helpers, 
 | File | Role |
 |---|---|
 | `resolve.mjs` | finds code-playwright under `$CC_PROJECTS_ROOT/.plugins/` |
-| `seed.mjs` | `seedWorld(dir)`: temp git repos (`shop` with a worktree, `samples` (out-of-tree: git ignores its real `.atlas`, its `wip` worktree links to it), `billing` without an atlas, `drift` (a large class with one edited line, a stamp whose commit is amended away, a stamp over an untracked file), `ledger` whose machine is down) behind the fake cc, atlases written through `createOps`, stamped, then drifted (one symbol edited, one deleted), plus a cross atlas |
+| `seed.mjs` | `seedWorld(dir)`: temp git repos (`shop` with a worktree, `samples` (out-of-tree: git ignores its real `.atlas`, its `wip` worktree links to it and stamps one view, `STAMPED_FROM_WIP`), `billing` without an atlas, `drift` (a large class with one edited line, a stamp whose commit is amended away, a stamp over an untracked file), `ledger` whose machine is down) behind the fake cc, atlases written through `createOps`, stamped, then drifted (one symbol edited, one deleted), plus a cross atlas |
 | `serve.mjs` | the child `bootServer` spawns: seeds `$ATLAS_HARNESS_DIR`, starts `server.js` on `$PORT` |
 | `host.mjs` | a stand-in cc page for embedded scenarios: cc's real `pluginBridge.js`, a `/pluginTheme.css` composed from cc's tokens and Geist fonts, a proxy to the backend under `/plugins/code-atlas/`; records the bridge's `openLink` and `route` messages |
 | `run.mjs` | runs each `scenarios/*.mjs` (or those named) in light and in dark |
-| `scenarios/` | `golden` (the whole page, embedded), `drift-detail` (standalone: a changed anchor's size line and diff in the Inspector and the Drift tab, `+ uncommitted` and `(not on this branch)` in the view header), `deeplink` (menu keys, deep links, cross drill, cc `navigate`, phone width), `sketch-ids` (the Mermaid id table), `sizes` (standalone, so in the wider fallback font: no horizontal overflow at 320, 375 and 768 on the overview, map and canvas routes, no overlapping canvas cards at 375, the whole map inside the stage at 1280×300, the legend inside the window, the zoom controls clear of the Inspector, the tabs inside their list) |
+| `scenarios/` | `golden` (the whole page, embedded), `drift-detail` (standalone: a changed anchor's size line and diff in the Inspector and the Drift tab, `+ uncommitted`, `(not on this branch)` and `in worktree` in the view header), `deeplink` (menu keys, deep links, cross drill, cc `navigate`, phone width), `sketch-ids` (the Mermaid id table), `sizes` (standalone, so in the wider fallback font: no horizontal overflow at 320, 375 and 768 on the overview, map and canvas routes, no overlapping canvas cards at 375, the whole map inside the stage at 1280×300, the legend inside the window, the zoom controls clear of the Inspector, the tabs inside their list) |
 
 - **Run:** `npm run prepare`, then `CC_PROJECTS_ROOT=<projects root> npm run harness [scenario…]`. Embedded scenarios also need a code-conductor checkout with its `node_modules` (`CC_CHECKOUT`, else `$CC_PROJECTS_ROOT/code-conductor`).
 - A scenario fails on a CSP violation, a page or console error, a request to another origin, or a response ≥ 400 it does not expect (the downed `ledger`'s 502s are expected; standalone, so are the two host URLs' 404s).

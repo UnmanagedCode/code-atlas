@@ -14,7 +14,8 @@ This project describes its architecture in a code atlas (`.atlas/`): elements an
 
 - Call `code-atlas__read_atlas` first. Extend what it holds: reuse the element that already describes a component, and update an existing view before adding one beside it.
 - Write elements with `code-atlas__put_elements` and views with `code-atlas__put_view`; remove either with `code-atlas__delete`.
-- When a reply's `atlas.shared` is true, your writes land at once in the shared copy and never in your diff: name the elements and views you changed in your hand-off. If a `LINK_MISSING` refusal persists after its remedy, say so in your hand-off.
+- When a reply's `atlas.shared` is true, your writes land at once in the shared copy and never in your diff: name the elements and views you changed in your hand-off.
+- If the remedy in an `atlas.link` hint or a `LINK_MISSING` refusal does not link your worktree, say so in your hand-off.
 
 ## Pick the tier
 

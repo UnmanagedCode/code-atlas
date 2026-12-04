@@ -1,5 +1,6 @@
 // Ported from the code-editor plugin's src/cc/exec.js: cc's POST /api/exec, form A only.
 import { Refusal } from '../refusals.js';
+import { MAIN_CHECKOUT } from '../target.js';
 import { ccFetch, parseJson } from './fetch.js';
 
 // cc's codes for "the System behind this project cannot be asked".
@@ -32,7 +33,8 @@ export async function exec(ccUrl, target, argv, { env = undefined, stdin = undef
   if (res.status === 200) return { exitCode: out.exitCode, stdout: b64(out.stdout), stderr: b64(out.stderr) };
   const where = target.worktree ? `${target.project}/${target.worktree}` : target.project;
   const code = out.code;
-  if (code === 'PROJECT_UNKNOWN' || code === 'WORKTREE_UNKNOWN') throw new Refusal(code, String(out.error ?? code));
+  if (code === 'PROJECT_UNKNOWN') throw new Refusal(code, String(out.error ?? code));
+  if (code === 'WORKTREE_UNKNOWN') throw new Refusal(code, `${out.error ?? code}: name a worktree of ${target.project} as cc lists it, or worktree: "${MAIN_CHECKOUT}" for its main checkout.`);
   if (UNREACHABLE.has(code)) throw new Refusal('SYSTEM_UNREACHABLE', `the System of ${where} is unreachable (${code})`);
   if (code === 'EXEC_TIMEOUT') throw new Refusal('TIMEOUT', `the operation did not finish within ${timeoutMs} ms in ${where}`);
   if (code === 'EXEC_OUTPUT_TOO_LARGE') throw new Refusal('ATLAS_TOO_LARGE', `the reply from ${where} exceeded ${out.limitBytes} bytes`);
