@@ -57,22 +57,25 @@ const sizeOf = (s, r) => {
   return Number(s);
 };
 
-/** `read-atlas` output → `{root, mode, ignored, files}` in the shape src/store/files.js fromFiles takes. */
+/** `read-atlas` output → `{root, mode, ignored, main, files}` (`main`: `{root, hasAtlas, windows}` from the `L` frame, else null) in the shape src/store/files.js fromFiles takes. */
 export function parseAtlasFrames(buf) {
   const r = reader(buf);
   const root = r.line().replace(/^R /, '');
   const mode = r.line().replace(/^M /, '');
   const ignored = r.line().replace(/^I /, '') === '1';
   const files = [];
+  let main = null;
   while (!r.done()) {
     const h = r.line();
+    const m = /^L ([01]) ([01]) (.+)$/.exec(h);
+    if (m) { main = { root: m[3], hasAtlas: m[1] === '1', windows: m[2] === '1' }; continue; }
     const [tag, a, b] = h.split(' ');
     if (tag === 'F') files.push({ rel: b, text: r.bytes(sizeOf(a, r)).toString('utf8') });
     else if (tag === 'B') files.push({ rel: b, size: sizeOf(a, r), tooLarge: true });
     else if (tag === 'X') files.push({ rel: a, escaped: true });
     else throw r.bad();
   }
-  return { root, mode, ignored, files };
+  return { root, mode, ignored, main, files };
 }
 
 /**

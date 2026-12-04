@@ -81,7 +81,25 @@ test('every atlas object an output schema declares requires boolean ignored and 
     assert.ok(atlas.required.includes('ignored') && atlas.required.includes('shared'), tool.name);
     assert.equal(atlas.properties.ignored.type, 'boolean', tool.name);
     assert.equal(atlas.properties.shared.type, 'boolean', tool.name);
+    assert.ok(atlas.required.includes('link'), `${tool.name} requires link`);
+    assert.deepEqual(atlas.properties.link.required, ['main', 'command'], tool.name);
   }
+});
+
+test('every verifiedAt schema declares worktree, and check.stamped requires notice', () => {
+  const schemas = (o) => (o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => (k === 'verifiedAt' && v.properties ? [v] : schemas(v))) : []);
+  let seen = 0;
+  for (const tool of manifest.mcp.tools) {
+    for (const va of schemas(tool.outputSchema)) {
+      seen++;
+      assert.equal(va.properties.worktree.type, 'string', tool.name);
+      assert.ok(!va.required.includes('worktree'), `${tool.name}: absent for a main-checkout stamp`);
+    }
+  }
+  assert.equal(seen, 3, 'read_atlas views, get_view status, check views');
+  const stamped = manifest.mcp.tools.find((t) => t.name === 'check').outputSchema.properties.stamped;
+  assert.ok(stamped.required.includes('notice'));
+  assert.deepEqual(stamped.properties.notice.type, ['string', 'null']);
 });
 
 test('every status, scope and mode enum in every output schema is the code’s own list', () => {

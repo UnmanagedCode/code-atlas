@@ -33,14 +33,14 @@ export const SHOP_CHECK: CheckReply = {
   ],
 };
 
-/** The checkout flow, stamped over an uncommitted edit at a commit a rebase has since orphaned. */
+/** The checkout flow, stamped from worktree `wip` over an uncommitted edit at a commit a rebase has since orphaned. */
 export const SHOP_FLOW: ViewReply = {
   atlas: info('shop'),
   view: { id: 'flow', title: 'Checkout', tier: 'schema', type: 'flow', participants: ['api', 'db'], steps: [] },
   source: null,
   elements: SHOP.elements,
   status: {
-    id: 'flow', status: 'changed', verifiedAt: { commit: '53d601e9a1b2c3d4e5f60718293a4b5c6d7e8f90', at: '2026-01-02T03:04:05.000Z', dirty: true }, commitReachable: false,
+    id: 'flow', status: 'changed', verifiedAt: { commit: '53d601e9a1b2c3d4e5f60718293a4b5c6d7e8f90', at: '2026-01-02T03:04:05.000Z', dirty: true, worktree: 'wip' }, commitReachable: false,
     elements: [{ ref: 'api', status: 'changed' }, { ref: 'db', status: 'ok' }], anchors: [CHANGED_ANCHOR], problems: [],
   },
 };

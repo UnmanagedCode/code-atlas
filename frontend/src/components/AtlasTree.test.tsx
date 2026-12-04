@@ -31,6 +31,12 @@ describe('AtlasTree', () => {
     expect(onExpand).toHaveBeenCalledWith('shop', false);
   });
 
+  it('tags the main checkout of an out-of-tree project', () => {
+    const shared = { ...reads, 'p:shop': { status: 'ready' as const, data: { ...SHOP, atlas: { ...SHOP.atlas, mode: 'out-of-tree' as const } } } };
+    render(<TooltipProvider><AtlasTree atlases={atlases} reads={shared} expanded={{}} selected={null} onSelect={vi.fn()} onExpand={vi.fn()} /></TooltipProvider>);
+    expect(within(screen.getByRole('button', { name: /^shop/ })).getByText('out-of-tree')).toBeTruthy();
+  });
+
   it('groups the projects without an atlas', () => {
     const { onSelect } = renderTree();
     expect(screen.queryByRole('button', { name: /^billing/ })).toBeNull();

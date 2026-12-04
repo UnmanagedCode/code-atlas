@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { addWorktree, git, makeRepo, mkTmp, startApp, write } from './_fixtures.js';
+import { SOURCES, addWorktree, git, makeRepo, mkTmp, startApp, write } from './_fixtures.js';
 import { validate } from './_jsonSchemaSubset.js';
 
 // The tools end to end: the backend app against a fake cc whose exec runs on real temp checkouts.
@@ -98,7 +99,7 @@ test('stamp writes hashes and verifiedAt; a body edit is changed; an edit elsewh
   const head = git(repo, 'rev-parse', 'HEAD');
   const s = await call('check', { stamp: true });
   // Three element anchors (each element once, however many views show it) and three the views own.
-  assert.deepEqual(s.stamped, { views: ['cv', 'main', 'req', 'sk'], anchors: 6, commit: head, at: '2026-01-02T03:04:05.000Z' });
+  assert.deepEqual(s.stamped, { views: ['cv', 'main', 'req', 'sk'], anchors: 6, commit: head, at: '2026-01-02T03:04:05.000Z', notice: null });
   assert.ok(s.views.every((v) => v.status === 'ok'), JSON.stringify(s.views.map((v) => v.status)));
   const stored = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/elements/api.json'), 'utf8'));
   assert.ok(stored.anchors.every((a) => /^v2:[0-9a-f]{16}$/.test(a.hash)));
@@ -284,7 +285,9 @@ test('an emulated-remote project works end to end', async (t) => {
 test('cc refusals pass through: unknown project and worktree, a System that is down', async (t) => {
   const { app, call } = await setup(t);
   assert.equal((await call('read_atlas', { project: 'nope' })).code, 'PROJECT_UNKNOWN');
-  assert.equal((await call('read_atlas', { project: 'app', worktree: 'nope' })).code, 'WORKTREE_UNKNOWN');
+  const unknown = await call('read_atlas', { project: 'app', worktree: 'nope' });
+  assert.equal(unknown.code, 'WORKTREE_UNKNOWN');
+  assert.match(unknown.error, /"@main"/, 'the refusal names the selector for the main checkout');
   app.fake.systemDown('app');
   assert.equal((await call('read_atlas')).code, 'SYSTEM_UNREACHABLE');
 });
@@ -439,66 +442,183 @@ test('cross atlas: an external project that is down makes its elements and the v
 // An out-of-tree project: its main checkout holds the real .atlas (git ignores it), worktrees link to it.
 const excludeAtlas = (repo, pattern = '/.atlas') => fs.appendFileSync(path.join(repo, '.git/info/exclude'), `${pattern}\n`);
 
-test('atlas.shared: false for a plain checkout, true for the cross atlas, a link and an out-of-tree project’s main checkout', async (t) => {
-  const plain = await setup(t);
-  await plain.call('put_elements', { elements: [API] });
-  const own = (await plain.call('read_atlas')).atlas;
-  assert.deepEqual([own.mode, own.ignored, own.shared], ['in-tree', false, false]);
-
+/**
+ * An out-of-tree project `app`: its main checkout, a worktree `feat` (session `w1` works there), and the shared `.atlas` in main
+ * (`mainAtlas`), linked into the worktree (`link`). `call` asserts json replies against the manifest; its default caller is the
+ * worktree session, `{ main: true }` the main checkout's.
+ */
+async function outOfTree(t, { mainAtlas = true, link = false, pattern = '/.atlas' } = {}) {
   const base = mkTmp(t);
   const repo = makeRepo(t, { base });
   const wt = addWorktree(repo, path.join(base, 'wt-feat'), 'code-conductor/feat');
-  excludeAtlas(repo);
-  fs.mkdirSync(path.join(repo, '.atlas'));
-  fs.symlinkSync(path.join(repo, '.atlas'), path.join(wt, '.atlas'));
+  excludeAtlas(repo, pattern);
+  if (mainAtlas) fs.mkdirSync(path.join(repo, '.atlas'));
+  if (link) fs.symlinkSync(path.join(repo, '.atlas'), path.join(wt, '.atlas'));
   const app = await startApp(t, { projects: { app: { dir: repo, worktrees: { feat: wt } } }, dataDir: mkTmp(t) });
-  const read = async (args) => (await app.call('read_atlas', args, { caller: { project: 'app' } })).structured.atlas;
-  const main = await read({});
-  assert.deepEqual([main.mode, main.ignored, main.shared], ['in-tree', true, true], 'the real directory a link points at is shared');
-  const link = await read({ worktree: 'feat' });
-  assert.deepEqual([link.mode, link.ignored, link.shared], ['out-of-tree', false, true]);
-  const linkText = await app.call('read_atlas', { worktree: 'feat' }, { caller: { project: 'app' }, format: 'text' });
-  assert.match(linkText.text, /atlas \(mode: out-of-tree, shared: true\)/, 'the text view names the mode and sharing by the docs\' field names');
-  const cross = await read({ atlas: 'cross' });
-  assert.deepEqual([cross.ignored, cross.shared], [false, true]);
+  app.fake.state.instances = [{ sessionId: 'w1', project: 'app', worktree: { worktreeName: 'feat' }, status: 'busy' }];
+  const callers = { worktree: { sessionId: 'w1', project: 'app' }, main: { project: 'app' } };
+  const call = async (tool, args = {}, who = 'worktree', format = 'json') => {
+    const body = await app.call(tool, args, { caller: callers[who], format });
+    if (body.structured) assert.deepEqual(validate(OUTPUT[tool], body.structured), [], `${tool} reply matches its outputSchema`);
+    return body.structured ?? body;
+  };
+  const text = async (tool, args = {}, who = 'worktree') => (await call(tool, args, who, 'text')).text;
+  const linkCommand = () => `cd '${wt}' && ln -s '${repo}/.atlas' .atlas && echo .atlas >> "$(git rev-parse --git-dir)/cc-linked-paths"`;
+  return { base, repo, wt, app, call, text, linkCommand };
+}
 
-  const put = await app.call('put_elements', { elements: [API] }, { caller: { project: 'app' }, format: 'text' });
-  assert.match(put.text, /atlas \(mode: in-tree, shared: true, ignored: true\)/, 'the text view says so');
+test('atlas.mode and atlas.shared: in-tree and unshared for a plain checkout; out-of-tree and shared for the cross atlas, a link and an out-of-tree project’s main checkout', async (t) => {
+  const plain = await setup(t);
+  await plain.call('put_elements', { elements: [API] });
+  const own = (await plain.call('read_atlas')).atlas;
+  assert.deepEqual([own.mode, own.ignored, own.shared, own.link], ['in-tree', false, false, null]);
+
+  const o = await outOfTree(t, { link: true });
+  const main = (await o.call('read_atlas', {}, 'main')).atlas;
+  assert.deepEqual([main.mode, main.ignored, main.shared, main.link], ['out-of-tree', true, true, null], 'the real directory the links point at is the project’s shared copy');
+  const link = (await o.call('read_atlas')).atlas;
+  assert.deepEqual([link.mode, link.ignored, link.shared, link.link], ['out-of-tree', false, true, null]);
+  assert.match(await o.text('read_atlas'), /atlas \(mode: out-of-tree, shared: true\)/, 'the text view names the mode and sharing by the docs\' field names');
+  const cross = (await o.call('read_atlas', { atlas: 'cross' })).atlas;
+  assert.deepEqual([cross.ignored, cross.shared, cross.link], [false, true, null]);
+
+  assert.match(await o.text('put_elements', { elements: [API] }, 'main'), /atlas \(mode: out-of-tree, shared: true, ignored: true\)/, 'the text view says so');
 });
 
-test('a project checkout with no .atlas that git ignores refuses every project-atlas write with LINK_MISSING', async (t) => {
-  const { repo, call } = await setup(t);
-  excludeAtlas(repo);
-  const read = (await call('read_atlas')).atlas;
+test('an unlinked worktree of an out-of-tree project refuses every project-atlas write with LINK_MISSING and the exact link command', async (t) => {
+  const o = await outOfTree(t);
+  const read = (await o.call('read_atlas')).atlas;
   assert.deepEqual([read.mode, read.ignored, read.shared], ['absent', true, false], 'reads still work');
   const writes = [['put_elements', { elements: [API] }], ['put_view', { view: MAP }], ['delete', { views: ['main'] }], ['check', { stamp: true }], ['check', { stamp: true, views: ['main'] }]];
   for (const [tool, args] of writes) {
-    const r = await call(tool, args);
+    const r = await o.call(tool, args);
     assert.equal(r.code, 'LINK_MISSING', tool);
     assert.match(r.error, /post-worktree-create\.sh/, `${tool}: names the remedy`);
     assert.match(r.error, /How it runs/, `${tool}: says where the argv is`);
+    assert.ok(r.error.includes(o.linkCommand()), `${tool}: carries the exact command`);
+    assert.deepEqual(r.details.link, read.link, `${tool}: details.link is the read's atlas.link`);
   }
-  assert.ok(!fs.existsSync(path.join(repo, '.atlas')), 'nothing was created');
-  assert.equal((await call('check')).views.length, 0, 'check without stamp still reads');
-
-  fs.mkdirSync(path.join(repo, '.atlas'));
-  const put = await call('put_elements', { elements: [API] });
-  assert.deepEqual([put.atlas.mode, put.atlas.shared], ['in-tree', true], 'once the directory exists the write goes through');
+  assert.ok(!fs.existsSync(path.join(o.wt, '.atlas')), 'nothing was created in the worktree');
+  assert.equal((await o.call('check')).views.length, 0, 'check without stamp still reads');
+  assert.equal((await o.call('put_elements', { elements: [API] }, 'main')).atlas.mode, 'out-of-tree', 'the main checkout is not refused');
 });
 
-test('a directory-only ignore pattern (.atlas/) is a missing link too, and the first-write reply agrees with the next read', async (t) => {
-  const { repo, call } = await setup(t);
-  excludeAtlas(repo, '.atlas/');
-  const absent = (await call('read_atlas')).atlas;
-  assert.deepEqual([absent.mode, absent.ignored], ['absent', true], 'git matches .atlas/ even while .atlas does not exist');
-  assert.equal((await call('put_elements', { elements: [API] })).code, 'LINK_MISSING');
-  assert.ok(!fs.existsSync(path.join(repo, '.atlas')));
+test('the main checkout of an out-of-tree project with no .atlas yet: the first write creates the shared directory and reports out-of-tree', async (t) => {
+  const o = await outOfTree(t, { mainAtlas: false });
+  const before = (await o.call('read_atlas', {}, 'main')).atlas;
+  assert.deepEqual([before.mode, before.ignored, before.link], ['absent', true, null], 'not set up yet is not a missing link');
+  assert.match(await o.text('read_atlas', {}, 'main'), /scaffold/i, 'a main checkout still being set up is pointed at the scaffold');
+  const put = (await o.call('put_elements', { elements: [API] }, 'main')).atlas;
+  assert.ok(fs.statSync(path.join(o.repo, '.atlas')).isDirectory());
+  assert.deepEqual([put.mode, put.shared, put.link], ['out-of-tree', true, null]);
+  assert.deepEqual(put, (await o.call('read_atlas', {}, 'main')).atlas, 'what a write reports is what the next read reports');
+});
 
-  fs.mkdirSync(path.join(repo, '.atlas'));
-  const put = (await call('put_elements', { elements: [API] })).atlas;
-  const read = (await call('read_atlas')).atlas;
-  assert.deepEqual([put.mode, put.ignored, put.shared], ['in-tree', true, true]);
+test('a directory-only ignore pattern (.atlas/) reads the same: LINK_MISSING from a worktree, out-of-tree after the first write in main', async (t) => {
+  const o = await outOfTree(t, { mainAtlas: false, pattern: '.atlas/' });
+  const absent = (await o.call('read_atlas', {}, 'main')).atlas;
+  assert.deepEqual([absent.mode, absent.ignored], ['absent', true], 'git matches .atlas/ even while .atlas does not exist');
+  assert.equal((await o.call('put_elements', { elements: [API] })).code, 'LINK_MISSING');
+  assert.ok(!fs.existsSync(path.join(o.wt, '.atlas')) && !fs.existsSync(path.join(o.repo, '.atlas')));
+
+  const put = (await o.call('put_elements', { elements: [API] }, 'main')).atlas;
+  const read = (await o.call('read_atlas', {}, 'main')).atlas;
+  assert.deepEqual([put.mode, put.ignored, put.shared], ['out-of-tree', true, true]);
   assert.deepEqual(put, read, 'what a write reports is what the next read reports');
+});
+
+test('read_atlas and check from an unlinked worktree carry atlas.link, and its command links the worktree', async (t) => {
+  const o = await outOfTree(t);
+  await o.call('put_elements', { elements: [API, SVC] }, 'main');
+  const { atlas } = await o.call('read_atlas');
+  assert.deepEqual(atlas.link, { main: o.repo, command: o.linkCommand() });
+  assert.deepEqual((await o.call('check')).atlas.link, atlas.link);
+  for (const tool of ['read_atlas', 'check']) {
+    const text = await o.text(tool);
+    assert.ok(text.includes('No atlas link here') && text.includes('post-worktree-create.sh') && text.includes(o.linkCommand()), `${tool}: ${text}`);
+  }
+  const ran = spawnSync('sh', ['-c', atlas.link.command], { encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stderr);
+  const linked = await o.call('read_atlas');
+  assert.deepEqual([linked.atlas.mode, linked.atlas.link, linked.elements.map((e) => e.id)], ['out-of-tree', null, ['api', 'svc']]);
+  const gitDir = git(o.wt, 'rev-parse', '--git-dir');
+  assert.equal(fs.readFileSync(path.join(gitDir, 'cc-linked-paths'), 'utf8'), '.atlas\n', 'the record the delete hook reads');
+});
+
+test('with no .atlas in the main checkout, the link hint has no command and names the scaffold', async (t) => {
+  const o = await outOfTree(t, { mainAtlas: false });
+  const { atlas } = await o.call('read_atlas');
+  assert.deepEqual(atlas.link, { main: o.repo, command: null });
+  const text = await o.text('read_atlas');
+  assert.ok(text.includes(o.repo) && text.includes('scaffolds/atlas.md') && !text.includes('ln -s'), text);
+  assert.equal((await o.call('put_elements', { elements: [API] })).details.link.command, null);
+});
+
+test('worktree "@main" reads and checks the main checkout from a worktree session', async (t) => {
+  const o = await outOfTree(t, { link: true });
+  await o.call('put_elements', { elements: [API, SVC] });
+  await o.call('put_view', { view: MAP });
+  assert.equal((await o.call('read_atlas')).atlas.worktree, 'feat');
+  for (const tool of ['read_atlas', 'check']) {
+    const a = (await o.call(tool, { worktree: '@main' })).atlas;
+    assert.deepEqual([a.worktree, a.root], [null, o.repo], tool);
+  }
+  assert.equal((await o.call('get_view', { worktree: '@main', view: 'main' })).atlas.root, o.repo);
+  const s = await o.call('check', { worktree: '@main', stamp: true, views: ['main'] });
+  assert.equal(s.stamped.notice, null);
+  assert.ok(s.views.every((v) => !('worktree' in v.verifiedAt)), 'a main-checkout stamp names no worktree');
+  assert.equal(s.atlas.root, o.repo);
+});
+
+test('put_elements, put_view and delete refuse worktree "@main" with INVALID_ARGUMENT before any exec', async (t) => {
+  const o = await outOfTree(t, { link: true });
+  const calls = o.app.fake.state.execCalls.length;
+  for (const [tool, args] of [['put_elements', { elements: [API] }], ['put_view', { view: MAP }], ['delete', { views: ['main'] }]]) {
+    const r = await o.call(tool, { ...args, worktree: '@main' });
+    assert.equal(r.code, 'INVALID_ARGUMENT', tool);
+    assert.match(r.error, /read_atlas, get_view and check/, tool);
+  }
+  assert.equal(o.app.fake.state.execCalls.length, calls, 'nothing was asked of any checkout');
+});
+
+test('a worktree stamp of a shared atlas records the worktree and returns the notice; main reads the branch code as changed until it matches', async (t) => {
+  const o = await outOfTree(t, { link: true });
+  await o.call('put_elements', { elements: [API, SVC] });
+  await o.call('put_view', { view: MAP });
+  const file = 'src/api.js';
+  const edited = SOURCES[file].replace('return db.all();', 'return db.all().slice();');
+  assert.notEqual(edited, SOURCES[file]);
+  fs.writeFileSync(path.join(o.wt, file), edited);
+
+  const s = await o.call('check', { stamp: true, views: ['main'] });
+  assert.match(s.stamped.notice, /worktree feat/);
+  assert.match(s.stamped.notice, /"@main"/);
+  assert.equal(s.views[0].verifiedAt.worktree, 'feat');
+  assert.match(await o.text('check', { stamp: true, views: ['main'] }), /notice: This atlas is shared/);
+
+  const main = await o.call('check', { views: ['main'] }, 'main');
+  assert.equal(main.views[0].status, 'changed', 'main’s code differs from the stamped branch');
+  assert.equal(main.views[0].verifiedAt.worktree, 'feat');
+  assert.match(await o.text('check', { views: ['main'] }, 'main'), /changed\s+main — verified .* in worktree feat/);
+
+  fs.writeFileSync(path.join(o.repo, file), edited);
+  assert.equal((await o.call('check', { views: ['main'] }, 'main')).views[0].status, 'ok', 'after the merge main matches');
+
+  const restamped = await o.call('check', { worktree: '@main', stamp: true, views: ['main'] });
+  assert.ok(!('worktree' in restamped.views[0].verifiedAt), 'stamping main clears the recorded worktree');
+});
+
+test('a worktree stamp of an in-tree atlas carries no notice and no worktree', async (t) => {
+  const base = mkTmp(t);
+  const repo = makeRepo(t, { base });
+  const wt = addWorktree(repo, path.join(base, 'wt-feat'), 'code-conductor/feat');
+  const app = await startApp(t, { projects: { app: { dir: repo, worktrees: { feat: wt } } } });
+  const caller = { project: 'app', worktree: 'feat' };
+  for (const [tool, args] of [['put_elements', { elements: [API, SVC] }], ['put_view', { view: MAP }]]) await app.call(tool, { ...args, worktree: 'feat' }, { caller });
+  const s = (await app.call('check', { worktree: 'feat', stamp: true }, { caller })).structured;
+  assert.equal(s.atlas.shared, false);
+  assert.equal(s.stamped.notice, null);
+  assert.ok(s.views.every((v) => !('worktree' in v.verifiedAt)));
 });
 
 test('put_elements and put_view reply with each written anchor’s resolution', async (t) => {

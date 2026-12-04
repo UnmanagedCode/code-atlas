@@ -50,6 +50,14 @@ describe('App', () => {
     expect(verified.getAttribute('title')).toContain('not reachable from HEAD');
   });
 
+  it('the view page header names the worktree that stamped a shared atlas', async () => {
+    history.replaceState(null, '', '/?project=shop&view=flow');
+    render(<App store={new AtlasStore()} />);
+    const verified = await screen.findByText(/Verified/);
+    expect(verified.textContent).toContain('in worktree wip');
+    expect(verified.getAttribute('title')).toContain('stamped in worktree wip');
+  });
+
   it('a project without an atlas shows its empty state', async () => {
     history.replaceState(null, '', '/?project=billing');
     render(<App store={new AtlasStore()} />);

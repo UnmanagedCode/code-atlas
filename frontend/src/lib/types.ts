@@ -8,7 +8,7 @@ export type ViewStatusName = 'invalid' | Status;
 export interface AtlasInfo { scope: Scope; project: string | null; worktree: string | null; root: string; mode: Mode }
 export interface Anchor { project?: string; path: string; symbol?: string; hash?: string; blob?: string }
 export interface ElementDoc { id: string; kind: string; name: string; description?: string; technology?: string; tags?: string[]; anchors?: Anchor[]; drill?: string }
-export interface VerifiedAt { commit: string | null; at: string; dirty?: true }
+export interface VerifiedAt { commit: string | null; at: string; dirty?: true; worktree?: string }
 export interface ViewSummary { id: string; title: string | null; tier: string | null; type?: string; verifiedAt?: VerifiedAt }
 export interface Problem { severity: 'error' | 'warning'; code: string; file: string; path: string; message: string }
 

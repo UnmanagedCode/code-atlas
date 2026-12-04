@@ -34,7 +34,8 @@ export function cleanVerifiedAt(va) {
   if (Object.keys(va).some((k) => !CANONICAL_KEYS.verifiedAt.includes(k))) return null;
   if (!(va.commit === null || typeof va.commit === 'string') || !isIsoTime(va.at)) return null;
   if (va.dirty !== undefined && va.dirty !== true) return null;
-  return { commit: va.commit, at: va.at, ...(va.dirty ? { dirty: true } : {}) };
+  if (va.worktree !== undefined && (typeof va.worktree !== 'string' || va.worktree === '')) return null;
+  return { commit: va.commit, at: va.at, ...(va.dirty ? { dirty: true } : {}), ...(va.worktree ? { worktree: va.worktree } : {}) };
 }
 
 // A Mermaid node id a sketch may map: identifier characters only, so a token boundary is unambiguous.
@@ -71,7 +72,7 @@ export const CANONICAL_KEYS = {
   element: ['id', 'kind', 'name', 'description', 'technology', 'tags', 'anchors', 'drill'],
   anchor: ['project', 'path', 'symbol', 'hash', 'blob'],
   view: ['id', 'title', 'description', 'tier', 'type', 'style', 'verifiedAt', 'nodes', 'groups', 'edges', 'participants', 'steps', 'anchorHashes', 'anchorBlobs'],
-  verifiedAt: ['commit', 'at', 'dirty'],
+  verifiedAt: ['commit', 'at', 'dirty', 'worktree'],
   group: ['id', 'label', 'kind', 'members', 'groups'],
   edge: ['from', 'to', 'label', 'technology'],
   step: ['from', 'to', 'label', 'kind', 'note', 'anchor'],
