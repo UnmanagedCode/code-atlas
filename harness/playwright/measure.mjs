@@ -1,4 +1,4 @@
-// In-page layout measurements for the readability scenario: what a viewer would see, as numbers. Each helper runs in
+// In-page layout measurements shared by the harness scenarios (readability, sizes, docked): what a viewer would see, as numbers. Each helper runs in
 // the frame through `frame.evaluate` (no injected script, so the page's CSP is untouched) and returns plain data.
 // Screen coordinates throughout, so a threshold means the same at every zoom.
 

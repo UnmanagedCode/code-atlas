@@ -37,7 +37,7 @@ const DOCKED_BODY = (src, { width, barPx, hidden }) => `<style>
 body{display:flex}[data-session]{flex:1;min-width:0;background:var(--muted)}
 [data-plugin-column]{display:flex;flex-direction:column;box-sizing:border-box;width:${width}px}
 [data-plugin-section]{display:flex;flex:1;flex-direction:column;min-height:0;border-left:1px solid var(--border);box-sizing:border-box}
-[data-plugin-bar]{height:${barPx}px;flex:none;border-bottom:1px solid var(--border)}
+[data-plugin-bar]{box-sizing:border-box;height:${barPx}px;flex:none;border-bottom:1px solid var(--border)}
 [data-plugin-host]{position:relative;flex:1;min-height:0}
 [data-plugin-host] iframe{position:absolute;inset:0;width:100%;height:100%}
 </style><div data-session></div><div data-plugin-column><section data-plugin-section><header data-plugin-bar></header><div data-plugin-host>
@@ -102,9 +102,10 @@ export function setDock(page, state, width, railWidth) {
     const frame = document.getElementById('plugin');
     const session = document.querySelector('[data-session]');
     col.style.cssText = ''; sec.style.cssText = ''; session.style.display = '';
+    // cc puts border-l on the section in split only: full drops it (below).
     frame.hidden = st === 'hidden';
     if (st === 'split') col.style.width = `${w}px`;
-    if (st === 'full') { col.style.flex = '1'; col.style.width = 'auto'; session.style.display = 'none'; }
+    if (st === 'full') { col.style.flex = '1'; col.style.width = 'auto'; session.style.display = 'none'; sec.style.borderLeft = '0'; }
     if (st === 'rail') {
       col.style.width = `${rail}px`; col.style.overflow = 'clip'; col.style.position = 'relative';
       sec.style.cssText = `visibility:hidden;position:absolute;top:0;bottom:0;left:100%;width:${w}px`;

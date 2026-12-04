@@ -9,7 +9,6 @@ const ROUTES = [
   { name: 'canvas', q: '?project=shop&view=release-board', ready: (app) => app.locator('iframe').waitFor() },
 ];
 
-
 async function canvasFrame(ctx) {
   for (let i = 0; i < 100; i++) {
     const f = ctx.canvas();

@@ -23,10 +23,10 @@ const FULL_WIDTH = 1920;
 /** check `what` → why it fails today, with the observed metrics. */
 const KNOWN = {
   'hide focus: focus is still on after a hide and show': 'a hide drops focus: ViewPage useSize measures the display:none stage as 0×0, focusFits turns false and replaceRoute removes focus=1, so the whole map shows on return (observed: url ?project=conductor&view=system-map&el=agent-runner, banner 0, 26 nodes at scale 0.396, was 8 nodes at scale 1)',
-  "hide focus: the neighbourhood's nodes render clear, names ≥ 10px after a hide and show": 'same cause as the lost focus (observed: 26 rendered of 8, 20 clear, 5.9px)',
+  "hide focus: the neighbourhood's nodes render clear, names at least FOCUS_MIN_PX, after a hide and show": 'same cause as the lost focus (observed: 26 rendered of 8, 20 clear, 5.9px)',
   'hide focus: the zoom is unchanged by a hide and show': 'same cause as the lost focus (observed: 1 → 0.396)',
   "boot hidden: the fit is a never-hidden open's": 'a viewer booted in a display:none frame lays the map out to different extents than a never-hidden one in the same stage; cause unconfirmed (edge labels measured before Geist loaded?) (observed: scale 0.097 vs 0.099, same 419×862 stage, same node size)',
-  'docked 280 flow: D2 the whole flow lies inside the stage': 'ZoomStage clamps the fit at its MIN zoom (0.2): the flow is wider than a 279 px stage can hold at that zoom (observed: stage 279×862, picture 320×294 at scale 0.2, 81 px outside)',
+  'docked min-width flow: D2 the whole flow lies inside the stage': 'ZoomStage clamps the fit at its MIN zoom (0.2): the flow is wider than the minimum-width dock stage can hold at that zoom (observed: stage 279×862, picture 320×294 at scale 0.2, 81 px outside)',
 };
 
 const metric = (step, m) => console.log(`  metrics ${step} ${JSON.stringify(m)}`);
@@ -63,6 +63,7 @@ export default async function docked(ctx) {
     }
   };
   const frameBox = () => page.locator('#plugin').boundingBox();
+  const frameSize = async () => { const b = await frameBox(); return `${b.width}×${b.height}`; };
   const hoodOf = (ref) => new Set([ref, ...SYSTEM_MAP.edges.filter((e) => e.from === ref || e.to === ref).flatMap((e) => [e.from, e.to])]);
   const flowChecks = (m, at) => {
     expect(m.clipped.length === 0, `flow (${at}): no step label is truncated (${m.clipped.length} clipped)`);
@@ -106,9 +107,9 @@ export default async function docked(ctx) {
     await nodesReady(app());
     await settle(page);
     const fit = await mapMetrics(app(), viewQuery(MAP));
-    metric(`map-fit-${W}`, fit);
+    metric(`map-fit-${W}`, { ...fit, frame: await frameSize() });
     await shot(`map-fit-${W}`);
-    expect(fit.nodesInStage === fit.nodes, `${tag}: D1 the whole map sits inside the stage after the fit (${fit.nodesInStage} of ${fit.nodes}, scale ${fit.scale})`);
+    expect(fit.nodes === SYSTEM_MAP.nodes.length && fit.nodesInStage === fit.nodes, `${tag}: D1 the whole map sits inside the stage after the fit`, `${fit.nodesInStage} in stage of ${fit.nodes} rendered of ${SYSTEM_MAP.nodes.length}, scale ${fit.scale}`);
     expect(fit.scale >= EDGE_LABEL_MIN_ZOOM || fit.visibleLabels === 0, `${tag} fit (scale ${fit.scale}): no edge label is shown below ${EDGE_LABEL_MIN_ZOOM}`);
     expect(fit.labelLabel === 0, `${tag} fit: no two edge labels overlap`);
     await noOverflow(`${tag} map`);
@@ -142,7 +143,7 @@ export default async function docked(ctx) {
     metric(`flow-${W}`, { ...flow, texts: undefined, fit: fitted });
     await shot(`flow-${W}`);
     flowChecks(flow, `${tag} fit`);
-    expect(fitted.outsideX === 0, `${tag} flow: D2 the whole flow lies inside the stage`, `${fitted.outsideX}px outside, scale ${fitted.scale}`);
+    expect(fitted.outsideX === 0, `docked ${W === dock.minWidth ? 'min' : 'default'}-width flow: D2 the whole flow lies inside the stage`, `${W}px dock: ${fitted.outsideX}px outside, scale ${fitted.scale}`);
     await noOverflow(`${tag} flow`);
   }
 
@@ -174,7 +175,7 @@ export default async function docked(ctx) {
     const booted = await mapMetrics(app(), viewQuery(MAP));
     metric('boot-hidden-shown', { ...booted, ...await geometry() });
     await shot('boot-hidden-shown');
-    expect(booted.nodesInStage === booted.nodes, `boot hidden: D1 the whole map sits inside the stage once shown (${booted.nodesInStage} of ${booted.nodes})`);
+    expect(booted.nodes === SYSTEM_MAP.nodes.length && booted.nodesInStage === booted.nodes, 'boot hidden: D1 the whole map sits inside the stage once shown', `${booted.nodesInStage} in stage of ${booted.nodes} rendered of ${SYSTEM_MAP.nodes.length}`);
     same(booted.scale, baseline, "boot hidden: the fit is a never-hidden open's", `${booted.scale} vs ${baseline}`);
     await zoomInTo(MID_SCALE);
     const bootedMid = await mapMetrics(app(), viewQuery(MAP));
@@ -201,6 +202,7 @@ export default async function docked(ctx) {
     // B3: focus (at a full-view stage) survives a hide.
     await openDocked(`${MAP}&el=${HUB}&focus=1`, { width: FULL_WIDTH });
     await setDock(page, 'full', W, dock.railWidth);
+    metric('full-frame', { frame: await frameSize() });
     await app().locator('.atlas-focus-banner').waitFor();
     await app().locator('.atlas-inspector').waitFor();
     await settle(page);
@@ -218,7 +220,7 @@ export default async function docked(ctx) {
     metric('focus-full-shown', { ...focusAfter, url, banner });
     await shot('focus-full-shown');
     expect(url.includes('focus=1') && banner === 1, 'hide focus: focus is still on after a hide and show', `url ${url}, banner ${banner}`);
-    expect(focusAfter.nodes === hood.size && focusAfter.nodesClear === hood.size && focusAfter.namePx >= FOCUS_MIN_PX, `hide focus: the neighbourhood's nodes render clear, names ≥ ${FOCUS_MIN_PX}px after a hide and show`, `${focusAfter.nodes} rendered of ${hood.size}, ${focusAfter.nodesClear} clear, ${focusAfter.namePx}px`);
+    expect(focusAfter.nodes === hood.size && focusAfter.nodesClear === hood.size && focusAfter.namePx >= FOCUS_MIN_PX, "hide focus: the neighbourhood's nodes render clear, names at least FOCUS_MIN_PX, after a hide and show", `${focusAfter.nodes} rendered of ${hood.size}, ${focusAfter.nodesClear} clear, ${focusAfter.namePx}px vs ${FOCUS_MIN_PX}px`);
     same(focusAfter.scale, focusBefore.scale, 'hide focus: the zoom is unchanged by a hide and show', `${focusBefore.scale} → ${focusAfter.scale}`);
 
     // B4: a flow keeps its fit across a hide.
@@ -248,7 +250,7 @@ export default async function docked(ctx) {
     const railed = await mapMetrics(app(), viewQuery(MAP));
     metric('rail-split', railed);
     await shot('rail-split');
-    expect(railed.nodesInStage === railed.nodes, `full → rail → split: D1 the whole map sits inside the stage (${railed.nodesInStage} of ${railed.nodes})`);
+    expect(railed.nodes === SYSTEM_MAP.nodes.length && railed.nodesInStage === railed.nodes, 'full → rail → split: D1 the whole map sits inside the stage', `${railed.nodesInStage} in stage of ${railed.nodes} rendered of ${SYSTEM_MAP.nodes.length}`);
     same(railed.scale, baseline, `full → rail → split: the map refits like a fresh docked open (${railed.scale} vs ${baseline})`);
   }
 
