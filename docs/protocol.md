@@ -16,9 +16,9 @@ The MCP tools, the target-side helper, the viewer's REST surface, and deep links
 |---|---|
 | `atlas` | one of `ATLAS_SCOPES`: `project` (default) or `cross` |
 | `project` | `PROJECT_RE`, ≤ `PROJECT_NAME_MAX` |
-| `worktree` | non-empty string |
+| `worktree` | non-empty string, or `"@main"` (the main checkout, even from a worktree session): `read_atlas`, `get_view` and `check` only; the write tools refuse it `INVALID_ARGUMENT` |
 
-Resolution: [storage.md → Target resolution](storage.md#target-resolution--resolvetarget-srctargetjs). Every reply carries `atlas: {scope, project, worktree, root, mode, ignored, shared}`; `root` is the checkout's absolute path on its System (or the cross directory), `mode` one of `MODES` and always what `.atlas` physically is. `ignored` is whether git ignores `.atlas` in that checkout (`ops.sh` runs `git check-ignore -q` there; false for the cross atlas and an out-of-tree `.atlas`). `shared` is derived (`isShared`, `src/ops.js`): the cross atlas, or `mode` `out-of-tree`, or `mode` `in-tree` with `ignored`; a shared write reaches other checkouts at once and never enters a diff.
+Resolution: [storage.md → Target resolution](storage.md#target-resolution--resolvetarget-srctargetjs). Every reply carries `atlas: {scope, project, worktree, root, mode, ignored, shared, link}`; `root` is the checkout's absolute path on its System (or the cross directory). `mode` is one of `MODES` and says how the project keeps its atlas (`atlasMode`, `src/ops.js`): `out-of-tree` for the main checkout's ignored real `.atlas` and for a worktree's link to it. `ignored` is whether git ignores `.atlas` in that checkout (`ops.sh` runs `git check-ignore -q` there; false for the cross atlas and a link). `shared` is derived from `mode` (`isShared`): the cross atlas, or `out-of-tree`; a shared write reaches other checkouts at once and never enters a diff. `link` is `{main, command}` in a worktree that lacks its `.atlas` link (`absent`, `ignored`), else null ([storage.md → Project atlas](storage.md#project-atlas--checkoutatlas)).
 
 ### Tools
 
@@ -29,7 +29,7 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 | `put_elements` | `elements: object[]`, common | `{atlas, created: id[], updated: id[], anchors: AnchorStatus[]}`. Whole documents; validate all, then write. `anchors` is every anchor of every written element, in input order, resolved against the code before anything is written |
 | `put_view` | `view: object`, `source?: string`, common | `{atlas, view: id, created: boolean}`. `source` required for sketch and canvas, refused for schema; a tier change removes the old source file. `anchors` is the view's own anchors only (flow steps, sketch nodes, canvas attributes), resolved as in `put_elements`; its elements' anchors were reported when they were put |
 | `delete` | `elements?: id[]`, `views?: id[]`, common | `{atlas, deleted: {elements, views}}` |
-| `check` | `views?: id[]` (default all), `stamp?: boolean`, `verbose?: boolean` (text replies only; a non-boolean is `INVALID_ARGUMENT`), common | `{atlas, valid, problems, views: ViewStatus[], stamped: null \| {views, anchors, commit, at}}` |
+| `check` | `views?: id[]` (default all), `stamp?: boolean`, `verbose?: boolean` (text replies only; a non-boolean is `INVALID_ARGUMENT`), common | `{atlas, valid, problems, views: ViewStatus[], stamped: null \| {views, anchors, commit, at, notice: string \| null}}` |
 
 **Write rules:**
 
@@ -47,7 +47,7 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 - `read_atlas.views`: every view file, parsed or not; `title` and `tier` are null when the file does not parse, is over its cap, or lacks them (`problems` holds the `PARSE_ERROR` or `TOO_LARGE`).
 - `get_view.view`: the stored document, or **null when its file does not parse or is over its cap** (`status.problems` holds the `PARSE_ERROR` or `TOO_LARGE`; `status.status` is `invalid`).
 - `get_view.elements`: the element documents the view shows **that could be read** (parseable, and for `project:id`, from a reachable project). A `project:id` element carries that ref as its `id` and its project on every anchor. `status.elements` lists **every** ref the view shows, including those absent from `elements`, with `missing` or `unreachable`.
-- `verifiedAt` appears (and `ViewStatus.verifiedAt` is non-null) only when the stored value is exactly `{commit: string|null, at: <ISO 8601 date-time>, dirty?: true}` (`cleanVerifiedAt`, `src/model/schema.js`); any other stored value reads as absent and is a `FIELD_INVALID` problem.
+- `verifiedAt` appears (and `ViewStatus.verifiedAt` is non-null) only when the stored value is exactly `{commit: string|null, at: <ISO 8601 date-time>, dirty?: true, worktree?: non-empty string}` (`cleanVerifiedAt`, `src/model/schema.js`); any other stored value reads as absent and is a `FIELD_INVALID` problem.
 
 ### Text replies
 
@@ -55,18 +55,20 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 
 - **Header** (first line of every reply): `<project>[/<worktree>] atlas (mode: <mode>, shared: <bool>[, ignored: true])`, or `cross-project atlas (mode: <mode>, shared: <bool>)`. `ignored: true` is printed only when true.
 - **Anchor line:** `<status> <ref>[:<line>[-<endLine>]] — <owner>[ (in <views>)][ — <reason>]`, `<owner>` being `element <id>`, `step <index> of <view>`, `node <id> of <view>` or `view <id>` (canvas). **`editorLink` is JSON-only**: no text reply prints it.
-- **Compact `check`** (default): `views (<n>): <histogram>`, one line per view that is not `ok` (worst first, with when it was verified; ` + uncommitted` and `, not reachable from HEAD` follow when `verifiedAt.dirty` or `commitReachable: false`), `anchors (<n>): <histogram>`, then one line per anchor whose status is not in `QUIET_ANCHOR_STATUSES` (`ok`, `unverified`: counted, not listed), then the problems.
+- **Compact `check`** (default): `views (<n>): <histogram>`, one line per view that is not `ok` (worst first, with when it was verified; ` in worktree <name>` after the commit when `verifiedAt.worktree` is set, then ` + uncommitted` and `, not reachable from HEAD` follow when `verifiedAt.dirty` or `commitReachable: false`), `anchors (<n>): <histogram>`, then one line per anchor whose status is not in `QUIET_ANCHOR_STATUSES` (`ok`, `unverified`: counted, not listed), then the problems.
   - A histogram lists `<status> <count>` in `VIEW_STATUSES` order; a status outside it follows, alphabetically, and is listed like any other that needs action.
   - An anchor use is counted and listed once (keyed by `ref` and owner); `(in …)` names the views reaching an element's anchor.
   - A line `elements: <status> <ref> (in <views>), …` lists elements that are neither `ok` nor `unverified` and own no listed anchor (an element that does not exist, or one in an unreachable project).
   - An `unverified` view's line ends with the `check` call that stamps it (`VIEW_NEXT_STEP`).
 - **`verbose: true`:** every view as a block with every anchor, one line each.
 - **`get_view`** always shows that full table; **put replies** list every anchor written, worst first, after `anchors (<n>): <histogram>` (`anchors: none` for none).
-- **`read_atlas`** adds a line naming the convention scaffold (`SCAFFOLD_FILE`) when a project atlas is `absent` and `ignored` is false; with `ignored` true the link is missing (`LINK_MISSING`) and no such line appears.
+- **`read_atlas`** adds a line naming the convention scaffold (`SCAFFOLD_FILE`) when a project atlas is `absent` and `atlas.link` is null (a main checkout not yet set up included); a worktree with `link` gets the hint instead.
+- **Link hint:** when `atlas.link` is set, `read_atlas` and `check` print a line after the header: no atlas link, run the project's `post-worktree-create.sh`, then (`linkRemedy`, `src/linkRemedy.js`) the `command` that links `.atlas` by hand, or, when the main checkout has no `.atlas` directory yet, that checkout's path and the scaffold; nothing more when `main` is null.
+- **Stamp notice:** a `check` that stamped prints `notice: <stamped.notice>` on the line after `stamped …` when the notice is set.
 
 ### Shapes
 
-- **`ViewStatus`** = `{id, status, verifiedAt: {commit, at, dirty?} | null, commitReachable: boolean | null, elements: [{ref, status}], anchors: AnchorStatus[], problems}`. `status` is one of `VIEW_STATUSES`; `anchors` lists the shown elements' anchors, then the view's own; `problems` are those of the view's own files and of the files of the elements of this atlas it shows. `verifiedAt.dirty` is `true` when a stamped file had uncommitted changes at the stamp. `commitReachable` is whether `verifiedAt.commit` is an ancestor of the checkout's HEAD (false after a rebase or squash orphaned it); null without a commit, without git, or in the cross atlas. It is for display and never compared.
+- **`ViewStatus`** = `{id, status, verifiedAt: {commit, at, dirty?, worktree?} | null, commitReachable: boolean | null, elements: [{ref, status}], anchors: AnchorStatus[], problems}`. `status` is one of `VIEW_STATUSES`; `anchors` lists the shown elements' anchors, then the view's own; `problems` are those of the view's own files and of the files of the elements of this atlas it shows. `verifiedAt.dirty` is `true` when a stamped file had uncommitted changes at the stamp. `verifiedAt.worktree` names the worktree that took the stamp of a shared atlas; a main-checkout stamp and an in-tree atlas carry none. `commitReachable` is whether `verifiedAt.commit` is an ancestor of the checkout's HEAD (false after a rebase or squash orphaned it); null without a commit, without git, or in the cross atlas. It is for display and never compared.
 - **`AnchorStatus`** (the item of `check` and `get_view` anchors and of the puts' `anchors`; `tests/manifest.test.js` pins them equal) = `{ref, owner: {element?, view?, step?, node?}, status, line, endLine, editorLink, reason, change}`. `ref` is the anchor string form; `line`, `endLine`, `editorLink` are null unless resolved. `reason` is null when resolved, except for `changed`: the size line `+a −b of N lines, in <symbol>`, or `size unknown: <why>`. `change` is `{added, removed, lines, in: string[], diff, truncated}` for a `changed` anchor whose stamped file could be read back, else null ([anchors.md → What changed](anchors.md#what-changed)).
 - **Element and view documents** are `{type: object, additionalProperties: true}` in the `outputSchema`s; `src/model/validate.js` is the single source of their shape.
 - Every status, scope and mode enum in every tool's `outputSchema` is pinned to `STATUS_ORDER`, `VIEW_STATUSES`, `ATLAS_SCOPES` or `MODES` by `tests/manifest.test.js`.
@@ -77,9 +79,9 @@ Owned by `CODES` (`src/refusals.js`).
 
 | Code | When |
 |---|---|
-| `INVALID_ARGUMENT` | bad arguments; hash, blob or verifiedAt input; `project`/`worktree` with `atlas: "cross"` |
+| `INVALID_ARGUMENT` | bad arguments; hash, blob or verifiedAt input; `project`/`worktree` with `atlas: "cross"`; `worktree: "@main"` on `put_elements`, `put_view` or `delete` (refused before any read) |
 | `PROJECT_REQUIRED` | no project could be resolved (a conductor must name one) |
-| `PROJECT_UNKNOWN`, `WORKTREE_UNKNOWN` | cc does not know the project or worktree |
+| `PROJECT_UNKNOWN`, `WORKTREE_UNKNOWN` | cc does not know the project or worktree; `WORKTREE_UNKNOWN` adds that `worktree: "@main"` names the main checkout |
 | `SYSTEM_UNREACHABLE` | the project's System cannot be asked |
 | `CONDUCTOR_UNAVAILABLE` | cc itself did not answer |
 | `STORE_UNCONFIGURED` | the cross atlas without an absolute `CONDUCTOR_PLUGIN_DATA_DIR` |
@@ -90,7 +92,7 @@ Owned by `CODES` (`src/refusals.js`).
 | `VIEW_UNKNOWN`, `ELEMENT_UNKNOWN` | no such id |
 | `REFERENCED` | delete would leave a dangling reference |
 | `STAMP_REFUSED` | stamp with an invalid view or a missing/ambiguous anchor; `details.causes` has one cause per view and status, and each anchor entry reads `<ref>: <status> — <reason> (<owner>)` |
-| `LINK_MISSING` | a project-atlas write (`put_elements`, `put_view`, `delete`, `check` with `stamp: true`) when `mode` is `absent` and `ignored` is true: the checkout lacks its link, and the message names the remedy (run the project's `.code-conductor/post-worktree-create.sh` by hand, then retry) |
+| `LINK_MISSING` | a project-atlas write (`put_elements`, `put_view`, `delete`, `check` with `stamp: true`) from a worktree whose `atlas.link` is set (`absent`, `ignored`): the message names the remedy (run the project's `.code-conductor/post-worktree-create.sh` by hand, then the link command when there is one) and `details.link` is the reply's `atlas.link`. The main checkout is never refused |
 | `TIMEOUT` | the exec did not finish within `EXEC_TIMEOUT_MS` |
 | `TOOL_UNKNOWN` | no such tool |
 | `INTERNAL` | a bug; logged |
@@ -104,7 +106,7 @@ The helper every project-tree operation runs on the target System (`src/store/op
 
 | Op | Arguments | Output |
 |---|---|---|
-| `read-atlas` | `<max bytes>` | `R <root>`, `M <mode>`, `I <0\|1>` (`git check-ignore -q` of `.atlas` or `.atlas/` in the checkout, so a directory-only pattern counts while `.atlas` is absent; 0 when `M out-of-tree` or git is unavailable; sent for `absent` too), then per layout file: `F <size> <rel>\n<bytes>\n` \| `B <size> <rel>` (over max) \| `X <rel>` (resolves outside the atlas) |
+| `read-atlas` | `<max bytes>` | `R <root>`, `M <mode>`, `I <0\|1>` (`git check-ignore -q` of `.atlas` or `.atlas/` in the checkout, so a directory-only pattern counts while `.atlas` is absent; 0 when `M out-of-tree` or git is unavailable; sent for `absent` too), then, only when `.atlas` is absent and `I` is 1 in a linked worktree, `L <d> <w> <main>` (`<main>` the first path `git worktree list` prints, as `pwd -P`; `d` 1 when its `.atlas` is a real directory; `w` 1 on Windows Git Bash; none in the main checkout, outside git, or for a path with a newline), then per layout file: `F <size> <rel>\n<bytes>\n` \| `B <size> <rel>` (over max) \| `X <rel>` (resolves outside the atlas) |
 | `read-files` | `<max bytes> <rel>…` | `R <root>`, then per argument in order: `F <size>\n<bytes>\n` \| `M` (missing) \| `X` (outside the checkout, or in `.git`) \| `B <size>` (over max) \| `N` (not a regular file) |
 | `write` | `<rel>`; stdin = the bytes | nothing. Creates `.atlas`, `elements/`, `views/` as needed; temp file + `mv` |
 | `delete` | `<rel>…` | nothing; missing files skipped |

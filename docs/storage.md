@@ -23,23 +23,36 @@ Where an atlas lives and which one a call means. Model: [schema.md](schema.md). 
 | Mode (reported as `atlas.mode`) | What `.atlas` is | Tracked? |
 |---|---|---|
 | `in-tree` | a directory in the checkout | committed with the code |
-| `out-of-tree` | a link to the main checkout's `.atlas` | untracked; `/.atlas` in `info/exclude` |
+| `out-of-tree` | the project's one untracked atlas: the real `.atlas` directory in the main checkout (git ignores it there), or a worktree's link to it | untracked; `/.atlas` in `info/exclude` |
 | `absent` | nothing yet | — |
 
-`atlas.mode` is only what `.atlas` physically is. The reply also carries `ignored` (git ignores `.atlas` here) and a derived `shared` (writes reach other checkouts at once, never through a diff):
+`atlas.mode` is how the project keeps its atlas (`atlasMode`, `src/ops.js`): `ops.sh` reports what `.atlas` physically is (`M`), and a project checkout's real directory that git ignores is mapped to `out-of-tree`. The reply also carries `ignored` (git ignores `.atlas` here), a `shared` derived from `mode` (writes reach other checkouts at once, never through a diff) and `link`:
 
 | `mode` | `ignored` | `shared` | Meaning |
 |---|---|---|---|
 | `in-tree` | false | false | a committed atlas |
-| `in-tree` | true | true | the main checkout of an out-of-tree project: the real directory every worktree links to |
-| `out-of-tree` | — | true | a worktree's link to that directory |
+| `out-of-tree` | true | true | the main checkout of an out-of-tree project: the real directory every worktree links to |
+| `out-of-tree` | false | true | a worktree's link to that directory |
 | `absent` | false | false | no atlas yet; the first write creates an in-tree one |
-| `absent` | true | false | an out-of-tree project's checkout that lacks its link: project-atlas writes are refused `LINK_MISSING` until the create hook has run |
+| `absent` | true | false | in the **main checkout**: the out-of-tree project is not set up yet; the first write creates the shared directory (reported `out-of-tree`) |
+| `absent` | true | false | in a **worktree**: the checkout lacks its link; `atlas.link` is set, reads carry a hint and project-atlas writes are refused `LINK_MISSING` until the link exists |
+
+- **`atlas.link`** (`{main, command}`, else null) is set only for the last row: `main` is the main checkout's path (the `L` frame of `ops.sh read-atlas`; null when git cannot name it), `command` the shell command that links `.atlas` there (`linkInfo`, `src/linkRemedy.js`; null while the main checkout has no `.atlas` directory). The command also records `.atlas` in the worktree's `cc-linked-paths`, so the scaffold's delete hook detaches the link; on Windows (Git Bash) it makes a junction.
 
 - **Out-of-tree mode** relies on cc worktree hooks in the **target project** (the one whose atlas it is): its `.code-conductor/post-worktree-create.sh` links every name in its `LINKS` list from the parent checkout and adds it to `info/exclude`, and `pre-worktree-delete.sh` removes the links. code-atlas does not ship these hooks; the scaffold (`scaffolds/atlas.md`) adds `.atlas` to `LINKS` and installs the delete hook when the project picks out-of-tree mode.
 - **Known limitation:** in out-of-tree mode every worktree shares one atlas, so views do not travel with a branch.
-- **Absent** degrades gracefully: the first write creates a real `.atlas` directory (in-tree), unless `.atlas` is ignored (`LINK_MISSING`, above).
+- **Absent** degrades gracefully: the first write creates a real `.atlas` directory (in-tree, or the shared one of an out-of-tree project's main checkout), except in a worktree whose `.atlas` is ignored (`LINK_MISSING`, above).
 - Reads and writes go through cc's `POST /api/exec` on the project's own System, so remote projects work like local ones.
+
+## Drift in a shared atlas
+
+An out-of-tree atlas has one baseline: every checkout reads and stamps the same `.atlas`, but each hashes its own code, so the last stamp wins.
+
+- A stamp from a worktree succeeds. Each stamped view records `verifiedAt.worktree` and the reply carries `stamped.notice` (`stampNotice`, `src/ops.js`); `check` text and the viewer show `in worktree <name>`.
+- Until that branch merges, the main checkout reads the branch's code as `changed` wherever it differs.
+- A stamp from the main checkout, by `worktree: "@main"` included, writes no `worktree` and so clears the recorded one.
+- To baseline the main checkout instead: `check {worktree: "@main", stamp: true, views}`.
+- There are no per-checkout hashes.
 
 ## Cross-project atlas — `$CONDUCTOR_PLUGIN_DATA_DIR/cross/`
 
@@ -64,6 +77,8 @@ In order:
 5. No project, or one starting with `.` (a conductor's `.conduct`) → `PROJECT_REQUIRED`.
 
 A `worktree` given without `project` applies to the project steps 3–4 find.
+
+`worktree: "@main"` (`MAIN_CHECKOUT`) selects the project's main checkout even from a worktree session; the project is found as above. `read_atlas`, `get_view` and `check` take it (stamp included); `put_elements`, `put_view` and `delete` refuse it `INVALID_ARGUMENT`, before any read. With `atlas: "cross"` it is `INVALID_ARGUMENT` like any `worktree`.
 
 **Consequence:** an agent working in a worktree writes the `.atlas` of its own checkout, so in-tree views land on its branch with the change they describe.
 
