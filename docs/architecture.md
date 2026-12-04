@@ -34,7 +34,7 @@ src/anchors/resolve.js    resolveLocations: one source batch per checkout
 src/anchors/drift.js      STATUS_ORDER, worst, anchorStatus
 src/links.js              encodeCcPath, editorLink
 conventions/atlas.md      project convention fragment and its skill part (`cc-project-code-atlas:atlas`)
-scaffolds/atlas.md        one-time setup: in-tree or linked, hooks, seed
+scaffolds/atlas.md        one-time setup: in-tree or out-of-tree, hooks, seed
 src/limits.js             every cap
 src/refusals.js           CODES, Refusal
 ```
@@ -91,7 +91,7 @@ Both stores answer the same calls, so `src/ops.js` never knows which it has:
 
 | State | Where | Owner |
 |---|---|---|
-| project atlas | `<checkout>/.atlas/` | the project (in-tree) or the main checkout (linked) |
+| project atlas | `<checkout>/.atlas/` | the project (in-tree) or the main checkout (out-of-tree) |
 | cross atlas | `$CONDUCTOR_PLUGIN_DATA_DIR/cross/` | this plugin |
 
 No other state: the backend holds no cache between calls beyond the loaded grammars.
@@ -120,7 +120,7 @@ Drives the built viewer in headless Chromium through code-playwright's helpers, 
 | File | Role |
 |---|---|
 | `resolve.mjs` | finds code-playwright under `$CC_PROJECTS_ROOT/.plugins/` |
-| `seed.mjs` | `seedWorld(dir)`: temp git repos (`shop` with a worktree, `samples`, `billing` without an atlas, `ledger` whose machine is down) behind the fake cc, atlases written through `createOps`, stamped, then drifted (one symbol edited, one deleted), plus a cross atlas |
+| `seed.mjs` | `seedWorld(dir)`: temp git repos (`shop` with a worktree, `samples` (out-of-tree: git ignores its real `.atlas`, its `wip` worktree links to it), `billing` without an atlas, `ledger` whose machine is down) behind the fake cc, atlases written through `createOps`, stamped, then drifted (one symbol edited, one deleted), plus a cross atlas |
 | `serve.mjs` | the child `bootServer` spawns: seeds `$ATLAS_HARNESS_DIR`, starts `server.js` on `$PORT` |
 | `host.mjs` | a stand-in cc page for embedded scenarios: cc's real `pluginBridge.js`, a `/pluginTheme.css` composed from cc's tokens and Geist fonts, a proxy to the backend under `/plugins/code-atlas/`; records the bridge's `openLink` and `route` messages |
 | `run.mjs` | runs each `scenarios/*.mjs` (or those named) in light and in dark |

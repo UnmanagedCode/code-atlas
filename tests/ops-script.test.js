@@ -39,7 +39,7 @@ test('read-atlas: absent, then in-tree with every layout file framed, unsafe nam
   assert.equal(r.files[3].text, 'flowchart LR\n  A\n\n', 'bytes survive exactly, trailing newlines included');
 });
 
-test('read-atlas: a linked .atlas reports linked; an over-cap file and an escaping link are flagged, not read', (t) => {
+test('read-atlas: an .atlas link reports out-of-tree; an over-cap file and an escaping link are flagged, not read', (t) => {
   const base = mkTmp(t);
   const main = path.join(base, 'main');
   const wt = path.join(base, 'wt');
@@ -50,7 +50,7 @@ test('read-atlas: a linked .atlas reports linked; an over-cap file and an escapi
   fs.mkdirSync(wt);
   fs.symlinkSync(path.join(main, '.atlas'), path.join(wt, '.atlas'));
   const r = readAtlas(wt, 20);
-  assert.equal(r.mode, 'linked');
+  assert.equal(r.mode, 'out-of-tree');
   assert.deepEqual(r.files.map((f) => [f.rel, f.text !== undefined, !!f.tooLarge, !!f.escaped]), [
     ['elements/a.json', true, false, false],
     ['elements/big.json', false, true, false],
@@ -119,7 +119,7 @@ test('write: confined to the atlas layout and directory', (t) => {
   assert.deepEqual(fs.readdirSync(path.join(base, 'elsewhere')), []);
 });
 
-test('write through a linked .atlas lands in the link target', (t) => {
+test('write through an out-of-tree .atlas lands in the link target', (t) => {
   const base = mkTmp(t);
   write(base, 'main/.atlas/atlas.json', '{"atlas":1}');
   fs.mkdirSync(path.join(base, 'wt'));
@@ -167,10 +167,10 @@ test('read-atlas I frame: ignored is git check-ignore of .atlas in the checkout,
   assert.deepEqual(readAtlas(d), { root: d, mode: 'absent', ignored: true, files: [] }, 'absent but ignored: the missing-link state');
   write(d, '.atlas/atlas.json', '{"atlas":1}\n');
   const r = readAtlas(d);
-  assert.deepEqual([r.mode, r.ignored], ['in-tree', true], 'a linked project’s main checkout');
+  assert.deepEqual([r.mode, r.ignored], ['in-tree', true], 'an out-of-tree project’s main checkout');
 });
 
-test('read-atlas I frame: a linked .atlas and a checkout without git report 0', (t) => {
+test('read-atlas I frame: an out-of-tree .atlas and a checkout without git report 0', (t) => {
   const main = ignoring(t);
   write(main, '.atlas/atlas.json', '{"atlas":1}\n');
   const wt = mkTmp(t);
@@ -178,7 +178,7 @@ test('read-atlas I frame: a linked .atlas and a checkout without git report 0', 
   fs.appendFileSync(path.join(wt, '.git/info/exclude'), '/.atlas\n');
   fs.symlinkSync(path.join(main, '.atlas'), path.join(wt, '.atlas'));
   const r = readAtlas(wt);
-  assert.deepEqual([r.mode, r.ignored], ['linked', false], 'ignored is 0 for a link even though git ignores it');
+  assert.deepEqual([r.mode, r.ignored], ['out-of-tree', false], 'ignored is 0 for a link even though git ignores it');
 
   const bin = mkTmp(t);
   for (const tool of ['realpath', 'mktemp', 'wc', 'cat', 'rm']) {

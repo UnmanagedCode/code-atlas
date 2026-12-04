@@ -45,7 +45,7 @@ function ProbeRight({ load, unreachable }: { load: Load<AtlasReply> | undefined;
   if (r.atlas.mode === 'absent') return null;
   return (
     <>
-      {r.atlas.mode === 'linked' && <span className="mr-1.5 rounded border px-1 text-[10px] leading-4">linked</span>}
+      {r.atlas.mode === 'out-of-tree' && <span className="mr-1.5 rounded border px-1 text-[10px] leading-4">out-of-tree</span>}
       {r.views.length}
     </>
   );

@@ -9,13 +9,13 @@ Call `code-atlas__read_atlas` first. If its `atlas.mode` is not `absent`, the pr
 Ask the user with `AskUserQuestion`; don't choose for them. Put the tradeoff in the options:
 
 - **In-tree (Recommended)** — `.atlas/` is committed: views are reviewed and merged with the code they describe, and each branch carries its own.
-- **Linked** — `.atlas/` is untracked, excluded through `.git/info/exclude`, and lives in the main checkout. Every worktree sees that one live copy through a link. A write from any worktree lands in it immediately, never reviewed in a diff, and views don't travel with a branch.
+- **Out-of-tree** — `.atlas/` is untracked, excluded through `.git/info/exclude`, and lives in the main checkout. Every worktree sees that one live copy through a link. A write from any worktree lands in it immediately, never reviewed in a diff, and views don't travel with a branch.
 
 ## 2a. In-tree
 
 Nothing to set up: the first write creates `.atlas/` in your checkout. Seed it (step 3) and commit it.
 
-## 2b. Linked
+## 2b. Out-of-tree
 
 The main checkout is the first path `git worktree list` prints. The `code-conductor:worktree-hooks` skill's samples do the linking: invoke the skill and use them as written.
 
@@ -33,4 +33,4 @@ Invoke the `cc-project-code-atlas:atlas` skill, then write:
 - one `map` view of the project's top-level components and the external systems it talks to, each an element anchored to the code that implements it;
 - a `flow` for the project's main request or job path, if it has one.
 
-Review both against the code, then stamp them with `code-atlas__check` (`stamp: true`, `views` naming them). In linked mode, seed only once your checkout's `.atlas` is the link (`atlas.mode` is `linked`) or you are in the main checkout. Otherwise leave the seed and say so in your hand-off.
+Review both against the code, then stamp them with `code-atlas__check` (`stamp: true`, `views` naming them). In out-of-tree mode, seed only once your checkout's `.atlas` is the link (`atlas.mode` is `out-of-tree`) or you are in the main checkout. Otherwise leave the seed and say so in your hand-off.

@@ -80,7 +80,7 @@ test('the shared-write rule keys on a field every tool reports, and the text she
 });
 
 test('the scaffold asks, then delegates linking to the worktree-hooks samples', () => {
-  for (const s of ['AskUserQuestion', 'In-tree', 'Linked', 'git rev-parse --git-path info/exclude', 'never overwrite',
+  for (const s of ['AskUserQuestion', 'In-tree', 'Out-of-tree', 'git rev-parse --git-path info/exclude', 'never overwrite',
     'code-conductor:worktree-hooks', 'create-link-from-parent', 'delete-unlink-links', 'post-worktree-create.sh',
     'pre-worktree-delete.sh', 'LINKS', '/.atlas', 'Windows']) assert.ok(scaffold.includes(s), s);
 });

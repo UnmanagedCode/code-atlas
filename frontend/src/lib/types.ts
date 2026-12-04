@@ -1,7 +1,7 @@
 // The REST replies (docs/protocol.md → Shapes, REST surface). Documents are the stored JSON (docs/schema.md).
 
 export type Scope = 'project' | 'cross';
-export type Mode = 'in-tree' | 'linked' | 'absent';
+export type Mode = 'in-tree' | 'out-of-tree' | 'absent';
 export type Status = 'missing' | 'ambiguous' | 'changed' | 'unreachable' | 'unsupported' | 'unverified' | 'ok';
 export type ViewStatusName = 'invalid' | Status;
 

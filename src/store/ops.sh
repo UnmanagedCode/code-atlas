@@ -37,10 +37,10 @@ in_root() {
   ! has_git "${1#"$ROOT"}"
 }
 
-# Sets MODE (in-tree | linked | absent) and, unless absent, ATLAS (the resolved .atlas directory). Returns 1 when absent.
-# A linked .atlas may resolve outside the checkout (the main checkout's copy); never to / or into .git.
+# Sets MODE (in-tree | out-of-tree | absent) and, unless absent, ATLAS (the resolved .atlas directory). Returns 1 when absent.
+# An out-of-tree .atlas (a link) may resolve outside the checkout (the main checkout's copy); never to / or into .git.
 atlas_dir() {
-  if [ -L .atlas ]; then MODE=linked
+  if [ -L .atlas ]; then MODE=out-of-tree
   elif [ -e .atlas ]; then MODE=in-tree
   else MODE=absent; return 1
   fi
@@ -53,10 +53,10 @@ atlas_dir() {
 }
 
 # Prints 1 when git ignores .atlas in this checkout (so a real directory there is shared untracked state), else 0.
-# Always 0 for a linked .atlas, and when git is missing or fails. A directory-only pattern (`.atlas/`) matches only
+# Always 0 for an out-of-tree .atlas, and when git is missing or fails. A directory-only pattern (`.atlas/`) matches only
 # `.atlas/` while .atlas does not exist, so both forms are probed: the verdict is the same before and after the first write.
 atlas_ignored() {
-  [ "$MODE" != linked ] || { printf 0; return 0; }
+  [ "$MODE" != out-of-tree ] || { printf 0; return 0; }
   command -v git >/dev/null 2>&1 || { printf 0; return 0; }
   if git check-ignore -q .atlas 2>/dev/null || git check-ignore -q .atlas/ 2>/dev/null; then printf 1; else printf 0; fi
 }
