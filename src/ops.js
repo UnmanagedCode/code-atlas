@@ -1,0 +1,433 @@
+// The one implementation of every atlas operation: the MCP tools call it now, the viewer's REST routes later.
+import { UNSTAMPABLE, anchorStatus, worst } from './anchors/drift.js';
+import { resolveLocations } from './anchors/resolve.js';
+import { editorLink } from './links.js';
+import { ELEMENTS_MAX } from './limits.js';
+import { anchorKey, formatAnchor } from './model/anchorString.js';
+import { parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
+import { ATLAS_SCOPES, FORMAT_VERSION, SOURCE_EXT, TIERS, anchorPathProblem, isId, isProjectName, isSymbol } from './model/schema.js';
+import { isError, problem, problemKey, validateAtlas, viewProblems } from './model/validate.js';
+import { Refusal } from './refusals.js';
+import { execStore } from './store/execStore.js';
+import { capFor, elementFile, fromFiles, serialize, sourceFile, viewFile } from './store/files.js';
+import { fsStore } from './store/fsStore.js';
+import { resolveTarget } from './target.js';
+
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const invalid = (msg) => new Refusal('INVALID_ARGUMENT', msg);
+const clone = (v) => structuredClone(v);
+
+/** The common arguments every tool takes (docs/protocol.md): checked here too, so every surface gets the same rules. */
+function checkCommon(args) {
+  if (args.atlas !== undefined && !ATLAS_SCOPES.includes(args.atlas)) throw invalid(`atlas must be one of ${ATLAS_SCOPES.join(', ')}`);
+  if (args.project !== undefined && !isProjectName(args.project)) throw invalid('project must be a cc project name');
+  if (args.worktree !== undefined && (typeof args.worktree !== 'string' || args.worktree === '')) throw invalid('worktree must be a non-empty string');
+}
+
+const idList = (v, name) => {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.some((x) => !isId(x))) throw invalid(`${name} must be an array of ids`);
+  return [...new Set(v)];
+};
+
+/** A model with the files of `rels` replaced: their stored file problems no longer apply. */
+function withoutFileProblems(model, rels) {
+  return { ...model, elements: new Map(model.elements), views: new Map(model.views), problems: model.problems.filter((p) => !rels.includes(p.file)) };
+}
+
+const tooLarge = (rel, text) => {
+  const size = Buffer.byteLength(text);
+  return size > capFor(rel) ? [problem('TOO_LARGE', rel, '$', `${size} bytes; at most ${capFor(rel)}`)] : [];
+};
+
+export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
+  /** The store of another project's main checkout (cross refs, anchors naming a project). */
+  const mainStore = (project) => execStore(ccUrl, { project, worktree: null });
+
+  /** The target, its store, and the atlas as read now. */
+  async function open(args, caller) {
+    checkCommon(args);
+    const target = await resolveTarget(args, caller, { ccUrl });
+    const store = target.scope === 'cross' ? fsStore(dataDir) : execStore(ccUrl, target);
+    const { root, mode, files } = await store.readAll();
+    const model = fromFiles(files);
+    const info = { scope: target.scope, project: target.project, worktree: target.worktree, root, mode };
+    return { target, store, model, info };
+  }
+
+  /**
+   * The elements `project:id` refs name, read from their projects' main checkouts: `{external, unreachable}` where
+   * `external` maps ref → element doc or null, and `unreachable` maps project → reason for those that could not be read.
+   */
+  async function loadExternal(refs) {
+    const byProject = new Map();
+    for (const ref of refs) {
+      const p = parseRef(ref, 'cross');
+      if (p.error || p.project === undefined) continue;
+      if (!byProject.has(p.project)) byProject.set(p.project, []);
+      byProject.get(p.project).push([ref, p.id]);
+    }
+    const external = new Map();
+    const unreachable = new Map();
+    for (const [project, list] of byProject) {
+      let model;
+      try {
+        model = fromFiles((await mainStore(project).readAll()).files);
+      } catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        unreachable.set(project, e.message);
+        continue;
+      }
+      for (const [ref, id] of list) external.set(ref, model.elements.get(id)?.doc ?? null);
+    }
+    return { external, unreachable };
+  }
+
+  const crossRefsOf = (model, viewIds) => {
+    const refs = new Set();
+    for (const id of viewIds) {
+      const v = model.views.get(id);
+      if (v?.doc) for (const r of viewRefs(v.doc, v.source)) if (typeof r.ref === 'string' && r.ref.includes(':')) refs.add(r.ref);
+    }
+    return refs;
+  };
+
+  const refuseUnsupported = (model) => {
+    const p = model.problems.find((x) => x.code === 'FORMAT_UNSUPPORTED');
+    if (p) throw new Refusal('ATLAS_INVALID', p.message, { problems: [p] });
+  };
+
+  /** Writes `atlas.json` when the atlas has none yet: the first write creates the atlas. */
+  async function ensureMeta(store, model) {
+    if (!model.meta) await store.write('atlas.json', serialize.meta({ atlas: FORMAT_VERSION }));
+  }
+
+  /**
+   * Refuses ATLAS_INVALID when the atlas `next` has error problems the stored one did not (by code, file, path).
+   * In the cross atlas both are checked against the external elements either one shows.
+   */
+  async function refuseNewErrors(ctx, next) {
+    const scope = ctx.info.scope;
+    let external;
+    if (scope === 'cross') {
+      const refs = new Set([...crossRefsOf(ctx.model, [...ctx.model.views.keys()]), ...crossRefsOf(next, [...next.views.keys()])]);
+      ({ external } = await loadExternal(refs));
+    }
+    const before = validateAtlas(ctx.model, { scope, external });
+    const after = validateAtlas(next, { scope, external });
+    const had = new Set(before.map(problemKey));
+    const added = after.filter((p) => isError(p) && !had.has(problemKey(p)));
+    if (added.length) throw new Refusal('ATLAS_INVALID', `the change adds ${added.length} error problem(s): ${added.slice(0, 3).map((p) => `${p.code} ${p.file} ${p.path}`).join('; ')}`, { problems: added });
+  }
+
+  const written = (info) => ({ ...info, mode: info.mode === 'absent' ? 'in-tree' : info.mode });
+
+  // ── anchors and statuses ────────────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Every anchor use the views `ids` reach, with what it resolves to now. Returns `{statusOf(id) → ViewStatus,
+   * uses, locations}`. `locations` may be passed back in to recompute statuses after stamping without re-reading.
+   */
+  async function statuses(ctx, ids, problems, locations = null) {
+    const { model, info, store, external, unreachable } = ctx;
+    const scope = info.scope;
+    const locs = new Map();
+    const uses = []; // {ref, owner, key, hash, holder: the anchor object, view?, elementRef?}
+
+    const sourceOf = (anchor, extProject) => {
+      if (extProject) return anchor.project ?? extProject;
+      if (scope === 'cross') return anchor.project;
+      return anchor.project === undefined || anchor.project === info.project ? 'self' : anchor.project;
+    };
+    const addUse = (anchor, owner, hash, extra, extProject = undefined) => {
+      if (!isObj(anchor) || anchorPathProblem(anchor.path) || (anchor.symbol !== undefined && !isSymbol(anchor.symbol))) return;
+      const source = sourceOf(anchor, extProject);
+      if (!source) return;
+      const shown = { project: extProject ? (anchor.project ?? extProject) : anchor.project, path: anchor.path, symbol: anchor.symbol };
+      const key = `${source}\u0000${anchorKey({ path: anchor.path, symbol: anchor.symbol })}`;
+      locs.set(key, { source, path: anchor.path, symbol: anchor.symbol });
+      uses.push({ ref: formatAnchor(shown), owner, key, hash, ...extra });
+    };
+
+    // Elements first (shared across views), then each view's own anchors.
+    const elementUses = new Map(); // ref → uses[] indexes
+    const elementOf = (ref) => {
+      const p = parseRef(ref, scope);
+      if (p.error) return { doc: null, why: 'missing' };
+      if (p.project === undefined) return { doc: model.elements.get(p.id)?.doc ?? null, why: 'missing' };
+      if (unreachable?.has(p.project)) return { doc: null, why: 'unreachable' };
+      return { doc: external?.get(ref) ?? null, why: 'missing', project: p.project };
+    };
+    for (const id of ids) {
+      const v = model.views.get(id);
+      if (!v?.doc) continue;
+      for (const ref of shownRefs(v.doc, v.source)) {
+        if (elementUses.has(ref)) continue;
+        const start = uses.length;
+        const { doc, project } = elementOf(ref);
+        if (doc && Array.isArray(doc.anchors)) doc.anchors.forEach((a) => addUse(a, { element: ref }, a?.hash, { holder: a, local: !project }, project));
+        elementUses.set(ref, [start, uses.length]);
+      }
+    }
+    const viewUses = new Map();
+    for (const id of ids) {
+      const v = model.views.get(id);
+      const start = uses.length;
+      if (v?.doc) for (const va of viewAnchors(v.doc, v.source)) if (va.anchor) addUse(va.anchor, va.owner, va.hash, { holder: va.anchor, viewAnchor: va });
+      viewUses.set(id, [start, uses.length]);
+    }
+
+    const resolved = locations ?? await resolveLocations(locs, (source, paths) => (source === 'self' ? store.readSources(paths) : mainStore(source).readSources(paths)));
+    const anchorStatusOf = (u) => {
+      const loc = resolved.get(u.key);
+      const status = anchorStatus(loc, u.hash);
+      const ok = loc.state === 'resolved';
+      return {
+        ref: u.ref, owner: u.owner, status,
+        line: ok ? loc.line : null,
+        endLine: ok ? loc.endLine : null,
+        editorLink: ok && loc.root ? editorLink(`${loc.root}/${locs.get(u.key).path}`, loc.line, loc.endLine) : null,
+        reason: ok ? null : loc.reason,
+      };
+    };
+    const slice = ([a, b]) => uses.slice(a, b).map(anchorStatusOf);
+    const elementStatus = (ref) => {
+      const { doc, why } = elementOf(ref);
+      if (!doc) return why;
+      return worst(slice(elementUses.get(ref)).map((s) => s.status));
+    };
+
+    const statusOf = (id) => {
+      const v = model.views.get(id);
+      const own = viewProblems(problems, model, id);
+      const refs = v?.doc ? shownRefs(v.doc, v.source) : [];
+      const elements = refs.map((ref) => ({ ref, status: elementStatus(ref) }));
+      const anchors = [...refs.flatMap((ref) => slice(elementUses.get(ref))), ...slice(viewUses.get(id))];
+      const status = own.some(isError) || !v?.doc
+        ? 'invalid'
+        : worst([...elements.map((e) => e.status), ...slice(viewUses.get(id)).map((s) => s.status)]);
+      const va = v?.doc?.verifiedAt;
+      return { id, status, verifiedAt: isObj(va) ? { commit: va.commit ?? null, at: va.at } : null, elements, anchors, problems: own };
+    };
+    return { statusOf, uses, resolved, elementUses, viewUses, anchorStatusOf };
+  }
+
+  /** The atlas context of a call: its target, store, model, and (cross atlas) the external elements `viewIds` show. */
+  async function context(args, caller, viewIds = null) {
+    const ctx = await open(args, caller);
+    ctx.external = undefined;
+    ctx.unreachable = undefined;
+    if (ctx.info.scope === 'cross') {
+      Object.assign(ctx, await loadExternal(crossRefsOf(ctx.model, viewIds ?? [...ctx.model.views.keys()])));
+    }
+    ctx.problems = validateAtlas(ctx.model, { scope: ctx.info.scope, external: ctx.external });
+    return ctx;
+  }
+
+  // ── tools ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  async function readAtlas(args, caller) {
+    const { model, info } = await open(args, caller);
+    const problems = validateAtlas(model, { scope: info.scope });
+    const elements = [...model.elements.keys()].sort().map((id) => model.elements.get(id).doc).filter(Boolean);
+    const views = [...model.views.keys()].sort().map((id) => {
+      const d = model.views.get(id).doc;
+      return {
+        id, title: typeof d?.title === 'string' ? d.title : null, tier: typeof d?.tier === 'string' ? d.tier : null,
+        ...(typeof d?.type === 'string' ? { type: d.type } : {}),
+        ...(isObj(d?.verifiedAt) ? { verifiedAt: d.verifiedAt } : {}),
+      };
+    });
+    return { atlas: info, elements, views, problems };
+  }
+
+  async function getView(args, caller) {
+    if (!isId(args.view)) throw invalid('view must be a view id');
+    const ctx = await open(args, caller);
+    if (!ctx.model.views.has(args.view)) throw new Refusal('VIEW_UNKNOWN', `no view '${args.view}' in this atlas`);
+    if (ctx.info.scope === 'cross') Object.assign(ctx, await loadExternal(crossRefsOf(ctx.model, [args.view])));
+    const problems = validateAtlas(ctx.model, { scope: ctx.info.scope, external: ctx.external });
+    const { statusOf } = await statuses(ctx, [args.view], problems);
+    const v = ctx.model.views.get(args.view);
+    const elements = [];
+    for (const ref of v.doc ? shownRefs(v.doc, v.source) : []) {
+      const p = parseRef(ref, ctx.info.scope);
+      if (p.error) continue;
+      if (p.project === undefined) {
+        const doc = ctx.model.elements.get(p.id)?.doc;
+        if (doc) elements.push(doc);
+      } else {
+        const doc = ctx.external?.get(ref);
+        if (doc) elements.push({ ...clone(doc), id: ref, ...(Array.isArray(doc.anchors) ? { anchors: doc.anchors.map((a) => ({ project: p.project, ...a })) } : {}) });
+      }
+    }
+    return { atlas: ctx.info, view: v.doc, source: v.source, elements, status: statusOf(args.view) };
+  }
+
+  async function putElements(args, caller) {
+    const input = args.elements;
+    if (!Array.isArray(input) || input.length === 0) throw invalid('elements must be a non-empty array of element objects');
+    if (input.length > ELEMENTS_MAX) throw invalid(`at most ${ELEMENTS_MAX} elements per call`);
+    const ids = new Set();
+    input.forEach((e, i) => {
+      if (!isObj(e)) throw invalid(`elements[${i}] must be an object`);
+      if (!isId(e.id)) throw invalid(`elements[${i}].id must be a lowercase kebab id`);
+      if (ids.has(e.id)) throw invalid(`element '${e.id}' appears twice`);
+      ids.add(e.id);
+      if (Array.isArray(e.anchors) && e.anchors.some((a) => isObj(a) && 'hash' in a)) throw invalid(`elements[${i}]: anchor hashes are written only by check {stamp: true}`);
+    });
+    const ctx = await open(args, caller);
+    refuseUnsupported(ctx.model);
+    const next = withoutFileProblems(ctx.model, input.map((e) => elementFile(e.id)));
+    const texts = new Map();
+    const created = [];
+    const updated = [];
+    for (const e of input) {
+      const stored = ctx.model.elements.get(e.id)?.doc;
+      const doc = clone(e);
+      if (Array.isArray(doc.anchors) && Array.isArray(stored?.anchors)) {
+        const hashes = new Map(stored.anchors.filter((a) => isObj(a) && typeof a.path === 'string' && a.hash).map((a) => [anchorKey(a), a.hash]));
+        for (const a of doc.anchors) if (isObj(a) && typeof a.path === 'string' && hashes.has(anchorKey(a))) a.hash = hashes.get(anchorKey(a));
+      }
+      const rel = elementFile(e.id);
+      const text = serialize.element(doc);
+      next.problems.push(...tooLarge(rel, text));
+      next.elements.set(e.id, { file: rel, doc });
+      texts.set(rel, text);
+      (ctx.model.elements.has(e.id) ? updated : created).push(e.id);
+    }
+    await refuseNewErrors(ctx, next);
+    await ensureMeta(ctx.store, ctx.model);
+    for (const [rel, text] of texts) await ctx.store.write(rel, text);
+    return { atlas: written(ctx.info), created, updated };
+  }
+
+  async function putView(args, caller) {
+    const view = args.view;
+    if (!isObj(view)) throw invalid('view must be a view object');
+    if (!isId(view.id)) throw invalid('view.id must be a lowercase kebab id');
+    for (const k of ['verifiedAt', 'anchorHashes']) if (k in view) throw invalid(`view.${k} is written only by check {stamp: true}`);
+    const hashed = (a) => isObj(a) && 'hash' in a;
+    if ((Array.isArray(view.steps) && view.steps.some((s) => hashed(s?.anchor))) || (isObj(view.nodes) && Object.values(view.nodes).some((m) => hashed(m?.anchor)))) {
+      throw invalid('anchor hashes are written only by check {stamp: true}');
+    }
+    const ext = SOURCE_EXT[view.tier];
+    if (ext && typeof args.source !== 'string') throw invalid(`a ${view.tier} view needs its source (${view.tier === 'sketch' ? 'Mermaid' : 'HTML'}) in source`);
+    if (!ext && args.source !== undefined) throw invalid(TIERS.includes(view.tier) ? 'a schema view takes no source' : 'source is only for sketch and canvas views');
+    const ctx = await open(args, caller);
+    refuseUnsupported(ctx.model);
+    const id = view.id;
+    const stored = ctx.model.views.get(id);
+    const doc = clone(view);
+    if (stored?.doc) {
+      if (isObj(stored.doc.verifiedAt)) doc.verifiedAt = stored.doc.verifiedAt;
+      const old = new Map();
+      for (const va of viewAnchors(stored.doc, stored.source)) if (va.anchor && va.hash && typeof va.anchor.path === 'string') old.set(anchorKey(va.anchor), va.hash);
+      for (const va of viewAnchors(doc, args.source)) {
+        if (!va.anchor || typeof va.anchor.path !== 'string' || !old.has(anchorKey(va.anchor))) continue;
+        if (doc.tier === 'canvas') (doc.anchorHashes ??= {})[anchorKey(va.anchor)] = old.get(anchorKey(va.anchor));
+        else va.anchor.hash = old.get(anchorKey(va.anchor));
+      }
+    }
+    const rels = [viewFile(id), ...Object.values(SOURCE_EXT).map((x) => `views/${id}.${x}`)];
+    const next = withoutFileProblems(ctx.model, rels);
+    const jsonText = serialize.view(doc);
+    const srcRel = sourceFile(id, doc.tier);
+    next.problems.push(...tooLarge(viewFile(id), jsonText), ...(srcRel ? tooLarge(srcRel, args.source) : []));
+    next.views.set(id, { file: viewFile(id), doc, source: srcRel ? args.source : null, sourceFile: srcRel });
+    await refuseNewErrors(ctx, next);
+    await ensureMeta(ctx.store, ctx.model);
+    if (srcRel) await ctx.store.write(srcRel, args.source);
+    await ctx.store.write(viewFile(id), jsonText);
+    await ctx.store.remove(rels.slice(1).filter((r) => r !== srcRel));
+    return { atlas: written(ctx.info), view: id, created: !stored };
+  }
+
+  async function remove(args, caller) {
+    const elements = idList(args.elements, 'elements');
+    const views = idList(args.views, 'views');
+    if (!elements.length && !views.length) throw invalid('name at least one element or view to delete');
+    const { model, info, store } = await open(args, caller);
+    refuseUnsupported(model);
+    for (const id of elements) if (!model.elements.has(id)) throw new Refusal('ELEMENT_UNKNOWN', `no element '${id}' in this atlas`);
+    for (const id of views) if (!model.views.has(id)) throw new Refusal('VIEW_UNKNOWN', `no view '${id}' in this atlas`);
+    const references = [];
+    const gone = new Set(elements);
+    for (const [vid, v] of model.views) {
+      if (views.includes(vid) || !v.doc) continue;
+      const seen = new Set();
+      for (const r of viewRefs(v.doc, v.source)) {
+        if (gone.has(r.ref) && !seen.has(r.ref)) {
+          seen.add(r.ref);
+          references.push({ from: `view:${vid}`, file: v.file, ref: r.ref });
+        }
+      }
+    }
+    for (const [eid, e] of model.elements) {
+      if (gone.has(eid) || !e.doc || !views.includes(e.doc.drill)) continue;
+      references.push({ from: `element:${eid}`, file: e.file, ref: e.doc.drill });
+    }
+    if (references.length) throw new Refusal('REFERENCED', `${references.length} reference(s) outside this call still point at what it deletes`, { references });
+    await store.remove([
+      ...elements.map(elementFile),
+      ...views.flatMap((id) => [viewFile(id), ...Object.values(SOURCE_EXT).map((x) => `views/${id}.${x}`)]),
+    ]);
+    return { atlas: info, deleted: { elements, views } };
+  }
+
+  async function check(args, caller) {
+    const requested = args.views === undefined ? null : idList(args.views, 'views');
+    const ctx = await context(args, caller, requested);
+    const ids = requested ?? [...ctx.model.views.keys()].sort();
+    for (const id of ids) if (!ctx.model.views.has(id)) throw new Refusal('VIEW_UNKNOWN', `no view '${id}' in this atlas`);
+    const first = await statuses(ctx, ids, ctx.problems);
+    const valid = !ctx.problems.some(isError);
+    if (args.stamp !== true) return { atlas: ctx.info, valid, problems: ctx.problems, views: ids.map(first.statusOf), stamped: null };
+
+    refuseUnsupported(ctx.model);
+    const causes = [];
+    for (const id of ids) {
+      const s = first.statusOf(id);
+      if (s.status === 'invalid') causes.push({ view: id, reason: 'the view has error problems', problems: s.problems.filter(isError).map((p) => `${p.code} ${p.file} ${p.path}`) });
+      const bad = s.anchors.filter((a) => UNSTAMPABLE.includes(a.status));
+      if (bad.length) causes.push({ view: id, reason: 'anchors that resolve to nothing to hash', anchors: bad.map((a) => `${a.ref}: ${a.status}`) });
+    }
+    if (causes.length) throw new Refusal('STAMP_REFUSED', `stamping refused for ${new Set(causes.map((c) => c.view)).size} view(s): fix or re-anchor first`, { causes });
+
+    const commit = await ctx.store.head();
+    const at = now().toISOString();
+    const touchedElements = new Set();
+    const touchedViews = new Set(ids);
+    let anchors = 0;
+    for (const u of first.uses) {
+      const loc = first.resolved.get(u.key);
+      if (loc.state !== 'resolved') continue;
+      anchors++;
+      if (u.viewAnchor) {
+        const v = ctx.model.views.get(u.viewAnchor.owner.view).doc;
+        if (v.tier === 'canvas') (v.anchorHashes ??= {})[anchorKey(u.viewAnchor.anchor)] = loc.hash;
+        else u.holder.hash = loc.hash;
+      } else if (u.local) {
+        if (u.holder.hash !== loc.hash) touchedElements.add(parseRef(u.owner.element, ctx.info.scope).id);
+        u.holder.hash = loc.hash;
+      } else anchors--; // another project's element: stamped from its own atlas
+    }
+    for (const id of ids) {
+      const v = ctx.model.views.get(id);
+      // Canvas hashes are rebuilt from the current attributes: a stale key is dropped.
+      if (v.doc.tier === 'canvas') {
+        const keep = new Set(viewAnchors(v.doc, v.source).filter((va) => va.anchor).map((va) => anchorKey(va.anchor)));
+        for (const k of Object.keys(v.doc.anchorHashes ?? {})) if (!keep.has(k)) delete v.doc.anchorHashes[k];
+        if (v.doc.anchorHashes && !Object.keys(v.doc.anchorHashes).length) delete v.doc.anchorHashes;
+      }
+      v.doc.verifiedAt = { commit, at };
+    }
+    await ensureMeta(ctx.store, ctx.model);
+    for (const id of touchedElements) await ctx.store.write(elementFile(id), serialize.element(ctx.model.elements.get(id).doc));
+    for (const id of touchedViews) await ctx.store.write(viewFile(id), serialize.view(ctx.model.views.get(id).doc));
+    const after = await statuses(ctx, ids, ctx.problems, first.resolved);
+    return { atlas: written(ctx.info), valid, problems: ctx.problems, views: ids.map(after.statusOf), stamped: { views: ids, anchors, commit, at } };
+  }
+
+  return { readAtlas, getView, putElements, putView, remove, check };
+}

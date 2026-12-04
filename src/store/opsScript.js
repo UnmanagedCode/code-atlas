@@ -1,0 +1,95 @@
+import fs from 'node:fs';
+import { exec } from '../cc/exec.js';
+import { Refusal } from '../refusals.js';
+
+// The helper every project-tree operation runs on the target (src/store/ops.sh), read once.
+// Sent as `sh -c <script> code-atlas <op> <args…>` with cwd = the target checkout.
+export const OPS_SCRIPT = fs.readFileSync(new URL('./ops.sh', import.meta.url), 'utf8');
+
+// The helper's exit codes → refusals (docs/protocol.md → ops.sh contract). Single table.
+export const EXIT_REFUSALS = {
+  65: ['STORE_FAILED', '.atlas is not a directory (or is a dangling link)'],
+  66: ['STORE_FAILED', 'the atlas path leads outside the atlas directory'],
+  67: ['STORE_FAILED', 'this path cannot be used (outside the atlas layout, .git, or the root /)'],
+  68: ['STORE_FAILED', 'permission denied'],
+  69: ['STORE_FAILED', 'a required tool is missing on the project’s System'],
+};
+
+const tail = (buf, n) => buf.subarray(Math.max(0, buf.length - n)).toString('utf8').trim();
+
+/** Runs one helper op in `target`'s checkout through cc. Resolves the stdout Buffer on exit 0; any other exit throws. */
+export async function runOp(ccUrl, target, op, args, { stdin = undefined, timeoutMs, maxOutputBytes, retry = false }) {
+  const { exitCode, stdout, stderr } = await exec(ccUrl, target, ['sh', '-c', OPS_SCRIPT, 'code-atlas', op, ...args], {
+    env: { LC_ALL: 'C' }, stdin, timeoutMs, maxOutputBytes, retry,
+  });
+  if (exitCode === 0) return stdout;
+  const mapped = EXIT_REFUSALS[exitCode];
+  const where = target.worktree ? `${target.project}/${target.worktree}` : target.project;
+  if (!mapped) throw new Refusal('STORE_FAILED', `ops.sh ${op} failed in ${where} (exit ${exitCode}): ${tail(stderr, 300)}`);
+  throw new Refusal(mapped[0], `${op} in ${where}: ${mapped[1]}${exitCode === 69 ? `: ${tail(stderr, 100)}` : ''}`);
+}
+
+/** A cursor over a framed reply: header lines up to '\n', then raw byte runs. */
+function reader(buf) {
+  let pos = 0;
+  const bad = () => new Refusal('INTERNAL', 'ops.sh answered a malformed frame');
+  return {
+    done: () => pos >= buf.length,
+    line() {
+      const nl = buf.indexOf(0x0a, pos);
+      if (nl === -1) throw bad();
+      const s = buf.subarray(pos, nl).toString('utf8');
+      pos = nl + 1;
+      return s;
+    },
+    bytes(n) {
+      if (pos + n + 1 > buf.length || buf[pos + n] !== 0x0a) throw bad();
+      const b = buf.subarray(pos, pos + n);
+      pos += n + 1;
+      return b;
+    },
+    bad,
+  };
+}
+
+const sizeOf = (s, r) => {
+  if (!/^\d+$/.test(s)) throw r.bad();
+  return Number(s);
+};
+
+/** `read-atlas` output → `{root, mode, files}` in the shape src/store/files.js fromFiles takes. */
+export function parseAtlasFrames(buf) {
+  const r = reader(buf);
+  const root = r.line().replace(/^R /, '');
+  const mode = r.line().replace(/^M /, '');
+  const files = [];
+  while (!r.done()) {
+    const h = r.line();
+    const [tag, a, b] = h.split(' ');
+    if (tag === 'F') files.push({ rel: b, text: r.bytes(sizeOf(a, r)).toString('utf8') });
+    else if (tag === 'B') files.push({ rel: b, size: sizeOf(a, r), tooLarge: true });
+    else if (tag === 'X') files.push({ rel: a, escaped: true });
+    else throw r.bad();
+  }
+  return { root, mode, files };
+}
+
+/**
+ * `read-files` output → `{root, results}`, one result per requested path in order:
+ * `{status: 'ok', bytes}` | `{status: 'too-large', size}` | `{status: 'missing' | 'outside' | 'not-file'}`.
+ */
+export function parseFileFrames(buf, count) {
+  const r = reader(buf);
+  const root = r.line().replace(/^R /, '');
+  const results = [];
+  for (let i = 0; i < count; i++) {
+    const [tag, a] = r.line().split(' ');
+    if (tag === 'F') results.push({ status: 'ok', bytes: r.bytes(sizeOf(a, r)) });
+    else if (tag === 'B') results.push({ status: 'too-large', size: sizeOf(a, r) });
+    else if (tag === 'M') results.push({ status: 'missing' });
+    else if (tag === 'X') results.push({ status: 'outside' });
+    else if (tag === 'N') results.push({ status: 'not-file' });
+    else throw r.bad();
+  }
+  return { root, results };
+}

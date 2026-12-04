@@ -1,0 +1,1229 @@
+{
+  "id": "code-atlas",
+  "name": "Code Atlas",
+  "version": "0.1.0",
+  "pluginApi": 1,
+  "backend": {
+    "start": "node server.js",
+    "healthPath": "/api/health"
+  },
+  "mcp": {
+    "endpoint": "/api/mcp",
+    "timeoutMs": 60000,
+    "tools": [
+      {
+        "name": "read_atlas",
+        "description": "The atlas of a project checkout (or the cross-project atlas): every element, a summary of every view, and every validation problem. Reads only; no anchor is resolved, so call `check` for drift. Cross-project refs are checked only by get_view, put_* and check.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "elements",
+            "views",
+            "problems"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "linked",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                }
+              }
+            },
+            "elements": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "views": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "title",
+                  "tier"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tier": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "verifiedAt": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "commit",
+                      "at"
+                    ],
+                    "properties": {
+                      "commit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "at": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "severity",
+                  "code",
+                  "file",
+                  "path",
+                  "message"
+                ],
+                "properties": {
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "error",
+                      "warning"
+                    ]
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string",
+                    "description": "Atlas-relative file."
+                  },
+                  "path": {
+                    "type": "string",
+                    "description": "JSON path in the file, or a source position."
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "get_view",
+        "description": "One view with what it needs to be shown: its document, its source (Mermaid for a sketch, HTML for a canvas, else null), the elements it shows (another project's elements carry their `project:id` ref as id and their project on every anchor), and its status with every anchor resolved against the code now.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "view": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The view id."
+            },
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+            }
+          },
+          "required": [
+            "view"
+          ]
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "view",
+            "source",
+            "elements",
+            "status"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "linked",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                }
+              }
+            },
+            "view": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "source": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "elements": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            },
+            "status": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "status",
+                "verifiedAt",
+                "elements",
+                "anchors",
+                "problems"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "invalid",
+                    "missing",
+                    "ambiguous",
+                    "changed",
+                    "unreachable",
+                    "unsupported",
+                    "unverified",
+                    "ok"
+                  ]
+                },
+                "verifiedAt": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "commit",
+                    "at"
+                  ],
+                  "properties": {
+                    "commit": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "at": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "elements": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "ref",
+                      "status"
+                    ],
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "missing",
+                          "ambiguous",
+                          "changed",
+                          "unreachable",
+                          "unsupported",
+                          "unverified",
+                          "ok"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "anchors": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "ref",
+                      "owner",
+                      "status",
+                      "line",
+                      "endLine",
+                      "editorLink",
+                      "reason"
+                    ],
+                    "properties": {
+                      "ref": {
+                        "type": "string",
+                        "description": "The anchor in string form [@project/]path[#symbol]."
+                      },
+                      "owner": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index or sketch node id).",
+                        "properties": {
+                          "element": {
+                            "type": "string"
+                          },
+                          "view": {
+                            "type": "string"
+                          },
+                          "step": {
+                            "type": "integer"
+                          },
+                          "node": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "missing",
+                          "ambiguous",
+                          "changed",
+                          "unreachable",
+                          "unsupported",
+                          "unverified",
+                          "ok"
+                        ]
+                      },
+                      "line": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "endLine": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "editorLink": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Opens Code Editor at the anchored lines."
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Why the anchor did not resolve."
+                      }
+                    }
+                  }
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "severity",
+                      "code",
+                      "file",
+                      "path",
+                      "message"
+                    ],
+                    "properties": {
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "error",
+                          "warning"
+                        ]
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string",
+                        "description": "Atlas-relative file."
+                      },
+                      "path": {
+                        "type": "string",
+                        "description": "JSON path in the file, or a source position."
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "put_elements",
+        "description": "Create or replace elements (the nodes views show), each a whole document: {id, kind, name, description?, technology?, tags?, anchors?: [{project?, path, symbol?}], drill?}. Anchor code by file path and qualified symbol name (Class.method), never by line. Refused ATLAS_INVALID (details.problems) only when the change adds error problems; a stored anchor hash carries over while (project, path, symbol) is unchanged. See docs/schema.md.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "elements": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              },
+              "description": "Element documents; the first anchor of each is its primary click target."
+            },
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+            }
+          },
+          "required": [
+            "elements"
+          ]
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "created",
+            "updated"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "linked",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                }
+              }
+            },
+            "created": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "updated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "put_view",
+        "description": "Create or replace one view. Pick the most structured tier that fits: tier `schema` with type `map` (nodes, groups, edges: logical structure) or `flow` (participants, ordered steps: a functional flow); tier `sketch` (Mermaid in `source`, `nodes` maps Mermaid node ids to {element} or {anchor}; no click directives); tier `canvas` (an HTML body fragment in `source`, with data-atlas-el / data-atlas-anchor attributes). Refused ATLAS_INVALID only for new error problems; verifiedAt and hashes are kept from the stored view. See docs/schema.md.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "view": {
+              "type": "object",
+              "description": "The view document (id, title, description?, tier, and the tier's keys)."
+            },
+            "source": {
+              "type": "string",
+              "description": "The Mermaid source of a sketch or the HTML fragment of a canvas; refused for a schema view."
+            },
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+            }
+          },
+          "required": [
+            "view"
+          ]
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "view",
+            "created"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "linked",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                }
+              }
+            },
+            "view": {
+              "type": "string"
+            },
+            "created": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      {
+        "name": "delete",
+        "description": "Delete elements and views. Refused REFERENCED (details.references) while a view or element outside the call still refers to one of them: delete or edit those in the same call or first.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "elements": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Element ids."
+            },
+            "views": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "View ids."
+            },
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "deleted"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "linked",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                }
+              }
+            },
+            "deleted": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "elements",
+                "views"
+              ],
+              "properties": {
+                "elements": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "views": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "check",
+        "description": "Validate the atlas and resolve every anchor the views reach against the code now: each view's status is the worst of its elements and anchors (missing, ambiguous, changed = stale). With stamp:true, records that you reviewed these views against the code: writes the current body hashes and each view's verifiedAt; refused STAMP_REFUSED while a view has error problems or a missing/ambiguous anchor. Run it, and stamp, before hand-off.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "views": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "View ids; default every view."
+            },
+            "stamp": {
+              "type": "boolean",
+              "description": "Write the current hashes and verifiedAt."
+            },
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "valid",
+            "problems",
+            "views",
+            "stamped"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "linked",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                }
+              }
+            },
+            "valid": {
+              "type": "boolean"
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "severity",
+                  "code",
+                  "file",
+                  "path",
+                  "message"
+                ],
+                "properties": {
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "error",
+                      "warning"
+                    ]
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string",
+                    "description": "Atlas-relative file."
+                  },
+                  "path": {
+                    "type": "string",
+                    "description": "JSON path in the file, or a source position."
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "views": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "status",
+                  "verifiedAt",
+                  "elements",
+                  "anchors",
+                  "problems"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "invalid",
+                      "missing",
+                      "ambiguous",
+                      "changed",
+                      "unreachable",
+                      "unsupported",
+                      "unverified",
+                      "ok"
+                    ]
+                  },
+                  "verifiedAt": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "required": [
+                      "commit",
+                      "at"
+                    ],
+                    "properties": {
+                      "commit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "at": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "elements": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "ref",
+                        "status"
+                      ],
+                      "properties": {
+                        "ref": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "missing",
+                            "ambiguous",
+                            "changed",
+                            "unreachable",
+                            "unsupported",
+                            "unverified",
+                            "ok"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "anchors": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "ref",
+                        "owner",
+                        "status",
+                        "line",
+                        "endLine",
+                        "editorLink",
+                        "reason"
+                      ],
+                      "properties": {
+                        "ref": {
+                          "type": "string",
+                          "description": "The anchor in string form [@project/]path[#symbol]."
+                        },
+                        "owner": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "description": "Where the anchor is written: an element, or a view (with its flow step index or sketch node id).",
+                          "properties": {
+                            "element": {
+                              "type": "string"
+                            },
+                            "view": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "integer"
+                            },
+                            "node": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "missing",
+                            "ambiguous",
+                            "changed",
+                            "unreachable",
+                            "unsupported",
+                            "unverified",
+                            "ok"
+                          ]
+                        },
+                        "line": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "endLine": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "editorLink": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Opens Code Editor at the anchored lines."
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Why the anchor did not resolve."
+                        }
+                      }
+                    }
+                  },
+                  "problems": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "severity",
+                        "code",
+                        "file",
+                        "path",
+                        "message"
+                      ],
+                      "properties": {
+                        "severity": {
+                          "type": "string",
+                          "enum": [
+                            "error",
+                            "warning"
+                          ]
+                        },
+                        "code": {
+                          "type": "string"
+                        },
+                        "file": {
+                          "type": "string",
+                          "description": "Atlas-relative file."
+                        },
+                        "path": {
+                          "type": "string",
+                          "description": "JSON path in the file, or a source position."
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "stamped": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "required": [
+                "views",
+                "anchors",
+                "commit",
+                "at"
+              ],
+              "properties": {
+                "views": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "anchors": {
+                  "type": "integer"
+                },
+                "commit": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "at": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

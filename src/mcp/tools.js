@@ -1,0 +1,13 @@
+import { views } from './text.js';
+
+/** The MCP tools, keyed by the manifest's tool names: `run(args, caller)` → the json reply; `text(data)` → prose. */
+export function createTools(ops) {
+  return {
+    read_atlas: { run: ops.readAtlas, text: views.readAtlas },
+    get_view: { run: ops.getView, text: views.getView },
+    put_elements: { run: ops.putElements, text: views.putElements },
+    put_view: { run: ops.putView, text: views.putView },
+    delete: { run: ops.remove, text: views.remove },
+    check: { run: ops.check, text: views.check },
+  };
+}
