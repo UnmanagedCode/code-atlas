@@ -418,7 +418,7 @@ test('cross atlas: an external project that is down makes its elements and the v
 });
 
 // A linked project: its main checkout holds the real .atlas (git ignores it), worktrees link to it.
-const excludeAtlas = (repo) => fs.appendFileSync(path.join(repo, '.git/info/exclude'), '/.atlas\n');
+const excludeAtlas = (repo, pattern = '/.atlas') => fs.appendFileSync(path.join(repo, '.git/info/exclude'), `${pattern}\n`);
 
 test('atlas.shared: false for a plain checkout, true for the cross atlas, a link and a linked project’s main checkout', async (t) => {
   const plain = await setup(t);
@@ -450,7 +450,7 @@ test('a project checkout with no .atlas that git ignores refuses every project-a
   excludeAtlas(repo);
   const read = (await call('read_atlas')).atlas;
   assert.deepEqual([read.mode, read.ignored, read.shared], ['absent', true, false], 'reads still work');
-  const writes = [['put_elements', { elements: [API] }], ['put_view', { view: MAP }], ['delete', { views: ['main'] }], ['check', { stamp: true }]];
+  const writes = [['put_elements', { elements: [API] }], ['put_view', { view: MAP }], ['delete', { views: ['main'] }], ['check', { stamp: true }], ['check', { stamp: true, views: ['main'] }]];
   for (const [tool, args] of writes) {
     const r = await call(tool, args);
     assert.equal(r.code, 'LINK_MISSING', tool);
@@ -463,4 +463,19 @@ test('a project checkout with no .atlas that git ignores refuses every project-a
   fs.mkdirSync(path.join(repo, '.atlas'));
   const put = await call('put_elements', { elements: [API] });
   assert.deepEqual([put.atlas.mode, put.atlas.shared], ['in-tree', true], 'once the directory exists the write goes through');
+});
+
+test('a directory-only ignore pattern (.atlas/) is a missing link too, and the first-write reply agrees with the next read', async (t) => {
+  const { repo, call } = await setup(t);
+  excludeAtlas(repo, '.atlas/');
+  const absent = (await call('read_atlas')).atlas;
+  assert.deepEqual([absent.mode, absent.ignored], ['absent', true], 'git matches .atlas/ even while .atlas does not exist');
+  assert.equal((await call('put_elements', { elements: [API] })).code, 'LINK_MISSING');
+  assert.ok(!fs.existsSync(path.join(repo, '.atlas')));
+
+  fs.mkdirSync(path.join(repo, '.atlas'));
+  const put = (await call('put_elements', { elements: [API] })).atlas;
+  const read = (await call('read_atlas')).atlas;
+  assert.deepEqual([put.mode, put.ignored, put.shared], ['in-tree', true, true]);
+  assert.deepEqual(put, read, 'what a write reports is what the next read reports');
 });

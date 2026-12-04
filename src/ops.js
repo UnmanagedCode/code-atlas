@@ -398,13 +398,13 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   async function check(args, caller) {
     const requested = args.views === undefined ? null : idList(args.views, 'views');
     const ctx = await context(args, caller, requested);
+    if (args.stamp === true) refuseMissingLink(ctx.info);
     const ids = requested ?? [...ctx.model.views.keys()].sort();
     for (const id of ids) if (!ctx.model.views.has(id)) throw new Refusal('VIEW_UNKNOWN', `no view '${id}' in this atlas`);
     const first = await statuses(ctx, ids, ctx.problems);
     const valid = !ctx.problems.some(isError);
     if (args.stamp !== true) return { atlas: ctx.info, valid, problems: ctx.problems, views: ids.map(first.statusOf), stamped: null };
 
-    refuseMissingLink(ctx.info);
     refuseUnsupported(ctx.model);
     const causes = [];
     for (const id of ids) {

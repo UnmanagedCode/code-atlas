@@ -3,7 +3,7 @@
 This project describes its architecture in a code atlas (`.atlas/`): elements anchored to code, and views of them. Read and write it only through the `code-atlas__*` tools, never by editing its files.
 
 - **When your change adds, removes or alters a component** (a part a system diagram would show, not a helper) **or a functional flow** (a request, job or user journey across components), create or update the elements and views it affects in the same turn.
-- **Before hand-off of any source change, run `code-atlas__check`.** A view `code-atlas__check` reports `changed`, `missing`, `ambiguous` or `invalid` that your change caused is yours to resolve.
+- **Before hand-off of any source change, run `code-atlas__check`.** Any view it reports as `changed`, `missing`, `ambiguous` or `invalid` because of your change is yours to resolve.
 - **Before writing to the atlas or stamping a view, invoke the `cc-project-code-atlas:atlas` skill.**
 
 <!-- cc:skill Use when creating, updating, checking or stamping the code atlas's elements and views. -->
@@ -14,7 +14,7 @@ This project describes its architecture in a code atlas (`.atlas/`): elements an
 
 - Call `code-atlas__read_atlas` first. Extend what it holds: reuse the element that already describes a component, and update an existing view before adding one beside it.
 - Write elements with `code-atlas__put_elements` and views with `code-atlas__put_view`; remove either with `code-atlas__delete`.
-- When a reply's `atlas.shared` is true, your writes land at once in the shared copy and never in your diff: name the elements and views you changed in your hand-off. If a write is refused for a missing link, follow the refusal, and if the link is still missing after that, say so in your hand-off.
+- When a reply's `atlas.shared` is true, your writes land at once in the shared copy and never in your diff: name the elements and views you changed in your hand-off. If a `LINK_MISSING` refusal persists after its remedy, say so in your hand-off.
 
 ## Pick the tier
 

@@ -53,9 +53,12 @@ atlas_dir() {
 }
 
 # Prints 1 when git ignores .atlas in this checkout (so a real directory there is shared untracked state), else 0.
-# Always 0 for a linked .atlas, and when git is missing or fails.
+# Always 0 for a linked .atlas, and when git is missing or fails. A directory-only pattern (`.atlas/`) matches only
+# `.atlas/` while .atlas does not exist, so both forms are probed: the verdict is the same before and after the first write.
 atlas_ignored() {
-  if [ "$MODE" != linked ] && command -v git >/dev/null 2>&1 && git check-ignore -q .atlas 2>/dev/null; then printf 1; else printf 0; fi
+  [ "$MODE" != linked ] || { printf 0; return 0; }
+  command -v git >/dev/null 2>&1 || { printf 0; return 0; }
+  if git check-ignore -q .atlas 2>/dev/null || git check-ignore -q .atlas/ 2>/dev/null; then printf 1; else printf 0; fi
 }
 
 in_atlas() { case $1 in "$ATLAS"/*) return 0 ;; esac; return 1; }

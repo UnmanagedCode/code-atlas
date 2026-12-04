@@ -188,3 +188,12 @@ test('read-atlas I frame: a linked .atlas and a checkout without git report 0', 
   assert.equal(noGit.status, 0);
   assert.equal(parseAtlasFrames(noGit.stdout).ignored, false, 'git unavailable reads as not ignored');
 });
+
+test('read-atlas I frame: a directory-only pattern is ignored before and after .atlas exists', (t) => {
+  const d = mkTmp(t);
+  git(d, 'init', '-q');
+  fs.appendFileSync(path.join(d, '.git/info/exclude'), '.atlas/\n');
+  assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['absent', true]);
+  write(d, '.atlas/atlas.json', '{"atlas":1}\n');
+  assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['in-tree', true], 'the verdict does not flip when the directory appears');
+});
