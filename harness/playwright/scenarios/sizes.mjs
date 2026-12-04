@@ -23,6 +23,28 @@ async function canvasFrame(ctx) {
 
 export default async function sizes(ctx) {
   const { page, check } = ctx;
+  // A group's label is clear of the group's border and of every other child, whatever padding or layout the canvas gives the group.
+  const checkGroupLabels = async (frame, w) => {
+    const bad = await frame.evaluate(() => {
+      const out = [];
+      for (const g of document.querySelectorAll('.atlas-group')) {
+        const gb = g.getBoundingClientRect();
+        const inner = gb.top + parseFloat(getComputedStyle(g).borderTopWidth);
+        for (const label of g.querySelectorAll(':scope > .atlas-group-label')) {
+          const lb = label.getBoundingClientRect();
+          if (lb.top < inner - 0.5) out.push(`${label.textContent}: label above the group's border`);
+          for (const c of g.children) {
+            if (c === label) continue;
+            const cb = c.getBoundingClientRect();
+            const overlaps = lb.left < cb.right - 0.5 && cb.left < lb.right - 0.5 && lb.top < cb.bottom - 0.5 && cb.top < lb.bottom - 0.5;
+            if (overlaps || lb.bottom > cb.top + 0.5) out.push(`${label.textContent}: label meets <${c.tagName.toLowerCase()}>`);
+          }
+        }
+      }
+      return out;
+    });
+    check(bad.length === 0, `${w} canvas: every group label is clear of its border and content (${bad.join('; ') || 'none'})`);
+  };
   const app = () => ctx.app();
 
   // No horizontal overflow on phones and tablets: the page, and the canvas inside its frame.
@@ -48,6 +70,8 @@ export default async function sizes(ctx) {
           check(overlaps === 0, `375 canvas: no two cards overlap (${overlaps})`);
           await ctx.shot('canvas-375');
         }
+        await checkGroupLabels(frame, w);
+        await ctx.shot(`canvas-group-${w}`);
       }
     }
     await ctx.open('?project=shop&view=system-map');

@@ -121,6 +121,7 @@ const RELEASE_BOARD_SRC = `<style>
   /* auto-fit: three columns when there is room, one per row on a phone. */
   .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; max-width: 980px; }
   .col { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 14px; }
+  .stack { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
   .col h2 { margin: 0 0 12px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-foreground); }
   .col .atlas-node { margin-bottom: 10px; max-width: none; }
   .note { margin: 0 0 18px; color: var(--muted-foreground); font-size: 13px; }
@@ -137,9 +138,11 @@ const RELEASE_BOARD_SRC = `<style>
     <div class="atlas-node" data-kind="module" data-atlas-el="orders"><span class="atlas-node-name">Orders</span><span class="atlas-node-meta">Price rounding fix</span></div>
     <p class="note">Touches <a data-atlas-anchor="api/orders.js#priceOrder">priceOrder</a> and <a data-atlas-anchor="api/payments.js#refund">refund</a>.</p>
   </section>
-  <section class="col"><h2>Shipped</h2>
-    <div class="atlas-node" data-kind="ui" data-atlas-el="web"><span class="atlas-node-name">Storefront</span><span class="atlas-node-meta">New checkout page</span></div>
-    <div class="atlas-node" data-kind="service" data-atlas-el="api"><span class="atlas-node-name">Order API</span><span class="atlas-node-meta">Idempotent POST</span></div>
+  <section class="atlas-group stack" data-kind="boundary"><span class="atlas-group-label" title="Shipped">Shipped</span>
+    <div>
+      <div class="atlas-node" data-kind="ui" data-atlas-el="web"><span class="atlas-node-name">Storefront</span><span class="atlas-node-meta">New checkout page</span></div>
+      <div class="atlas-node" data-kind="service" data-atlas-el="api"><span class="atlas-node-name">Order API</span><span class="atlas-node-meta">Idempotent POST</span></div>
+    </div>
   </section>
 </div>
 `;

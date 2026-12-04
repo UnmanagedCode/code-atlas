@@ -385,6 +385,9 @@
   }
   /* In a canvas, nodes fill the author's layout and shrink with it. */
   .atlas-canvas .atlas-node { min-width: 0; max-width: 100%; }
+  /* In a canvas the label is the group's first line, in flow, so a canvas's own padding or layout on the group never puts content under it. */
+  .atlas-canvas .atlas-group { padding-top: 12px; }
+  .atlas-canvas .atlas-group-label { position: relative; top: auto; left: auto; max-width: 100%; margin-bottom: 10px; grid-column: 1 / -1; }
   .atlas-empty {
     margin: 48px auto;
     max-width: 36rem;

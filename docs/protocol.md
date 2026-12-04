@@ -9,6 +9,7 @@ The MCP tools, the target-side helper, the viewer's REST surface, and deep links
 - Every tool is typed (has an `outputSchema`). Replies: `{structured}` for `format: "json"`, `{text}` for `"text"`. Never truncated in json.
 - Refusals: HTTP 200 `{error, code, details?}`. Transport faults: 400 (malformed envelope, unknown format, invalid JSON body), 413 (body over `MCP_BODY_MAX_BYTES`).
 - No authorisation: see [security.md](security.md).
+- Descriptions are self-contained, since a worker cannot read this repo. `put_elements`' `elements` and `put_view`'s `view` and `source` property descriptions carry the document shapes, the vocabulary lists (pinned to `KINDS`, `GROUP_KINDS`, `STEP_KINDS`, `FLOW_STYLES`, `TIERS`, `VIEW_TYPES`) and the canvas classes (pinned to the toolkit CSS). No description names a repo path (`tests/manifest.test.js`).
 
 ### Common inputs (every tool, all optional)
 
