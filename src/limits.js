@@ -33,6 +33,7 @@ export const SOURCES_PER_READ_MAX = 50; // paths per ops.sh read-files call; mor
 export const PARSE_BUDGET_MS = 2000; // a parse running longer is aborted: `unsupported`
 export const SUGGESTIONS_MAX = 3; // near definitions a `missing` symbol's reason names
 export const SUGGEST_EDITS_MAX = 2; // the most edits between a symbol and a suggested spelling
+export const SKETCH_PARSE_BUDGET_MS = 5000; // a Mermaid parse running longer is a parse failure
 
 // Requests to cc. CC_EXEC_OUTPUT_MAX is cc's own cap on an exec reply (EXEC_MAX_OUTPUT_BYTES in cc's src/hostExec.ts).
 export const CC_EXEC_OUTPUT_MAX = 128 * 1024 * 1024;

@@ -46,7 +46,7 @@ As a cc plugin: add this repo as a cc project, Rescan in Settings → Plugins, e
 
 Node (version in `package.json` `engines`), ES modules, `node:http`, no framework. tree-sitter runs in the backend as WASM (`@vscode/tree-sitter-wasm`). Project trees are read and written only through cc's `POST /api/exec`, so remote projects work like local ones.
 
-The viewer (`frontend/`) is React, Vite, Tailwind and radix-ui, as in cc's other plugins, with React Flow and elkjs for maps and Mermaid for sketches; all are devDependencies bundled at build time.
+The viewer (`frontend/`) is React, Vite, Tailwind and radix-ui, as in cc's other plugins, with React Flow and elkjs for maps and Mermaid for sketches; the viewer's libraries are bundled at build time. Mermaid also runs in a backend worker thread (over happy-dom) to validate sketch sources, so `mermaid` and `happy-dom` are runtime dependencies; the rest of the viewer's libraries are devDependencies.
 
 ## Docs
 

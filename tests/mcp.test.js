@@ -569,3 +569,59 @@ test('check text is compact by default and full with verbose, through the envelo
   assert.ok(full.includes('src/api.js#listItems') && full.includes('app/service.py#Service.run'), 'verbose lists every anchor');
   assert.ok(!compact.includes('http://') && !full.includes('http://'), 'no editor link in text');
 });
+
+const BROKEN_SRC = 'flowchart TD\n  B{{unclosed\n';
+
+test('put_view refuses an unparseable sketch with SKETCH_PARSE_ERROR and Mermaid’s message, writing nothing', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  const fresh = await call('put_view', { view: { ...SKETCH, id: 'fresh' }, source: BROKEN_SRC });
+  assert.equal(fresh.code, 'SKETCH_PARSE_ERROR');
+  assert.match(fresh.error, /Parse error/);
+  assert.ok(!(await call('read_atlas')).views.some((v) => v.id === 'fresh'), 'the refused view was not written');
+  const file = path.join(repo, '.atlas/views/sk.mmd');
+  const before = fs.readFileSync(file);
+  const upd = await call('put_view', { view: SKETCH, source: BROKEN_SRC });
+  assert.equal(upd.code, 'SKETCH_PARSE_ERROR');
+  assert.deepEqual(fs.readFileSync(file), before, 'the stored source is byte-identical');
+});
+
+test('check reports a stored unparseable sketch invalid, the atlas not valid, and refuses to stamp it', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  write(repo, '.atlas/views/broken.json', JSON.stringify({ id: 'broken', title: 'Broken', tier: 'sketch', nodes: {} }));
+  write(repo, '.atlas/views/broken.mmd', BROKEN_SRC);
+  const c = await call('check');
+  const v = c.views.find((x) => x.id === 'broken');
+  assert.equal(v.status, 'invalid');
+  assert.ok(v.problems.some((p) => p.code === 'SKETCH_PARSE_ERROR' && p.file === 'views/broken.mmd' && /Parse error/.test(p.message)));
+  assert.equal(c.valid, false);
+  assert.equal((await call('get_view', { view: 'broken' })).status.status, 'invalid');
+  assert.ok((await call('read_atlas')).problems.some((p) => p.code === 'SKETCH_PARSE_ERROR'));
+  assert.equal((await call('check', { views: ['broken'], stamp: true })).code, 'STAMP_REFUSED');
+  assert.equal((await call('put_elements', { elements: [{ ...SVC, id: 'other' }] })).created?.[0], 'other', 'a pre-existing problem does not block unrelated writes');
+});
+
+test('a never-stamped view reads unverified though its elements were stamped through another view; stamping it makes it ok', async (t) => {
+  const { call } = await setup(t);
+  await populate(call);
+  await call('put_view', { view: { id: 'second', title: 'Second', tier: 'schema', type: 'map', nodes: ['api'], edges: [] } });
+  await call('check', { views: ['main'], stamp: true });
+  const c = await call('check', { views: ['main', 'second'] });
+  assert.deepEqual(c.views.map((v) => `${v.id}:${v.status}`), ['main:ok', 'second:unverified']);
+  assert.ok(c.views[1].elements.every((e) => e.status === 'ok'), 'the shared element is ok in both');
+  await call('check', { views: ['second'], stamp: true });
+  assert.equal((await call('check', { views: ['second'] })).views[0].status, 'ok');
+});
+
+test('a never-stamped view still shows real drift', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  await call('put_view', { view: { id: 'second', title: 'Second', tier: 'schema', type: 'map', nodes: ['api'], edges: [] } });
+  await call('check', { views: ['main'], stamp: true });
+  const p = path.join(repo, 'src/api.js');
+  const text = fs.readFileSync(p, 'utf8');
+  fs.writeFileSync(p, text.replace(/(function listItems[^{]*\{)/, '$1 /* drift */ void 0;'));
+  assert.notEqual(fs.readFileSync(p, 'utf8'), text, 'the edit landed in listItems');
+  assert.equal((await call('check', { views: ['second'] })).views[0].status, 'changed');
+});

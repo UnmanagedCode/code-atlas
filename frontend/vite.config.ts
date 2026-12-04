@@ -14,7 +14,7 @@ export default defineConfig({
   base: './',
   cacheDir: path.join(here, '.vite-cache'),
   plugins: [react(), tailwindcss()],
-  // `@shared` is the backend's pure model modules (src/model, src/anchors/drift.js): one vocabulary for both sides.
+  // `@shared` is the backend's pure model modules (src/model, src/anchors/drift.js, src/sketch/config.js): one vocabulary for both sides.
   resolve: { alias: { '@': path.join(here, 'src'), '@shared': path.join(repoRoot, 'src') } },
   build: { outDir: path.join(here, 'dist'), emptyOutDir: true, chunkSizeWarningLimit: 4096 },
   server: {

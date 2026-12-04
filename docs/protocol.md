@@ -34,6 +34,7 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 **Write rules:**
 
 - `put_elements` refuses an anchor carrying `hash`; `put_view` refuses `verifiedAt`, `anchorHashes`, and a `hash` on a step or sketch anchor (`INVALID_ARGUMENT`). Stored ones carry over: an anchor keeps its hash while its `(project, path, symbol)` is unchanged; a view keeps a valid `verifiedAt` (one `cleanVerifiedAt` accepts).
+- `put_view` refuses `SKETCH_PARSE_ERROR` when a sketch's source does not parse with Mermaid, before any read and even if the stored source is already broken; nothing is written.
 - Puts refuse `ATLAS_INVALID` (details: `problems`) only for **new** error problems: the atlas is validated before and after the change and compared by `(code, file, path)` (`problemKey`). A pre-existing problem elsewhere does not block work; a put may fix one.
 - Every write is refused `ATLAS_INVALID` while `atlas.json` is `FORMAT_UNSUPPORTED`.
 - `delete` refuses `REFERENCED` (details: `references: [{from: "view:<id>"|"element:<id>", file, ref}]`) while a view or element outside the call still refers to an item: a view showing a deleted element, an element drilling into a deleted view. Unknown ids: `ELEMENT_UNKNOWN`, `VIEW_UNKNOWN`.
@@ -41,6 +42,7 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 
 ### What the replies include
 
+- `read_atlas`, `get_view` and `check` problems include `SKETCH_PARSE_ERROR` for each stored sketch source that does not parse; that view is `invalid` and `check.valid` is false. `put_elements` does not parse sketches.
 - `read_atlas.elements`: every element document that parses. An element file that does not parse is absent here; its `PARSE_ERROR` (or `TOO_LARGE`) is in `problems`.
 - `read_atlas.views`: every view file, parsed or not; `title` and `tier` are null when the file does not parse, is over its cap, or lacks them (`problems` holds the `PARSE_ERROR` or `TOO_LARGE`).
 - `get_view.view`: the stored document, or **null when its file does not parse or is over its cap** (`status.problems` holds the `PARSE_ERROR` or `TOO_LARGE`; `status.status` is `invalid`).
@@ -82,6 +84,7 @@ Owned by `CODES` (`src/refusals.js`).
 | `CONDUCTOR_UNAVAILABLE` | cc itself did not answer |
 | `STORE_UNCONFIGURED` | the cross atlas without an absolute `CONDUCTOR_PLUGIN_DATA_DIR` |
 | `STORE_FAILED` | the store refused or failed: `.atlas` not a directory, a confinement refusal (including a symlinked `elements/`, `views/` or destination file in either store), permission denied, a tool missing on the System |
+| `SKETCH_PARSE_ERROR` | `put_view` of a sketch whose source Mermaid cannot parse (message: Mermaid's) |
 | `ATLAS_INVALID` | a write would add error problems; a stamp would write a file over its cap (details: `TOO_LARGE` problems); the atlas format is unsupported |
 | `ATLAS_TOO_LARGE` | a read over `ATLAS_MAX_BYTES` (an exec reply, or the summed file sizes of the cross atlas), or over cc's exec cap |
 | `VIEW_UNKNOWN`, `ELEMENT_UNKNOWN` | no such id |

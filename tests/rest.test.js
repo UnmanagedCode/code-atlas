@@ -146,3 +146,16 @@ test('the cross atlas reads over REST, with project:id elements', async (t) => {
   assert.deepEqual(r.body.elements[0].anchors, [{ project: 'app', path: 'src/api.js', symbol: 'listItems' }]);
   assert.deepEqual(r.body, await mcp('get_view', { atlas: 'cross', view: 'land' }));
 });
+
+test('api/check and api/atlas report a stored unparseable sketch as MCP does', async (t) => {
+  const { repo, app, mcp, get } = await setup(t);
+  fs.writeFileSync(path.join(repo, '.atlas/views/broken.json'), JSON.stringify({ id: 'broken', title: 'Broken', tier: 'sketch', nodes: {} }));
+  fs.writeFileSync(path.join(repo, '.atlas/views/broken.mmd'), 'flowchart TD\n  B{{unclosed\n');
+  const viaMcp = await mcp('check', { project: 'app' });
+  const rest = await get('/api/check?project=app');
+  assert.equal(rest.status, 200);
+  assert.deepEqual(rest.body, viaMcp);
+  assert.equal(rest.body.views.find((v) => v.id === 'broken').status, 'invalid');
+  const atlas = await get('/api/atlas?project=app');
+  assert.ok(atlas.body.problems.some((p) => p.code === 'SKETCH_PARSE_ERROR'));
+});

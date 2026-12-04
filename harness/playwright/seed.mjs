@@ -189,6 +189,10 @@ export async function seedWorld(dir) {
   // Drift after the stamp: one symbol body edited (changed), one symbol deleted (missing).
   write(shop, 'api/orders.js', SHOP['api/orders.js'].replace('return order.items.reduce((sum, i) => sum + i.price * i.qty, 0);', 'const total = order.items.reduce((sum, i) => sum + i.price * i.qty, 0);\n  return Math.round(total * 100) / 100;'));
   write(shop, 'api/payments.js', 'export function refund(id) {\n  return id;\n}\n');
+  // A view added after the stamp reads unverified; a sketch whose Mermaid does not parse (put_view refuses it, so it is written to disk) reads invalid.
+  await ops.putView({ ...shopArgs, view: { id: 'draft-map', title: 'Draft map', tier: 'schema', type: 'map', nodes: ['shopper', 'web'], edges: [{ from: 'shopper', to: 'web', label: 'browses' }] } }, {});
+  write(shop, '.atlas/views/broken-sketch.json', JSON.stringify({ id: 'broken-sketch', title: 'Broken sketch', tier: 'sketch', nodes: {} }, null, 2) + '\n');
+  write(shop, '.atlas/views/broken-sketch.mmd', 'flowchart TD\n  B{{unclosed\n');
   // Problems a human should see: an element file broken by a bad merge, and a sketch source left without its view.
   write(shop, '.atlas/elements/legacy-cache.json', '{\n<<<<<<< HEAD\n  "id": "legacy-cache",\n=======\n');
   write(shop, '.atlas/views/old-diagram.mmd', 'flowchart LR\n  A --> B\n');

@@ -33,6 +33,9 @@ src/anchors/symbols.js    definitions (qualified names), bodyHash
 src/anchors/resolve.js    resolveLocations: one source batch per checkout
 src/anchors/drift.js      STATUS_ORDER, worst, anchorStatus, STAMP_CAUSE
 src/anchors/suggest.js    nearDefinitions: did-you-mean for a missing symbol
+src/sketch/config.js     MERMAID_CONFIG, shared with the viewer
+src/sketch/worker.js     worker thread: happy-dom window, then Mermaid parse
+src/sketch/parse.js      createSketchParser, parseSketch, sketchProblems (SKETCH_PARSE_BUDGET_MS in limits)
 src/links.js              encodeCcPath, editorLink
 conventions/atlas.md      project convention fragment and its skill part (`cc-project-code-atlas:atlas`)
 scaffolds/atlas.md        one-time setup: in-tree or out-of-tree, hooks, seed
@@ -42,7 +45,7 @@ src/refusals.js           CODES, Refusal
 
 ## The viewer (`frontend/`)
 
-A React page (Vite, Tailwind 4, radix-ui, lucide), built into `frontend/dist` and served by the backend. It imports the backend's pure model modules through the `@shared` alias (`src/model/schema.js`, `src/model/anchorString.js`, `src/anchors/drift.js`), so kinds, statuses and the anchor string form have one source.
+A React page (Vite, Tailwind 4, radix-ui, lucide), built into `frontend/dist` and served by the backend. It imports the backend's pure model modules through the `@shared` alias (`src/model/schema.js`, `src/model/anchorString.js`, `src/anchors/drift.js`, `src/sketch/config.js`), so kinds, statuses and the anchor string form have one source.
 
 ```
 frontend/
@@ -95,7 +98,7 @@ Both stores answer the same calls, so `src/ops.js` never knows which it has:
 | project atlas | `<checkout>/.atlas/` | the project (in-tree) or the main checkout (out-of-tree) |
 | cross atlas | `$CONDUCTOR_PLUGIN_DATA_DIR/cross/` | this plugin |
 
-No other state: the backend holds no cache between calls beyond the loaded grammars.
+No other state: the backend holds no cache between calls beyond the loaded grammars and the Mermaid parser worker.
 
 ## Format version and migrations
 
@@ -108,6 +111,7 @@ No other state: the backend holds no cache between calls beyond the loaded gramm
 - **Fake cc** (`tests/_fakeCc.js`, from the code-editor plugin): serves `GET /api/projects`, `/api/projects/:name/worktrees`, `/api/instances` and form-A `POST /api/exec`, running argv for real in temp checkouts. A project with `system` other than `local` is emulated as remote: the path `GET /api/projects` reports does not exist locally, its environment is replaced, and stdin is staged through a file. Exec still runs in the real local directory, and `ops.sh` echoes it as the root, so the fake cannot catch a backend reading that root with `node:fs`: **`tests/no-local-fs.test.js` is the real guard** against local file access.
 - **Fixtures** (`tests/_fixtures.js`): temp git repos with JS/TS/TSX/Python sources (`makeRepo`, `addWorktree`), and `startApp`, which builds the app with an explicit `ccUrl`, `dataDir` and a fixed clock.
 - **No test** spawns `server.js`, reads `PROJECTS_ROOT`, or uses the real data dir; `tests/config.test.js` pins `process.env` to `src/config.js`.
+- **Sketch parser** (`tests/sketch-parse.test.js`): the real worker, plus fake workers (`tests/_sketchWorkerHang.js`, `tests/_sketchWorkerCrash.js`) for the budget and crash paths.
 - **Store contract** (`tests/store.test.js`): one suite over execStore (local and emulated-remote) and fsStore.
 - **Convention text** (`tests/convention.test.js`): pins the convention fragment, skill part and scaffold to the manifest tools, cc's skill-marker grammar, the status lists, the `atlas.shared` field the shared-write rule keys on, and the worktree-hooks sample labels; `tests/manifest.test.js` pins the `conventions` entry to cc's rules and the mode and `ignored`/`shared` fields of every output schema.
 - **Text views** (`tests/text.test.js`): `src/mcp/text.js` over hand-built replies, no app: compact and verbose `check`, put blocks, headers, the scaffold line.

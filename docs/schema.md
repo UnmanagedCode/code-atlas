@@ -110,6 +110,7 @@ Step: `{from, to, label, kind?, note?, anchor?}` (`CANONICAL_KEYS.step`). `from`
 - The Mermaid source lives in the sibling file `views/<id>.mmd` (`SOURCE_MISSING` when absent; capped at `SKETCH_SOURCE_BYTES_MAX`).
 - `nodes` (required, may be `{}`): an object from Mermaid node id to exactly one of `{element: ElementRef}` or `{anchor: Anchor}`.
 - A mapped node id matches `MERMAID_ID_RE` (letters, digits, `_`) and must appear in the source as a whole token (`SKETCH_NODE_ABSENT`). Unmapped Mermaid nodes are allowed.
+- The source must parse with the viewer's Mermaid (`SKETCH_PARSE_ERROR`); `put_view` refuses one that does not, with Mermaid's message.
 - A source line starting with `click` is refused (`SKETCH_CLICK_DIRECTIVE`): the `nodes` table is the only source of click-through.
 
 ### Canvas tier — free HTML
@@ -142,6 +143,7 @@ Project names cannot contain `:`, so `<project>:<id>` parses unambiguously (`par
 | Code | Severity | Meaning |
 |---|---|---|
 | `PARSE_ERROR` | error | the file is not a JSON object; its id still counts as present |
+| `SKETCH_PARSE_ERROR` | error | the sketch source does not parse with the viewer's Mermaid (`message` is Mermaid's; `path` is `$`); added by `src/sketch/parse.js`, not by `validateAtlas` |
 | `FORMAT_UNSUPPORTED` | error | `atlas.json` names another format version |
 | `META_MISSING` | warning | the atlas has files but no `atlas.json` |
 | `FILE_UNEXPECTED` | warning | a link inside the atlas leading out of it, or a view source with no view JSON; ignored |

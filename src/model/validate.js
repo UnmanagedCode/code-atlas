@@ -12,6 +12,7 @@ import {
 /** Every problem code and its severity. docs/schema.md → Problems says what each means. */
 export const PROBLEM_CODES = {
   PARSE_ERROR: 'error',
+  SKETCH_PARSE_ERROR: 'error',
   FORMAT_UNSUPPORTED: 'error',
   META_MISSING: 'warning',
   FILE_UNEXPECTED: 'warning',

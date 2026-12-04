@@ -47,7 +47,7 @@ A badge on an element or view means the description may no longer match the code
 | missing | the file or symbol no longer exists |
 | ambiguous | the name now matches more than one definition |
 
-Other statuses are not stale: `unverified` (never stamped), `unreachable` (the project's machine could not be asked), `unsupported` (no symbol support for that file). A view is `invalid` when its own files, or a shown element's file, break the schema. Full table: [anchors.md → Statuses](anchors.md#statuses).
+Other statuses are not stale: `unverified` (an anchor with no stored hash, or a view with no `verifiedAt`: it reads `unverified` until it is stamped, even if its elements were stamped through another view), `unreachable` (the project's machine could not be asked), `unsupported` (no symbol support for that file). A view is `invalid` when its own files, or a shown element's file, break the schema, or when its sketch's Mermaid does not parse. Full table: [anchors.md → Statuses](anchors.md#statuses).
 
 ## The viewer page (for humans)
 

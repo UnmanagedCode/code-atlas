@@ -6,7 +6,8 @@ How an anchor (`{project?, path, symbol?}`, [schema.md](schema.md#anchor)) is fo
 
 - Source bytes are fetched through cc's exec (`ops.sh read-files`, one batch of up to `SOURCES_PER_READ_MAX` paths per call, per checkout) and parsed in the backend with tree-sitter compiled to WASM. Nothing is needed on the target System but `sh` and coreutils.
 - Runtime and grammars both come from `@vscode/tree-sitter-wasm`, so the grammar ABI always matches the runtime.
-- `tests/deps.test.js` pins that no package in `package-lock.json` has an install script (`hasInstallScript`) and that this package is the only runtime dependency; so `npm install` never falls back to a native build. `tests/symbols.test.js` loads every grammar.
+- `tests/deps.test.js` pins that no package in `package-lock.json` has an install script (`hasInstallScript`) and that the runtime dependencies are exactly `@vscode/tree-sitter-wasm` (the grammars), `mermaid` and `happy-dom` (the sketch parser, below); so `npm install` never falls back to a native build. `tests/symbols.test.js` loads every grammar.
+- Sketch sources are parsed with the viewer's Mermaid in a worker thread (`src/sketch/`) over a happy-dom `window`, which Mermaid's sanitizer needs at import and which stays in that thread. A parse running past `SKETCH_PARSE_BUDGET_MS` is a parse failure.
 - A file larger than `SOURCE_MAX_BYTES` is not parsed. A parse running past `PARSE_BUDGET_MS` is aborted.
 
 ## Language table
@@ -58,7 +59,7 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 
 - **Stale** (`STALE`) = `missing`, `ambiguous`, `changed`: the description no longer matches the code.
 - An **element**'s status is the worst of its anchors; an element without anchors is `ok` (nothing can drift). An element a view shows that does not exist is `missing`; one in a project whose atlas could not be read is `unreachable`.
-- A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes, canvas `data-atlas-anchor`). A view is `invalid` (`VIEW_STATUSES`) when its own files, or the file of an element of this atlas it shows, have an error problem (a conflicted or unparsable element file included).
+- A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes, canvas `data-atlas-anchor`), and at best `unverified` while the view has no `verifiedAt`: its own arrangement was never reviewed, even if its elements were stamped through another view. Drift still shows over `unverified`. A view is `invalid` (`VIEW_STATUSES`) when its own files (a sketch source Mermaid cannot parse included), or the file of an element of this atlas it shows, have an error problem (a conflicted or unparsable element file included).
 
 ## Stamp — `check {stamp: true}`
 

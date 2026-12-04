@@ -6,6 +6,7 @@ import { ZoomStage } from '@/components/ZoomStage';
 import { openLink } from '@/lib/activate';
 import { useTheme } from '@/lib/theme';
 import type { SketchDoc } from '@/lib/types';
+import { MERMAID_CONFIG } from '@shared/sketch/config.js';
 import { resolveToken, themeVariables } from '@/theme/mermaidTheme';
 import type { RendererProps } from '../types';
 import { bindNodes } from './bindNodes';
@@ -17,7 +18,7 @@ type Rendered = { svg: string; width: number; height: number; family: Family | n
 
 async function renderSketch(source: string, dark: boolean): Promise<Rendered> {
   const mermaid = (await import('mermaid')).default;
-  mermaid.initialize({ startOnLoad: false, securityLevel: 'loose', theme: 'base', themeVariables: themeVariables(resolveToken, dark), fontFamily: "'Geist Variable', ui-sans-serif, system-ui, sans-serif", flowchart: { htmlLabels: true, curve: 'basis' } });
+  mermaid.initialize({ ...MERMAID_CONFIG, theme: 'base', themeVariables: themeVariables(resolveToken, dark), fontFamily: "'Geist Variable', ui-sans-serif, system-ui, sans-serif", flowchart: { ...MERMAID_CONFIG.flowchart, curve: 'basis' } });
   const parsed = await mermaid.parse(source);
   const diagramType = parsed ? parsed.diagramType : 'unknown';
   const { svg } = await mermaid.render(`atlas-sketch-${++renderCount}`, source);
