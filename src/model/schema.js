@@ -40,7 +40,7 @@ export const FLOW_STYLES = ['sequence', 'swimlane'];
 export const STEP_KINDS = ['sync', 'async', 'reply'];
 export const GROUP_KINDS = ['boundary', 'layer'];
 export const ATLAS_SCOPES = ['project', 'cross'];
-export const MODES = ['in-tree', 'linked', 'absent'];
+export const MODES = ['in-tree', 'out-of-tree', 'absent'];
 
 /** Why an anchor path is refused, or null when it is a clean relative POSIX path. */
 export function anchorPathProblem(p) {

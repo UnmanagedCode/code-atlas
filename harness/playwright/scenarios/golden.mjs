@@ -11,6 +11,14 @@ export default async function golden(ctx) {
   await app().getByRole('button', { name: /^shop/ }).filter({ hasText: 'views' }).waitFor();
   await shot('landing');
 
+  // An out-of-tree project's worktree is tagged with its mode.
+  await app().getByRole('tree', { name: 'Atlases' }).getByRole('button', { name: 'Expand samples worktrees' }).click();
+  const wip = app().getByRole('tree', { name: 'Atlases' }).getByRole('button', { name: /^wip/ });
+  await wip.waitFor();
+  await app().getByRole('tree', { name: 'Atlases' }).getByRole('button', { name: /^wip.*out-of-tree/ }).waitFor();
+  check(/out-of-tree/.test(await wip.innerText()), 'the worktree whose .atlas is a link carries the out-of-tree tag');
+  await shot('out-of-tree-tree');
+
   await app().getByRole('tree', { name: 'Atlases' }).getByRole('button', { name: /^shop/ }).click();
   await app().getByRole('heading', { name: 'shop' }).waitFor();
   await app().getByText('Drifted views').waitFor();

@@ -19,7 +19,7 @@ What code-atlas offers the agents who describe a codebase and the humans who rea
 
 ## Where an atlas lives
 
-- **Per project:** `<checkout>/.atlas/`, committed with the code (in-tree) or shared untracked across worktrees (linked). An agent in a worktree writes its own checkout's atlas.
+- **Per project:** `<checkout>/.atlas/`, committed with the code (in-tree) or shared untracked across worktrees (out-of-tree). An agent in a worktree writes its own checkout's atlas.
 - **Across projects:** one cross-project atlas that shows elements of several projects together and adds external systems.
 
 Details: [storage.md](storage.md).
@@ -55,7 +55,7 @@ Other statuses are not stale: `unverified` (never stamped), `unreachable` (the p
 
 | Part | What it shows |
 |---|---|
-| Atlas tree | the cross-project atlas, every cc project's main checkout with its worktrees nested (expanding a project reads its worktrees), each with its view count; `linked` marks a linked atlas, a crossed-out cloud a project whose machine can't be reached. Projects without an atlas fold into **No atlas (n)** |
+| Atlas tree | the cross-project atlas, every cc project's main checkout with its worktrees nested (expanding a project reads its worktrees), each with its view count; `out-of-tree` marks an out-of-tree atlas, a crossed-out cloud a project whose machine can't be reached. Projects without an atlas fold into **No atlas (n)** |
 | Views tab | the atlas's views by tier (maps, flows, sketches, canvases), each with its status dot; the tooltip says when it was last verified |
 | Elements tab | the elements by kind, filterable, each with its worst status over the views that show it |
 | Problems tab | schema problems: severity, code, file (a view file links to the view), message |
@@ -86,4 +86,4 @@ A project opts in to the **Code Atlas** convention (`conventions/atlas.md`, scop
 
 The convention's skill part is delivered as `cc-project-code-atlas:atlas`: it covers shared writes, tier choice, anchoring and the stamp procedure.
 
-The scaffold (`scaffolds/atlas.md`) runs once, at project creation: it asks whether `.atlas/` is in-tree or linked, wires the worktree hooks for linked mode, and seeds a first `map` view (and a `flow`). A project that never ran it gets an in-tree `.atlas/` on the first write. A checkout of a linked project that lacks its link reads as `absent` with `ignored` true: the project-atlas write tools refuse it (`LINK_MISSING`) and name the create hook to run, rather than create a copy that dies with the worktree. A reply's `atlas.shared` tells a worker its writes never enter its diff, so it names them in its hand-off.
+The scaffold (`scaffolds/atlas.md`) runs once, at project creation: it asks whether `.atlas/` is in-tree or out-of-tree, wires the worktree hooks for out-of-tree mode, and seeds a first `map` view (and a `flow`). A project that never ran it gets an in-tree `.atlas/` on the first write. A checkout of an out-of-tree project that lacks its link reads as `absent` with `ignored` true: the project-atlas write tools refuse it (`LINK_MISSING`) and name the create hook to run, rather than create a copy that dies with the worktree. A reply's `atlas.shared` tells a worker its writes never enter its diff, so it names them in its hand-off.

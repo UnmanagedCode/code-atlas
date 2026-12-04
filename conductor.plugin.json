@@ -7,7 +7,7 @@
     {
       "slug": "atlas",
       "name": "Code Atlas",
-      "description": "Keep the code atlas (.atlas/) current: update the elements and views a change affects, check drift and stamp before hand-off. In-tree or linked.",
+      "description": "Keep the code atlas (.atlas/) current: update the elements and views a change affects, check drift and stamp before hand-off. In-tree or out-of-tree.",
       "file": "conventions/atlas.md",
       "scope": "project",
       "scaffold": {
@@ -110,18 +110,18 @@
                   "type": "string",
                   "enum": [
                     "in-tree",
-                    "linked",
+                    "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },
@@ -315,18 +315,18 @@
                   "type": "string",
                   "enum": [
                     "in-tree",
-                    "linked",
+                    "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },
@@ -641,18 +641,18 @@
                   "type": "string",
                   "enum": [
                     "in-tree",
-                    "linked",
+                    "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },
@@ -763,18 +763,18 @@
                   "type": "string",
                   "enum": [
                     "in-tree",
-                    "linked",
+                    "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },
@@ -881,18 +881,18 @@
                   "type": "string",
                   "enum": [
                     "in-tree",
-                    "linked",
+                    "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },
@@ -1015,18 +1015,18 @@
                   "type": "string",
                   "enum": [
                     "in-tree",
-                    "linked",
+                    "out-of-tree",
                     "absent"
                   ],
-                  "description": "in-tree: .atlas is a directory; linked: a link to the main checkout's copy; absent: no atlas yet."
+                  "description": "in-tree: .atlas is a directory; out-of-tree: a link to the main checkout's copy; absent: no atlas yet."
                 },
                 "ignored": {
                   "type": "boolean",
-                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a linked .atlas, or without git)."
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, an out-of-tree .atlas, or without git)."
                 },
                 "shared": {
                   "type": "boolean",
-                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, a linked .atlas, or an in-tree .atlas that git ignores."
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, an out-of-tree .atlas, or an in-tree .atlas that git ignores."
                 }
               }
             },

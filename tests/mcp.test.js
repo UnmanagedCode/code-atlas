@@ -417,10 +417,10 @@ test('cross atlas: an external project that is down makes its elements and the v
   assert.deepEqual(got.elements, [], 'get_view.elements holds only elements it could read');
 });
 
-// A linked project: its main checkout holds the real .atlas (git ignores it), worktrees link to it.
+// An out-of-tree project: its main checkout holds the real .atlas (git ignores it), worktrees link to it.
 const excludeAtlas = (repo, pattern = '/.atlas') => fs.appendFileSync(path.join(repo, '.git/info/exclude'), `${pattern}\n`);
 
-test('atlas.shared: false for a plain checkout, true for the cross atlas, a link and a linked project’s main checkout', async (t) => {
+test('atlas.shared: false for a plain checkout, true for the cross atlas, a link and an out-of-tree project’s main checkout', async (t) => {
   const plain = await setup(t);
   await plain.call('put_elements', { elements: [API] });
   const own = (await plain.call('read_atlas')).atlas;
@@ -436,8 +436,10 @@ test('atlas.shared: false for a plain checkout, true for the cross atlas, a link
   const read = async (args) => (await app.call('read_atlas', args, { caller: { project: 'app' } })).structured.atlas;
   const main = await read({});
   assert.deepEqual([main.mode, main.ignored, main.shared], ['in-tree', true, true], 'the real directory a link points at is shared');
-  const linked = await read({ worktree: 'feat' });
-  assert.deepEqual([linked.mode, linked.ignored, linked.shared], ['linked', false, true]);
+  const link = await read({ worktree: 'feat' });
+  assert.deepEqual([link.mode, link.ignored, link.shared], ['out-of-tree', false, true]);
+  const linkText = await app.call('read_atlas', { worktree: 'feat' }, { caller: { project: 'app' }, format: 'text' });
+  assert.match(linkText.text, /atlas \(out-of-tree, shared\)/, 'the text view names the mode');
   const cross = await read({ atlas: 'cross' });
   assert.deepEqual([cross.ignored, cross.shared], [false, true]);
 

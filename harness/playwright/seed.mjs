@@ -162,6 +162,8 @@ export async function seedWorld(dir) {
   git(shop, 'worktree', 'add', '-q', '-b', 'feature-x', featureX);
   const billing = repo('billing', { 'src/invoice.js': 'export function invoice() {}\n' });
   const samples = repo('samples', SHOP);
+  const samplesWip = path.join(dir, 'samples-wip');
+  git(samples, 'worktree', 'add', '-q', '-b', 'wip', samplesWip);
   const ledger = repo('ledger', { 'src/ledger.js': 'export function post() {}\n' });
   const dataDir = path.join(dir, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
@@ -170,7 +172,7 @@ export async function seedWorld(dir) {
     projects: {
       shop: { dir: shop, worktrees: { 'feature-x': featureX } },
       billing: { dir: billing },
-      samples: { dir: samples },
+      samples: { dir: samples, worktrees: { wip: samplesWip } },
       ledger: { dir: ledger, system: 'docker', remoteId: 'ledger-box' },
     },
   });
@@ -215,6 +217,11 @@ export async function seedWorld(dir) {
   const sp = { project: 'samples' };
   await ops.putElements({ ...sp, elements: SHOP_ELEMENTS.filter((e) => ['web', 'api'].includes(e.id)).map(({ drill, ...e }) => e) }, {});
   for (const v of SAMPLE_SKETCHES) await ops.putView({ ...sp, view: { id: v.id, title: v.title, tier: 'sketch', nodes: v.nodes }, source: v.src }, {});
+
+  // samples is an out-of-tree project: git ignores its real .atlas and the wip worktree links to it. After the writes
+  // above, which a checkout without its link would refuse.
+  fs.appendFileSync(path.join(samples, '.git/info/exclude'), '/.atlas\n');
+  fs.symlinkSync(path.join(samples, '.atlas'), path.join(samplesWip, '.atlas'));
 
   fake.systemDown('ledger');
   return { ccUrl: fake.url, dataDir, fake, close: () => fake.close() };

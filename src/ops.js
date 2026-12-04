@@ -42,8 +42,8 @@ const tooLarge = (rel, text) => {
   return size > capFor(rel) ? [problem('TOO_LARGE', rel, '$', `${size} bytes; at most ${capFor(rel)}`)] : [];
 };
 
-/** Whether writes reach other checkouts at once, never through a diff: the cross atlas, a link, or a linked project's main checkout (a real `.atlas` that git ignores). */
-const isShared = (scope, mode, ignored) => scope === 'cross' || mode === 'linked' || (mode === 'in-tree' && ignored);
+/** Whether writes reach other checkouts at once, never through a diff: the cross atlas, a link, or an out-of-tree project's main checkout (a real `.atlas` that git ignores). */
+const isShared = (scope, mode, ignored) => scope === 'cross' || mode === 'out-of-tree' || (mode === 'in-tree' && ignored);
 
 export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   /** The store of another project's main checkout (cross refs, anchors naming a project). */

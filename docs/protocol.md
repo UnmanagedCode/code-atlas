@@ -18,7 +18,7 @@ The MCP tools, the target-side helper, the viewer's REST surface, and deep links
 | `project` | `PROJECT_RE`, ≤ `PROJECT_NAME_MAX` |
 | `worktree` | non-empty string |
 
-Resolution: [storage.md → Target resolution](storage.md#target-resolution--resolvetarget-srctargetjs). Every reply carries `atlas: {scope, project, worktree, root, mode, ignored, shared}`; `root` is the checkout's absolute path on its System (or the cross directory), `mode` one of `MODES` and always what `.atlas` physically is. `ignored` is whether git ignores `.atlas` in that checkout (`ops.sh` runs `git check-ignore -q` there; false for the cross atlas and a linked `.atlas`). `shared` is derived (`isShared`, `src/ops.js`): the cross atlas, or `mode` `linked`, or `mode` `in-tree` with `ignored`; a shared write reaches other checkouts at once and never enters a diff.
+Resolution: [storage.md → Target resolution](storage.md#target-resolution--resolvetarget-srctargetjs). Every reply carries `atlas: {scope, project, worktree, root, mode, ignored, shared}`; `root` is the checkout's absolute path on its System (or the cross directory), `mode` one of `MODES` and always what `.atlas` physically is. `ignored` is whether git ignores `.atlas` in that checkout (`ops.sh` runs `git check-ignore -q` there; false for the cross atlas and an out-of-tree `.atlas`). `shared` is derived (`isShared`, `src/ops.js`): the cross atlas, or `mode` `out-of-tree`, or `mode` `in-tree` with `ignored`; a shared write reaches other checkouts at once and never enters a diff.
 
 ### Tools
 
@@ -86,7 +86,7 @@ The helper every project-tree operation runs on the target System (`src/store/op
 
 | Op | Arguments | Output |
 |---|---|---|
-| `read-atlas` | `<max bytes>` | `R <root>`, `M <mode>`, `I <0\|1>` (`git check-ignore -q` of `.atlas` or `.atlas/` in the checkout, so a directory-only pattern counts while `.atlas` is absent; 0 when `M linked` or git is unavailable; sent for `absent` too), then per layout file: `F <size> <rel>\n<bytes>\n` \| `B <size> <rel>` (over max) \| `X <rel>` (resolves outside the atlas) |
+| `read-atlas` | `<max bytes>` | `R <root>`, `M <mode>`, `I <0\|1>` (`git check-ignore -q` of `.atlas` or `.atlas/` in the checkout, so a directory-only pattern counts while `.atlas` is absent; 0 when `M out-of-tree` or git is unavailable; sent for `absent` too), then per layout file: `F <size> <rel>\n<bytes>\n` \| `B <size> <rel>` (over max) \| `X <rel>` (resolves outside the atlas) |
 | `read-files` | `<max bytes> <rel>…` | `R <root>`, then per argument in order: `F <size>\n<bytes>\n` \| `M` (missing) \| `X` (outside the checkout, or in `.git`) \| `B <size>` (over max) \| `N` (not a regular file) |
 | `write` | `<rel>`; stdin = the bytes | nothing. Creates `.atlas`, `elements/`, `views/` as needed; temp file + `mv` |
 | `delete` | `<rel>…` | nothing; missing files skipped |
@@ -97,7 +97,7 @@ The helper every project-tree operation runs on the target System (`src/store/op
 - **Confinement:**
   - the checkout root is `pwd -P`; a root of `/` is refused;
   - source reads resolve with `realpath` and must stay inside the root, with no `.git` component in any letter case;
-  - atlas paths must match the layout (`check_rel`) and resolve inside `realpath .atlas`, which may be outside the checkout (linked mode) but never `/` or inside `.git`;
+  - atlas paths must match the layout (`check_rel`) and resolve inside `realpath .atlas`, which may be outside the checkout (out-of-tree mode) but never `/` or inside `.git`;
   - a symlinked `elements/` or `views/`, or a symlink at a destination file, is refused for writes; a link inside `.atlas` pointing out of it is reported `X` on reads.
 
 ## REST surface
