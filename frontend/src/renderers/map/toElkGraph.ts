@@ -53,8 +53,12 @@ export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefi
   const leaf = (ref: string): ElkNode => ({ id: ref, width: NODE_W, height: kindOf(ref) === 'store' ? STORE_H : NODE_H });
   const grouped = new Set<string>();
   const group = (g: Group): ElkNode => {
-    const members = list(g.members).filter((m) => nodes.includes(m) && !grouped.has(m));
-    members.forEach((m) => grouped.add(m));
+    // A node joins at most one group, once: a repeat (in this group or an earlier one) would be a duplicate ELK id.
+    const members = list(g.members).filter((m) => {
+      if (!nodes.includes(m) || grouped.has(m)) return false;
+      grouped.add(m);
+      return true;
+    });
     return {
       id: `${GROUP_PREFIX}${g.id}`,
       layoutOptions: { 'elk.padding': GROUP_PADDING },

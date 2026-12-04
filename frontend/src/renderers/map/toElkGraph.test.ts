@@ -69,4 +69,9 @@ describe('toElkGraph', () => {
     expect(g.children).toEqual([]);
     expect(g.edges).toEqual([]);
   });
+
+  it('a member repeated within one group appears once', () => {
+    const doc: MapDoc = { id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['a', 'b'], groups: [{ id: 'g', label: 'G', kind: 'boundary', members: ['a', 'a', 'b'] }] };
+    expect(ids(toElkGraph(doc, () => undefined)).filter((id) => id === 'a')).toEqual(['a']);
+  });
 });

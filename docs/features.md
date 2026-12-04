@@ -61,7 +61,7 @@ Other statuses are not stale: `unverified` (never stamped), `unreachable` (the p
 | Problems tab | schema problems: severity, code, file (a view file links to the view), message |
 | Drift tab | the views whose description no longer matches the code (or that break the schema), worst first, each with its stale anchors and an **Open** link into the code |
 | Atlas overview | counts by tier, kind and severity, how many views drifted, and a card per view |
-| View | the picture, its status, when and at which commit it was verified, and a docked legend |
+| View | the picture, its status, when and at which commit it was verified, and a docked legend; a view that breaks the schema shows its problems in a strip above the picture and still draws what it can |
 | Inspector | the selected element: kind, technology, description, tags, each anchor with its status, lines and an **Open in editor** link (or why it can't be found), its drill view, and the other views showing it |
 
 - **Pictures:**

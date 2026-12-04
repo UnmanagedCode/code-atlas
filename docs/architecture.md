@@ -52,7 +52,8 @@ frontend/
     lib/                    route (query-string state), api (relative REST URLs), context (viewContext), activate (the click rule),
                             host (window.codeAtlasHost), derive (counts and lists), types
     state/                  atlasStore (atlas list, per-session probes, check and view loads, re-check), appContext
-    components/             AppShell, Header, AtlasTree, AtlasTabs, Inspector, Legend, NodeBox, ZoomStage, StatusBadge, EmptyState, ui/*
+    components/             AppShell, Header, AtlasTree, AtlasTabs, Inspector, Legend, NodeBox, ZoomStage, StatusBadge, EmptyState,
+                            ViewProblems (the shown view's schema problems), ui/*
     pages/                  Landing, AtlasOverview, ViewPage, ElementPage
     renderers/              map (React Flow over elkjs in a worker), flow (layoutFlow, deterministic), sketch (Mermaid), canvas (iframe)
     toolkit/                atlas.ts + atlas.css → dist/toolkit/atlas.js, atlas.css
