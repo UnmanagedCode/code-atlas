@@ -155,6 +155,9 @@ export const SAMPLE_SKETCHES = [
   { id: 'sample-sequence', title: 'Sequence sample (no links)', src: 'sequenceDiagram\n  Web->>Api: POST /orders\n  Api-->>Web: 201\n', nodes: { Web: { element: 'web' } } },
 ];
 
+// The samples view the wip worktree stamps in `seedWorld`: its anchors resolve in wip, which has the same code as samples.
+export const STAMPED_FROM_WIP = SAMPLE_SKETCHES[0].id;
+
 /** Builds the world under `dir`; returns `{ccUrl, dataDir, fake, close}`. */
 export async function seedWorld(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -238,6 +241,8 @@ export async function seedWorld(dir) {
   // above, which a checkout without its link would refuse.
   fs.appendFileSync(path.join(samples, '.git/info/exclude'), '/.atlas\n');
   fs.symlinkSync(path.join(samples, '.atlas'), path.join(samplesWip, '.atlas'));
+  // A stamp from the wip worktree of that shared atlas: its view records the worktree (`STAMPED_FROM_WIP`).
+  await ops.check({ ...sp, worktree: 'wip', views: [STAMPED_FROM_WIP], stamp: true }, {});
 
   // drift: stamped from committed bytes (so each stamp's blob is in git), then edited.
   const dr = { project: 'drift' };

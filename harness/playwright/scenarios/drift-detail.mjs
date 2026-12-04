@@ -1,5 +1,8 @@
 // What a stale badge says: the size of a change (one edited line in a large class), its diff, a stamp taken over uncommitted
-// changes, and a stamp whose commit a rebase orphaned. Standalone. All in the `drift` project (seed.mjs).
+// changes, a stamp whose commit a rebase orphaned, and a stamp a worktree took of a shared atlas. Standalone. In the `drift` and
+// `samples` projects (seed.mjs).
+import { STAMPED_FROM_WIP } from '../seed.mjs';
+
 export default async function driftDetail(ctx) {
   const { check } = ctx;
   const app = () => ctx.app();
@@ -46,4 +49,11 @@ export default async function driftDetail(ctx) {
   const drift = await text(app().getByRole('tabpanel'));
   check(/\+1 −0 of \d+ lines, in Store\.method27/.test(drift), 'the drift tab shows the size of the change');
   await ctx.shot('drift-tab');
+
+  // A stamp a worktree took of a shared atlas (samples): the header names the worktree.
+  await ctx.open(`?project=samples&view=${STAMPED_FROM_WIP}`);
+  await app().locator('.atlas-sketch svg').waitFor();
+  const wip = await text(app().getByText(/Verified/));
+  check(/in worktree wip/.test(wip), `the header names the worktree that stamped a shared atlas (${wip})`);
+  await ctx.shot('stamped-from-worktree');
 }

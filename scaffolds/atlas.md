@@ -9,7 +9,7 @@ Call `code-atlas__read_atlas` first. If its `atlas.mode` is not `absent`, the pr
 Ask the user with `AskUserQuestion`; don't choose for them. Put the tradeoff in the options:
 
 - **In-tree (Recommended)** — `.atlas/` is committed: views are reviewed and merged with the code they describe, and each branch carries its own.
-- **Out-of-tree** — `.atlas/` is untracked, excluded through `.git/info/exclude`, and lives in the main checkout. Every worktree sees that one live copy through a link. A write from any worktree lands in it immediately, never reviewed in a diff, and views don't travel with a branch.
+- **Out-of-tree** — `.atlas/` is untracked, excluded through `.git/info/exclude`, and lives in the main checkout. Every worktree sees that one live copy through a link. A write from any worktree lands in it immediately, never reviewed in a diff, and views don't travel with a branch. Drift is judged against the code of the checkout that runs the check, and a stamp from a worktree makes that branch's code the baseline for every checkout: until the branch merges, the main checkout reads the branch's changes as drift.
 
 ## 2a. In-tree
 
@@ -24,7 +24,7 @@ The main checkout is the first path `git worktree list` prints. The `code-conduc
 3. Create hook: if `.code-conductor/post-worktree-create.sh` already holds the skill's `create-link-from-parent` sample ("Create: link other untracked or ignored files"), add `.atlas` to its `LINKS`. Otherwise add the sample with `LINKS=".atlas"`.
 4. Delete hook: unless `.code-conductor/pre-worktree-delete.sh` already holds the skill's `delete-unlink-links` sample ("Delete: detach links before removal"), add it. It is required on Windows, where the link is a junction and a worktree delete would otherwise wipe the main checkout's atlas. Install it on every platform, because the committed create hook runs on any clone.
 5. For both hooks: create the file, or append to it if it exists, and never overwrite it. A new hook file holds the sample as written. In a file that already has content, put the sample before any top-level `exit`, as its own subshell statement: `( cd "$CC_WORKTREE_PATH" || exit 1; <sample> )`, then `rc=$?; [ "$rc" -eq 0 ] || exit "$rc"`. Commit both hooks together. A hook written in a worktree takes effect once merged.
-6. The create hook runs only when a worktree is created, so existing worktrees, yours included, have no link. Run the create hook by hand from each one (argv in the skill's "How it runs"). On Windows, do that only after both hooks are in the main checkout.
+6. The create hook runs only when a worktree is created, so existing worktrees, yours included, have no link. Run the create hook by hand from each one (argv in the skill's "How it runs"). On Windows, do that only after both hooks are in the main checkout. If the hook does not link `.atlas` yet (a hook change takes effect once merged), `code-atlas__read_atlas` from that worktree gives the command that links it by hand (`atlas.link.command`).
 
 ## 3. Seed
 
@@ -33,4 +33,4 @@ Invoke the `cc-project-code-atlas:atlas` skill, then write:
 - one `map` view of the project's top-level components and the external systems it talks to, each an element anchored to the code that implements it;
 - a `flow` for the project's main request or job path, if it has one.
 
-Review both against the code, then stamp them with `code-atlas__check` (`stamp: true`, `views` naming them). In out-of-tree mode, seed only once your checkout's `.atlas` is the link (`atlas.mode` is `out-of-tree`) or you are in the main checkout. Otherwise leave the seed and say so in your hand-off.
+Review both against the code, then stamp them with `code-atlas__check` (`stamp: true`, `views` naming them). In out-of-tree mode, seed only once `code-atlas__read_atlas` reports `atlas.mode` `out-of-tree` in your checkout. Otherwise leave the seed and say so in your hand-off.
