@@ -123,7 +123,8 @@ const CONVENTION_SCOPES = ['project', 'conductor'];
 
 function assertFragmentPath(rel, what) {
   assert.equal(typeof rel, 'string', what);
-  assert.ok(rel.length > 0 && !rel.startsWith('/') && !rel.split('/').includes('..'), `${what}: relative, no ..`);
+  // cc's validateFragmentPath rejects any '..' substring and any absolute path.
+  assert.ok(rel.length > 0 && !rel.includes('..') && !path.isAbsolute(rel), `${what}: relative, no ..`);
   assert.ok(rel.endsWith('.md'), `${what}: .md`);
   assert.ok(fs.statSync(path.join(ROOT, rel)).isFile(), `${what}: exists (cc's checkFragmentFiles)`);
 }

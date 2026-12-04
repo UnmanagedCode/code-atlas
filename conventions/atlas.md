@@ -14,7 +14,7 @@ This project describes its architecture in a code atlas (`.atlas/`): elements an
 
 - Call `code-atlas__read_atlas` first. Extend what it holds: reuse the element that already describes a component, and update an existing view before adding one beside it.
 - Write elements with `code-atlas__put_elements` and views with `code-atlas__put_view`; remove either with `code-atlas__delete`.
-- Its `atlas.mode` decides where your writes land:
+- For the project atlas, its `atlas.mode` decides where your writes land:
 
 | `atlas.mode` | What you do |
 |---|---|
@@ -32,7 +32,7 @@ This project describes its architecture in a code atlas (`.atlas/`): elements an
 
 - One element per component, shown by id in every view that needs it; never a second element for the same component.
 - Anchor an element at the symbol that implements it (its class, entry function or handler), by its qualified name: `Store.get`, not `get`. Anchor a file alone only when no symbol stands for the component. Anchor a flow step at the code that performs it.
-- An external system your project talks to is an `external` element in this atlas. Write the cross-project atlas (`atlas: "cross"`) only when your brief asks.
+- An external system your project talks to is an `external` element in this atlas. Write the cross-project atlas (`atlas: "cross"`) only when your brief asks. Cross writes land at once in the shared store, never in your diff: name them in your hand-off.
 - When a component has an inner structure worth its own view, write that view and set the element's `drill` to it.
 
 ## Check and stamp
