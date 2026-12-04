@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { STATUS_ORDER, VIEW_STATUSES } from '../src/anchors/drift.js';
+import { createTools } from '../src/mcp/tools.js';
+import { ATLAS_SCOPES, MODES, PROJECT_RE } from '../src/model/schema.js';
+import { checkSchema } from './_jsonSchemaSubset.js';
+
+// cc loads the manifest only if it stays inside what src/plugins/manifest.ts accepts.
+const ROOT = path.join(import.meta.dirname, '..');
+const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'conductor.plugin.json'), 'utf8'));
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+
+// cc's KNOWN_TOP_KEYS, its per-property allow-list (ALLOWED_PROP_KEYS) and the keys an inputSchema root may carry.
+const TOP_KEYS = new Set(['id', 'name', 'version', 'pluginApi', 'backend', 'frontend', 'mcp', 'conventions', 'roles', 'playbooks', 'claudePlugin', 'runCode', 'menuItems']);
+const PROP_KEYS = new Set(['type', 'enum', 'minLength', 'maxLength', 'pattern', 'minimum', 'maximum', 'items', 'description', 'default']);
+const ROOT_KEYS = new Set(['type', 'properties', 'required', 'description', 'additionalProperties']);
+const TOOL_KEYS = new Set(['name', 'description', 'inputSchema', 'outputSchema', 'audience']);
+
+test('identity: id, display name, version, api', () => {
+  for (const k of Object.keys(manifest)) assert.ok(TOP_KEYS.has(k), `top-level key ${k}`);
+  assert.equal(manifest.id, 'code-atlas');
+  assert.equal(manifest.name, 'Code Atlas');
+  assert.equal(manifest.version, pkg.version);
+  assert.equal(manifest.pluginApi, 1);
+  assert.deepEqual(manifest.backend, { start: 'node server.js', healthPath: '/api/health' });
+  assert.equal(manifest.mcp.endpoint, '/api/mcp');
+  assert.ok(manifest.mcp.timeoutMs <= 120000, 'within cc MCP_TIMEOUT_CAP');
+});
+
+test('the manifest tools are exactly the tools the backend serves', () => {
+  const served = Object.keys(createTools({})).sort();
+  assert.deepEqual(manifest.mcp.tools.map((t) => t.name).sort(), served);
+});
+
+test('every inputSchema is flat and uses only keys cc validates', () => {
+  for (const tool of manifest.mcp.tools) {
+    for (const k of Object.keys(tool)) assert.ok(TOOL_KEYS.has(k), `${tool.name}: key ${k}`);
+    assert.ok(tool.description.length > 0);
+    const s = tool.inputSchema;
+    assert.equal(s.type, 'object', tool.name);
+    for (const k of Object.keys(s)) assert.ok(ROOT_KEYS.has(k), `${tool.name}: root key ${k}`);
+    for (const r of s.required ?? []) assert.ok(r in s.properties, `${tool.name}: required ${r}`);
+    for (const [prop, spec] of Object.entries(s.properties)) {
+      for (const k of Object.keys(spec)) assert.ok(PROP_KEYS.has(k), `${tool.name}.${prop}: key ${k}`);
+      if (spec.items) for (const k of Object.keys(spec.items)) assert.ok(['type', 'description'].includes(k), `${tool.name}.${prop}.items: ${k}`);
+      if (spec.pattern) new RegExp(spec.pattern);
+    }
+  }
+});
+
+test('the common arguments match the backend’s own rules', () => {
+  for (const tool of manifest.mcp.tools) {
+    const p = tool.inputSchema.properties;
+    assert.deepEqual(p.atlas.enum, ATLAS_SCOPES, tool.name);
+    assert.equal(p.project.pattern, PROJECT_RE.source, tool.name);
+    assert.equal(p.worktree.type, 'string', tool.name);
+  }
+});
+
+test('every outputSchema is inside cc’s strict subset with an object root', () => {
+  for (const tool of manifest.mcp.tools) {
+    assert.doesNotThrow(() => checkSchema(tool.outputSchema), tool.name);
+    assert.equal(tool.outputSchema.type, 'object');
+  }
+});
+
+/** Every enum under a property named `key` in `schema`: `[{path, enum, parent}]`, `parent` being the object schema holding it. */
+function enumsNamed(schema, key, at = '$', parent = null, out = []) {
+  if (!schema || typeof schema !== 'object') return out;
+  if (Array.isArray(schema.enum) && at.endsWith(`.${key}`)) out.push({ path: at, enum: schema.enum, parent });
+  for (const [k, s] of Object.entries(schema.properties ?? {})) enumsNamed(s, key, `${at}.${k}`, schema, out);
+  if (schema.items) enumsNamed(schema.items, key, `${at}[]`, parent, out);
+  return out;
+}
+
+test('every status, scope and mode enum in every output schema is the code’s own list', () => {
+  for (const tool of manifest.mcp.tools) {
+    const o = tool.outputSchema;
+    const scopes = enumsNamed(o, 'scope');
+    const modes = enumsNamed(o, 'mode');
+    assert.ok(scopes.length >= 1 && modes.length >= 1, `${tool.name} reports its atlas`);
+    for (const e of scopes) assert.deepEqual(e.enum, ATLAS_SCOPES, `${tool.name} ${e.path}`);
+    for (const e of modes) assert.deepEqual(e.enum, MODES, `${tool.name} ${e.path}`);
+    for (const e of enumsNamed(o, 'status')) {
+      // A ViewStatus object (it lists anchors) takes VIEW_STATUSES; an element or anchor status takes STATUS_ORDER.
+      const expected = e.parent?.properties?.anchors ? VIEW_STATUSES : STATUS_ORDER;
+      assert.deepEqual(e.enum, expected, `${tool.name} ${e.path}`);
+    }
+  }
+  const statusTools = manifest.mcp.tools.filter((t) => enumsNamed(t.outputSchema, 'status').length).map((t) => t.name).sort();
+  assert.deepEqual(statusTools, ['check', 'get_view']);
+});

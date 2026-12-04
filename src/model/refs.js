@@ -1,0 +1,112 @@
+// What a view reaches: the element refs it shows and the anchors it carries itself, each with the JSON path it sits at.
+// Shared by validation, check, stamp and delete, so all four agree on what "referenced" means.
+import { isId, isProjectName } from './schema.js';
+import { formatAnchor, parseAnchor } from './anchorString.js';
+
+/**
+ * An element ref: a bare id, or `<project>:<id>` in the cross atlas.
+ * Returns `{id, project?}` or `{error, code}` (REF_SCOPE for a project ref in a project atlas).
+ */
+export function parseRef(ref, scope) {
+  if (typeof ref !== 'string') return { error: 'an element ref must be a string', code: 'FIELD_INVALID' };
+  const colon = ref.indexOf(':');
+  if (colon === -1) return isId(ref) ? { id: ref } : { error: `'${ref}' is not an element id`, code: 'ID_INVALID' };
+  if (scope !== 'cross') return { error: `'${ref}' names another project's element; only the cross-project atlas may`, code: 'REF_SCOPE' };
+  const project = ref.slice(0, colon);
+  const id = ref.slice(colon + 1);
+  if (!isProjectName(project) || !isId(id)) return { error: `'${ref}' is not <project>:<element id>`, code: 'ID_INVALID' };
+  return { project, id };
+}
+
+const decodeEntities = (s) => s.replace(/&(amp|quot|apos|lt|gt|#39);/g, (_, e) => ({ amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', '#39': "'" })[e]);
+
+/**
+ * The `data-atlas-el` and `data-atlas-anchor` attribute values in a canvas source, in document order. A linear,
+ * quote-delimited scan: an attribute must be quoted to count.
+ */
+export function scanCanvas(source) {
+  const elements = [];
+  const anchors = [];
+  const re = /data-atlas-(el|anchor)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+  for (const m of String(source ?? '').matchAll(re)) {
+    const value = decodeEntities(m[2] ?? m[3]);
+    (m[1] === 'el' ? elements : anchors).push(value);
+  }
+  return { elements, anchors };
+}
+
+const arr = (v) => (Array.isArray(v) ? v : []);
+const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+
+function walkGroups(groups, at, out) {
+  arr(groups).forEach((g, i) => {
+    const gp = `${at}[${i}]`;
+    arr(g?.members).forEach((m, j) => out.push({ ref: m, path: `${gp}.members[${j}]`, role: 'member' }));
+    walkGroups(g?.groups, `${gp}.groups`, out);
+  });
+}
+
+/**
+ * Every element ref a view mentions, `{ref, path, role}`. `role` is `shown` for the refs that put an element in the
+ * view (map nodes, flow participants, sketch node elements, canvas data-atlas-el) and `member`/`endpoint` for the
+ * refs that must point back at a shown one.
+ */
+export function viewRefs(view, source) {
+  const out = [];
+  if (!view || typeof view !== 'object') return out;
+  if (view.tier === 'schema' && view.type === 'map') {
+    arr(view.nodes).forEach((r, i) => out.push({ ref: r, path: `$.nodes[${i}]`, role: 'shown' }));
+    walkGroups(view.groups, '$.groups', out);
+    arr(view.edges).forEach((e, i) => {
+      out.push({ ref: e?.from, path: `$.edges[${i}].from`, role: 'endpoint' });
+      out.push({ ref: e?.to, path: `$.edges[${i}].to`, role: 'endpoint' });
+    });
+  } else if (view.tier === 'schema' && view.type === 'flow') {
+    arr(view.participants).forEach((r, i) => out.push({ ref: r, path: `$.participants[${i}]`, role: 'shown' }));
+    arr(view.steps).forEach((s, i) => {
+      out.push({ ref: s?.from, path: `$.steps[${i}].from`, role: 'endpoint' });
+      out.push({ ref: s?.to, path: `$.steps[${i}].to`, role: 'endpoint' });
+    });
+  } else if (view.tier === 'sketch') {
+    for (const [node, m] of Object.entries(obj(view.nodes))) {
+      if (m && typeof m === 'object' && 'element' in m) out.push({ ref: m.element, path: `$.nodes.${node}.element`, role: 'shown' });
+    }
+  } else if (view.tier === 'canvas') {
+    scanCanvas(source).elements.forEach((r, i) => out.push({ ref: r, path: `data-atlas-el[${i}]`, role: 'shown' }));
+  }
+  return out;
+}
+
+/** The distinct refs that put an element in the view, in first-mention order. */
+export function shownRefs(view, source) {
+  const seen = new Set();
+  for (const r of viewRefs(view, source)) if (r.role === 'shown' && typeof r.ref === 'string') seen.add(r.ref);
+  return [...seen];
+}
+
+/**
+ * The anchors a view carries itself (not its elements'): flow step anchors, sketch `{anchor}` nodes and canvas
+ * `data-atlas-anchor` values. Each is `{anchor, owner, path, hash}`: `anchor` is `{project?, path, symbol?}` or null
+ * when the canvas string does not parse (`error` says why), `hash` the stored one (canvas: `anchorHashes` under the
+ * value's normalised string form).
+ */
+export function viewAnchors(view, source) {
+  const out = [];
+  if (!view || typeof view !== 'object') return out;
+  if (view.tier === 'schema' && view.type === 'flow') {
+    arr(view.steps).forEach((s, i) => {
+      if (s?.anchor && typeof s.anchor === 'object') out.push({ anchor: s.anchor, owner: { view: view.id, step: i }, path: `$.steps[${i}].anchor`, hash: s.anchor.hash });
+    });
+  } else if (view.tier === 'sketch') {
+    for (const [node, m] of Object.entries(obj(view.nodes))) {
+      if (m && typeof m === 'object' && m.anchor && typeof m.anchor === 'object') out.push({ anchor: m.anchor, owner: { view: view.id, node }, path: `$.nodes.${node}.anchor`, hash: m.anchor.hash });
+    }
+  } else if (view.tier === 'canvas') {
+    const hashes = obj(view.anchorHashes);
+    scanCanvas(source).anchors.forEach((value, i) => {
+      const parsed = parseAnchor(value);
+      out.push({ anchor: 'error' in parsed ? null : parsed, owner: { view: view.id }, path: `data-atlas-anchor[${i}]`, hash: 'error' in parsed ? undefined : hashes[formatAnchor(parsed)], string: value, error: parsed.error });
+    });
+  }
+  return out;
+}

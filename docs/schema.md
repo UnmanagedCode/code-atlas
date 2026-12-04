@@ -1,0 +1,178 @@
+# The atlas model
+
+What an agent writes into an atlas, and what the viewer reads. Vocabulary constants live in `src/model/schema.js`; caps in `src/limits.js`; validation in `src/model/validate.js`. Storage layout: [storage.md](storage.md). Anchor resolution and drift: [anchors.md](anchors.md).
+
+An atlas holds **elements** (the things in a system) and **views** (pictures of them). Every element is anchored to code by file and symbol name, never by line.
+
+## Ids
+
+| Rule | Owner |
+|---|---|
+| Element, view and group ids are lowercase kebab, start with a letter, at most `ID_MAX` characters | `ID_RE`, `isId` |
+| Elements and views are separate namespaces: an element and a view may share an id | — |
+| A stored file's name is its id: `elements/<id>.json`, `views/<id>.json` | `ID_MISMATCH` |
+| Group ids are unique within their view | `GROUP_DUPLICATE` |
+
+## Element — `elements/<id>.json`
+
+Keys, in canonical order (`CANONICAL_KEYS.element`). Any other key is `KEY_UNKNOWN`.
+
+| Key | Type | Rule |
+|---|---|---|
+| `id` | string | required; see Ids |
+| `kind` | string | required; one of `KINDS` (below) |
+| `name` | string | required, non-empty, ≤ `NAME_MAX` |
+| `description` | string | ≤ `DESCRIPTION_MAX` |
+| `technology` | string | C4's technology label, ≤ `NAME_MAX` |
+| `tags` | string[] | ≤ `TAGS_MAX` tags, each ≤ `TAG_MAX` |
+| `anchors` | Anchor[] | ≤ `ANCHORS_MAX`; the first is the element's primary click target |
+| `drill` | string | id of a deeper view in the element's own atlas (drill-down); `DRILL_DANGLING` when no such view. Shown in the cross atlas as `<project>:<id>`, it names a view of that project's atlas ([protocol.md → Drill-down](protocol.md#drill-down)) |
+
+`KINDS` (`src/model/schema.js`):
+
+| Kind | Meaning |
+|---|---|
+| `actor` | a person or role using the system |
+| `ui` | a user-facing surface: page, app, CLI |
+| `service` | a running process that serves requests |
+| `module` | a code unit inside a process: package, module, class |
+| `store` | persistent state: database, file store, cache |
+| `queue` | an asynchronous channel: queue, topic, event bus |
+| `external` | a system outside this codebase |
+
+## Anchor
+
+An anchor names code by **path and symbol**, never by line.
+
+| Key | Type | Rule |
+|---|---|---|
+| `project` | string | a cc project name (`PROJECT_RE`, ≤ `PROJECT_NAME_MAX`). Absent = the atlas's own checkout. **Required in the cross-project atlas** (`ANCHOR_PROJECT_REQUIRED`) |
+| `path` | string | required; relative POSIX path (`anchorPathProblem`): no leading `/`, no `\`, no control characters, no empty, `.` or `..` segment, no `.git` segment in any letter case, ≤ `ANCHOR_PATH_MAX` |
+| `symbol` | string | dotted qualified name (`SYMBOL_RE`): each segment `#?[A-Za-z_$][\w$]*`, so a JS private member `Store.#cache` is allowed; ≤ `SYMBOL_MAX` |
+| `hash` | string | `HASH_RE`. **Written only by `check {stamp: true}`**; tools refuse it as input |
+
+Qualified names per language: [anchors.md](anchors.md#qualified-names).
+
+## Anchor string form
+
+Used by canvas `data-atlas-anchor` attributes, canvas `anchorHashes` keys and every status `ref`. Owner: `src/model/anchorString.js` (`formatAnchor`, `parseAnchor`).
+
+```
+[@<project>/]<path>[#<symbol>]
+```
+
+- In `<path>`, `%` is written `%25`, `#` is `%23`, and a **leading** `@` is `%40`. No other `%` sequence is allowed (`ANCHOR_STRING_INVALID`).
+- The first raw `#` ends the path; everything after it is the symbol (which may itself contain `#`).
+- Examples: `src/api.js#Store.get`, `@billing/app/service.py#Service.run`, `docs/c%23/x.md`.
+
+## Views — `views/<id>.json`
+
+Common keys (`VIEW_COMMON_KEYS`):
+
+| Key | Type | Rule |
+|---|---|---|
+| `id` | string | required |
+| `title` | string | required, non-empty, ≤ `TITLE_MAX` |
+| `description` | string | ≤ `DESCRIPTION_MAX` |
+| `tier` | string | required; one of `TIERS`: `schema`, `sketch`, `canvas` |
+| `verifiedAt` | `{commit: string\|null, at: string}` | exactly these keys; `at` an ISO 8601 date-time with seconds and a `Z` or `±hh:mm` offset (`ISO_TIME_RE`). Written only by `check {stamp: true}`; tools refuse it as input |
+
+Each tier (and schema `type`) adds its own keys (`VIEW_TIER_KEYS`); a key from another tier is `KEY_UNKNOWN`. Every list in a view is capped at `VIEW_ITEMS_MAX` (`COUNT_EXCEEDED`).
+
+Pick **the most structured tier that fits**: schema before sketch, sketch before canvas.
+
+### Schema tier, `type: "map"` — logical structure (C4-like)
+
+| Key | Type | Rule |
+|---|---|---|
+| `type` | `"map"` | required |
+| `nodes` | ElementRef[] | required; each a known element (`REF_DANGLING`), listed once (`REF_DUPLICATE`) |
+| `groups` | Group[] | optional tree |
+| `edges` | `{from, to, label?, technology?}[]` | `from`/`to` must be in `nodes` (`NOT_IN_VIEW`) |
+
+Group: `{id, label, kind, members, groups?}` (`CANONICAL_KEYS.group`). `kind` is one of `GROUP_KINDS` (`boundary`, `layer`). `members` are node refs of this view (`NOT_IN_VIEW`); a node is in at most one group anywhere in the tree (`GROUP_OVERLAP`).
+
+Edges are objects so that a provenance key (observed vs claimed) can be added later without a migration. None is defined now.
+
+### Schema tier, `type: "flow"` — functional ordered steps
+
+| Key | Type | Rule |
+|---|---|---|
+| `type` | `"flow"` | required |
+| `style` | string | one of `FLOW_STYLES` (`sequence`, the default, or `swimlane`) |
+| `participants` | ElementRef[] | required; lane order; known and listed once |
+| `steps` | Step[] | required; in order |
+
+Step: `{from, to, label, kind?, note?, anchor?}` (`CANONICAL_KEYS.step`). `from`/`to` are participants (`NOT_IN_VIEW`); `from == to` is a self-step. `label` is required. `kind` is one of `STEP_KINDS` (`sync`, `async`, `reply`). `anchor` is an Anchor: the code that performs the step.
+
+### Sketch tier — Mermaid
+
+- The Mermaid source lives in the sibling file `views/<id>.mmd` (`SOURCE_MISSING` when absent; capped at `SKETCH_SOURCE_BYTES_MAX`).
+- `nodes` (required, may be `{}`): an object from Mermaid node id to exactly one of `{element: ElementRef}` or `{anchor: Anchor}`.
+- A mapped node id matches `MERMAID_ID_RE` (letters, digits, `_`) and must appear in the source as a whole token (`SKETCH_NODE_ABSENT`). Unmapped Mermaid nodes are allowed.
+- A source line starting with `click` is refused (`SKETCH_CLICK_DIRECTIVE`): the `nodes` table is the only source of click-through.
+
+### Canvas tier — free HTML
+
+- The HTML body fragment (markup, `<style>`, `<script>`) lives in `views/<id>.html` (capped at `CANVAS_SOURCE_BYTES_MAX`).
+- `data-atlas-el="<ElementRef>"` makes an element link with a stale badge; `data-atlas-anchor="<anchor string>"` makes a code link with a stale badge. Both must be quoted (`"` or `'`); the backend extracts them with a linear, quote-delimited scan (`scanCanvas`, `src/model/refs.js`) and decodes `&amp; &quot; &apos; &#39; &lt; &gt;`.
+- `anchorHashes` (`{<anchor string>: hash}`): written only by stamp, keyed by the normalised string form.
+- Toolkit, host API and rendering: [canvas.md](canvas.md).
+
+## Element refs
+
+| Atlas | Allowed refs |
+|---|---|
+| project atlas | a bare element id; `<project>:<id>` is `REF_SCOPE` |
+| cross-project atlas | a bare id (an element of the cross atlas itself) or `<project>:<id>` (an element of that project's main-checkout atlas) |
+
+Project names cannot contain `:`, so `<project>:<id>` parses unambiguously (`parseRef`, `src/model/refs.js`).
+
+## Atlas marker — `atlas.json`
+
+`{"atlas": FORMAT_VERSION, "title"?: string}`.
+
+- Created by the first write. A non-empty atlas without it is `META_MISSING` (warning).
+- Any `atlas` value other than `FORMAT_VERSION` is `FORMAT_UNSUPPORTED`: nothing else is judged, and every write is refused `ATLAS_INVALID`. A future format change hooks a startup migration here; the code assumes the current format only.
+
+## Problems
+
+`{severity: "error"|"warning", code, file, path, message}`. `file` is atlas-relative; `path` is a JSON path in it (`$.nodes[2]`), a source position (`line 3`) or a canvas attribute (`data-atlas-el[0]`). Codes and severities are owned by `PROBLEM_CODES` (`src/model/validate.js`).
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `PARSE_ERROR` | error | the file is not a JSON object; its id still counts as present |
+| `FORMAT_UNSUPPORTED` | error | `atlas.json` names another format version |
+| `META_MISSING` | warning | the atlas has files but no `atlas.json` |
+| `FILE_UNEXPECTED` | warning | a link inside the atlas leading out of it, or a view source with no view JSON; ignored |
+| `TOO_LARGE` | error | a file over its byte cap (`ELEMENT_BYTES_MAX`, `VIEW_BYTES_MAX`, `SKETCH_SOURCE_BYTES_MAX`, `CANVAS_SOURCE_BYTES_MAX`, `META_BYTES_MAX`); not parsed |
+| `COUNT_EXCEEDED` | error | more than `ELEMENTS_MAX` elements, `VIEWS_MAX` views, or `VIEW_ITEMS_MAX` entries in a view list |
+| `ID_INVALID` | error | an id, ref or Mermaid node id that is not well formed |
+| `ID_MISMATCH` | error | a document's `id` differs from its file name |
+| `KEY_UNKNOWN` | error | a key the object (or this tier) does not have |
+| `FIELD_REQUIRED` | error | a required key is missing |
+| `FIELD_INVALID` | error | wrong type, enum value or length |
+| `KIND_UNKNOWN` | error | an element `kind` outside `KINDS` |
+| `ANCHOR_PATH_INVALID` | error | an anchor path breaks the path rules |
+| `ANCHOR_SYMBOL_INVALID` | error | an anchor symbol is not a dotted qualified name |
+| `ANCHOR_PROJECT_REQUIRED` | error | a cross-atlas anchor without `project` |
+| `ANCHOR_STRING_INVALID` | error | a canvas anchor string (or `anchorHashes` key) that does not parse |
+| `REF_DANGLING` | error | an element ref to no element (for `project:id`, checked only when that project's atlas was read) |
+| `REF_SCOPE` | error | a `project:id` ref in a project atlas |
+| `REF_DUPLICATE` | error | a node or participant listed twice |
+| `NOT_IN_VIEW` | error | an edge endpoint, step endpoint or group member that is not a node/participant of the view |
+| `GROUP_OVERLAP` | error | a node in more than one group |
+| `GROUP_DUPLICATE` | error | a group id used twice in a view |
+| `DRILL_DANGLING` | error | `drill` names no view |
+| `SOURCE_MISSING` | error | a sketch or canvas view without its source file |
+| `SOURCE_UNEXPECTED` | warning | a source file the view's tier does not use; ignored |
+| `SKETCH_NODE_ABSENT` | error | a mapped Mermaid node id that is not in the source |
+| `SKETCH_CLICK_DIRECTIVE` | error | a Mermaid `click` line |
+
+## Not in v1, and where each attaches
+
+| Later | Attaches to |
+|---|---|
+| review lens (what changed since a view was verified) | `verifiedAt.commit` |
+| observed edges (from traces or static analysis) | a provenance key on edge objects |
+| LikeC4 export | element and view ids, `kind`, `drill` (LikeC4's `navigateTo`) |

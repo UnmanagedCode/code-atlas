@@ -1,0 +1,185 @@
+# code-atlas target-side helper. Run as: sh -c "$(cat ops.sh)" code-atlas <op> [args...]  (cwd = the checkout, LC_ALL=C).
+# Confinement follows the code-editor plugin's ops.sh. Exit codes: EXIT_REFUSALS in src/store/opsScript.js.
+#   read-atlas <max>            R <root> / M <mode> / then per layout file: F <size> <rel>\n<bytes>\n | B <size> <rel> | X <rel>
+#   read-files <max> <rel>...   R <root> / then per argument, in order: F <size>\n<bytes>\n | M | X | B <size> | N
+#   write <rel>                 stdin = the bytes; atomic; creates .atlas, elements/, views/
+#   delete <rel>...             missing files are skipped
+#   head                        the checkout's HEAD sha, or nothing
+set -u
+
+E_NOTDIR=65 E_OUTSIDE=66 E_REFUSED=67 E_DENIED=68 E_NOTOOL=69
+
+op=${1:-}
+[ -n "$op" ] || exit 64
+shift
+
+command -v realpath >/dev/null 2>&1 || { printf realpath >&2; exit "$E_NOTOOL"; }
+ROOT=$(pwd -P) || exit 64
+[ "$ROOT" != / ] || exit "$E_REFUSED"
+NL='
+'
+case $ROOT in *"$NL"*) exit "$E_REFUSED" ;; esac
+
+TMP=
+FILE_TMP=
+cleanup() {
+  [ -z "$TMP" ] || rm -rf -- "$TMP"
+  [ -z "$FILE_TMP" ] || rm -f -- "$FILE_TMP"
+}
+trap cleanup EXIT
+
+# True when a path has a .git component, in any letter case.
+has_git() { case /$1/ in */[.][gG][iI][tT]/*) return 0 ;; esac; return 1; }
+
+# True when resolved path $1 is inside the checkout and not in .git.
+in_root() {
+  case $1 in "$ROOT"/*) ;; *) return 1 ;; esac
+  ! has_git "${1#"$ROOT"}"
+}
+
+# Sets MODE (in-tree | linked | absent) and, unless absent, ATLAS (the resolved .atlas directory). Returns 1 when absent.
+# A linked .atlas may resolve outside the checkout (the main checkout's copy); never to / or into .git.
+atlas_dir() {
+  if [ -L .atlas ]; then MODE=linked
+  elif [ -e .atlas ]; then MODE=in-tree
+  else MODE=absent; return 1
+  fi
+  ATLAS=$(realpath -e -- .atlas 2>/dev/null) || exit "$E_NOTDIR"
+  [ -d "$ATLAS" ] || exit "$E_NOTDIR"
+  [ "$ATLAS" != / ] || exit "$E_REFUSED"
+  ! has_git "$ATLAS" || exit "$E_REFUSED"
+  case $ATLAS in *"$NL"*) exit "$E_REFUSED" ;; esac
+  return 0
+}
+
+in_atlas() { case $1 in "$ATLAS"/*) return 0 ;; esac; return 1; }
+
+# The layout names (src/store/files.js ATLAS_FILE_RE): exits E_REFUSED for anything else.
+check_rel() {
+  case $1 in
+    atlas.json) return 0 ;;
+    elements/*.json) _b=${1#elements/}; _b=${_b%.json} ;;
+    views/*.json) _b=${1#views/}; _b=${_b%.json} ;;
+    views/*.mmd) _b=${1#views/}; _b=${_b%.mmd} ;;
+    views/*.html) _b=${1#views/}; _b=${_b%.html} ;;
+    *) exit "$E_REFUSED" ;;
+  esac
+  safe_base "$_b" || exit "$E_REFUSED"
+}
+
+safe_base() {
+  case $1 in
+    [a-z]*) case $1 in *[!a-z0-9-]*) return 1 ;; esac; return 0 ;;
+  esac
+  return 1
+}
+
+# Copies resolved file $1 to $TMP/f (so the size and the bytes are one snapshot) and frames it: header prefix $2.
+frame() {
+  cat -- "$1" > "$TMP/f" 2>/dev/null || return 1
+  size=$(wc -c < "$TMP/f") || return 1
+  size=$((size + 0))
+  if [ "$size" -gt "$max" ]; then
+    printf 'B %s%s\n' "$size" "$2"
+  else
+    printf 'F %s%s\n' "$size" "$2"
+    cat -- "$TMP/f"
+    printf '\n'
+  fi
+}
+
+emit_atlas_file() {
+  _f=$ATLAS/$1
+  [ -e "$_f" ] || [ -L "$_f" ] || return 0
+  _r=$(realpath -e -- "$_f" 2>/dev/null) || { printf 'X %s\n' "$1"; return 0; }
+  in_atlas "$_r" || { printf 'X %s\n' "$1"; return 0; }
+  [ -f "$_r" ] || return 0
+  frame "$_r" " $1" || printf 'X %s\n' "$1"
+}
+
+case $op in
+  read-atlas)
+    [ $# -ge 1 ] || exit 64
+    max=$1
+    printf 'R %s\n' "$ROOT"
+    if ! atlas_dir; then printf 'M absent\n'; exit 0; fi
+    printf 'M %s\n' "$MODE"
+    TMP=$(mktemp -d) || exit 64
+    emit_atlas_file atlas.json
+    for _f in "$ATLAS"/elements/*.json; do
+      _n=${_f##*/}
+      if safe_base "${_n%.json}"; then emit_atlas_file "elements/$_n"; fi
+    done
+    for _f in "$ATLAS"/views/*.json "$ATLAS"/views/*.mmd "$ATLAS"/views/*.html; do
+      _n=${_f##*/}
+      if safe_base "${_n%.*}"; then emit_atlas_file "views/$_n"; fi
+    done
+    ;;
+
+  read-files)
+    [ $# -ge 1 ] || exit 64
+    max=$1
+    shift
+    printf 'R %s\n' "$ROOT"
+    TMP=$(mktemp -d) || exit 64
+    for _p; do
+      _p=./$_p
+      if [ ! -e "$_p" ]; then printf 'M\n'; continue; fi
+      _r=$(realpath -e -- "$_p" 2>/dev/null) || { printf 'M\n'; continue; }
+      in_root "$_r" || { printf 'X\n'; continue; }
+      [ -f "$_r" ] && [ -r "$_r" ] || { printf 'N\n'; continue; }
+      frame "$_r" '' || printf 'N\n'
+    done
+    ;;
+
+  write)
+    [ $# -ge 1 ] || exit 64
+    command -v mktemp >/dev/null 2>&1 || { printf mktemp >&2; exit "$E_NOTOOL"; }
+    rel=$1
+    check_rel "$rel"
+    if ! atlas_dir; then
+      mkdir .atlas 2>/dev/null || exit "$E_DENIED"
+      atlas_dir || exit 64
+    fi
+    case $rel in
+      */*)
+        _d=${rel%/*}
+        [ -e "$ATLAS/$_d" ] || [ -L "$ATLAS/$_d" ] || mkdir -- "$ATLAS/$_d" 2>/dev/null || exit "$E_DENIED"
+        _rd=$(realpath -e -- "$ATLAS/$_d" 2>/dev/null) || exit "$E_NOTDIR"
+        # A symlinked elements/ or views/ is refused, wherever it points.
+        [ "$_rd" = "$ATLAS/$_d" ] || exit "$E_OUTSIDE"
+        [ -d "$_rd" ] || exit "$E_NOTDIR"
+        ;;
+      *) _rd=$ATLAS ;;
+    esac
+    dest=$_rd/${rel##*/}
+    [ ! -L "$dest" ] || exit "$E_OUTSIDE"
+    [ ! -e "$dest" ] || [ -f "$dest" ] || exit "$E_REFUSED"
+    FILE_TMP=$(mktemp "$_rd/.code-atlas-XXXXXX") || exit "$E_DENIED"
+    cat > "$FILE_TMP" || exit 64
+    chmod "$(printf '%03o' $((0666 & ~$(umask))))" -- "$FILE_TMP" || exit 64
+    mv -f -- "$FILE_TMP" "$dest" || exit "$E_DENIED"
+    FILE_TMP=
+    ;;
+
+  delete)
+    for rel; do check_rel "$rel"; done
+    atlas_dir || exit 0
+    for rel; do
+      case $rel in
+        */*) _rd=$(realpath -e -- "$ATLAS/${rel%/*}" 2>/dev/null) || continue
+             [ "$_rd" = "$ATLAS/${rel%/*}" ] || exit "$E_OUTSIDE" ;;
+        *) _rd=$ATLAS ;;
+      esac
+      _f=$_rd/${rel##*/}
+      if [ -L "$_f" ] || [ -f "$_f" ]; then rm -f -- "$_f" || exit "$E_DENIED"; fi
+    done
+    ;;
+
+  head)
+    if command -v git >/dev/null 2>&1; then git rev-parse --verify -q HEAD 2>/dev/null || true; fi
+    ;;
+
+  *) exit 64 ;;
+esac
+exit 0
