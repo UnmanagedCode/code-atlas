@@ -56,13 +56,15 @@ Classes an agent's canvas uses for a consistent look. They are the viewer's own 
 | `.atlas-node[data-kind]` | a box for an element, shaped and coloured by kind; `data-kind` is one of `KINDS`. Inside it, `.atlas-node-name` and `.atlas-node-meta` (a muted second line), which ellipsize. In a canvas a node takes the width the layout gives it and shrinks with it, so lay boards out with a responsive grid (`repeat(auto-fit, minmax(…, 1fr))`) rather than fixed columns |
 | `data-size="sm"` on `.atlas-node` | the compact box |
 | `.atlas-edge` | a connector or arrow label pill; `.atlas-edge-tech` a muted second line |
-| `.atlas-group[data-kind]` | a container: `boundary` (dashed) or `layer` (filled); `.atlas-group-label` its caption, ellipsized to the group's width (give it a `title`) |
+| `.atlas-group[data-kind]` | a container: `boundary` (dashed) or `layer` (filled); `.atlas-group-label` its caption, ellipsized to the group's width (give it a `title`). In a canvas the label is in flow, the group's first line, so the canvas's own padding or layout never covers it; put the group's nodes in one element after the label |
 | `.atlas-badge[data-status]` | a status pill (the toolkit adds one to stale links) |
 | `.atlas-dot[data-status]` | a status dot |
 | `.atlas-canvas`, `.atlas-empty` | the document body; a centred muted message |
 | `--atlas-kind-<kind>`, `--atlas-status-<status>` | per-kind and per-status colour tokens |
 | `--atlas-font`, `--atlas-mono` | cc's Geist stacks |
 | `--atlas-link` | link ink: cc's primary darkened toward the foreground so link text reads at WCAG AA in both themes; `.atlas-link` text uses it |
+
+Agents get this vocabulary from `put_view`'s `source` description (pinned to this CSS by `tests/manifest.test.js`).
 
 ## Opening links
 

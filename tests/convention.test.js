@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { STATUS_ORDER, VIEW_STATUSES } from '../src/anchors/drift.js';
@@ -95,4 +97,28 @@ test('the text names no path into this repo and no path:line', () => {
     assert.ok(!/(^|[\s(`])(docs|src|tests)\//m.test(text));
     assert.ok(!/\S\.\w+:\d+/.test(text));
   }
+});
+
+test('the scaffold\'s hook wrapper cds to CC_WORKTREE_PATH, defaulting to the current directory', () => {
+  const wrapper = /`(\( cd [^`]*<sample> \))`/.exec(scaffold)?.[1];
+  assert.ok(wrapper, 'the scaffold shows the wrapper');
+  assert.match(wrapper, /\$\{CC_WORKTREE_PATH:-\.\}/, 'an unset variable defaults to . explicitly: cd "" is a no-op in bash and dash');
+  const script = wrapper.replace('<sample>', 'pwd');
+  const dir = (n) => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), n)));
+  const here = dir('atlas-wrap-here-');
+  const wt = dir('atlas-wrap-wt-');
+  try {
+    const run = (env) => execFileSync('bash', ['-c', script], { cwd: here, env: { PATH: process.env.PATH, ...env }, encoding: 'utf8' }).trim();
+    assert.equal(run({}), here);
+    assert.equal(run({ CC_WORKTREE_PATH: wt }), wt);
+  } finally {
+    fs.rmSync(here, { recursive: true });
+    fs.rmSync(wt, { recursive: true });
+  }
+});
+
+test('every cc.code_atlas.<tool> the skill calls is a manifest tool', () => {
+  const used = [...parts.skill.matchAll(/cc\.code_atlas\.(\w+)/g)].map((m) => m[1]);
+  assert.ok(used.length > 0);
+  for (const name of used) assert.ok(toolNames.includes(name), `unknown tool ${name}`);
 });
