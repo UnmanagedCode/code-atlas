@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { SOURCES, addWorktree, git, makeRepo, mkTmp, startApp, write } from './_fixtures.js';
 import { validate } from './_jsonSchemaSubset.js';
+import { ARRANGEMENT_RE } from '../src/model/schema.js';
 
 // The tools end to end: the backend app against a fake cc whose exec runs on real temp checkouts.
 
@@ -106,7 +107,8 @@ test('stamp writes hashes and verifiedAt; a body edit is changed; an edit elsewh
   assert.ok(stored.anchors.every((a) => /^v2:[0-9a-f]{16}$/.test(a.hash)));
   const cv = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/views/cv.json'), 'utf8'));
   assert.deepEqual(Object.keys(cv.anchorHashes), ['src/App.tsx#App']);
-  assert.deepEqual(cv.verifiedAt, { commit: head, at: '2026-01-02T03:04:05.000Z' });
+  assert.deepEqual({ ...cv.verifiedAt, arrangement: undefined }, { commit: head, at: '2026-01-02T03:04:05.000Z', arrangement: undefined });
+  assert.match(cv.verifiedAt.arrangement, ARRANGEMENT_RE);
 
   const src = path.join(repo, 'src/api.js');
   fs.writeFileSync(src, fs.readFileSync(src, 'utf8').replace('put(id, v) { return v; }', 'put(id, v) { return id; }'));
@@ -944,5 +946,101 @@ test('the skill\'s unstamped recipe makes stamped documents put-able and keeps a
     const got = await call('get_view', { view: id });
     const r = await call('put_view', { view: unstamped(got.view), ...(withSource ? { source: got.source } : {}) });
     assert.equal(r.view, id, JSON.stringify(r));
+  }
+});
+
+// ── a rearranged view loses its stamp ───────────────────────────────────────────────────────────────────────────────
+
+const MATERIAL = [
+  ['a map’s added edge', { view: { ...MAP, edges: [...MAP.edges, { from: 'svc', to: 'api' }] } }, 'main'],
+  ['a flow’s changed step label', { view: { ...FLOW, steps: [{ ...FLOW.steps[0], label: 'run it' }, FLOW.steps[1]] } }, 'req'],
+  ['a sketch’s changed source', { view: SKETCH, source: 'flowchart LR\n  A[API] --> T[Types]\n  T --> A\n' }, 'sk'],
+  ['a sketch node remapped to another element', { view: { ...SKETCH, nodes: { ...SKETCH.nodes, A: { element: 'svc' } } }, source: SKETCH_SRC }, 'sk'],
+  ['a canvas’s changed source', { view: CANVAS, source: `${CANVAS_SRC}<p>more</p>` }, 'cv'],
+];
+
+test('a put_view that changes a stamped view’s arrangement reads unverified (rearranged) until stamped again', async (t) => {
+  for (const [what, put, id] of MATERIAL) {
+    const { call, app } = await setup(t);
+    await populate(call);
+    await call('check', { stamp: true });
+    const at = (await call('check', { views: [id] })).views[0].verifiedAt.at;
+    await call('put_view', put);
+    const c = (await call('check', { views: [id] })).views[0];
+    assert.deepEqual([c.status, c.rearranged, c.verifiedAt.at], ['unverified', true, at], what);
+    assert.match(await textOf(app, 'check', { views: [id] }), new RegExp(`unverified\\s+${id} — rearranged since verified `), what);
+    const s = (await call('check', { views: [id], stamp: true })).views[0];
+    assert.deepEqual([s.status, s.rearranged], ['ok', false], `${what}: stamping again`);
+  }
+});
+
+test('a put_view that changes nothing material keeps the stamp', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  await call('check', { stamp: true });
+  const arrangements = () => Object.fromEntries(['main', 'req', 'sk', 'cv'].map((id) => [id, readJson(repo, `.atlas/views/${id}.json`).verifiedAt.arrangement]));
+  const before = arrangements();
+  for (const [what, put] of [
+    ['an identical re-put of the map', { view: MAP }],
+    ['an identical re-put of the flow', { view: FLOW }],
+    ['an identical re-put of the sketch', { view: SKETCH, source: SKETCH_SRC }],
+    ['an identical re-put of the canvas', { view: CANVAS, source: CANVAS_SRC }],
+    ['a new title and description, keys in another order', { view: { edges: MAP.edges, nodes: MAP.nodes, description: 'new words', title: 'Renamed', type: 'map', tier: 'schema', id: 'main' } }],
+    ['a flow’s style', { view: { ...FLOW, style: 'swimlane' } }],
+    ['a sketch’s source with CRLF, trailing spaces and a blank line', { view: SKETCH, source: 'flowchart LR\r\n  A[API] --> T[Types]   \r\n\r\n' }],
+  ]) {
+    await call('put_view', put);
+    const views = (await call('check')).views;
+    assert.ok(views.every((v) => v.status === 'ok' && v.rearranged === false), `${what}: ${JSON.stringify(views.map((v) => [v.id, v.status, v.rearranged]))}`);
+    assert.deepEqual(arrangements(), before, what);
+  }
+});
+
+test('a rearrangement that skips put_view (a merge, a hand edit) reads rearranged', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  await call('check', { stamp: true });
+  const stored = readJson(repo, '.atlas/views/main.json');
+  write(repo, '.atlas/views/main.json', JSON.stringify({ ...stored, edges: [...stored.edges, { from: 'svc', to: 'api' }] }));
+  const c = (await call('check', { views: ['main'] })).views[0];
+  assert.deepEqual([c.status, c.rearranged], ['unverified', true]);
+});
+
+test('a stamp without an arrangement hash is trusted; put_view records the stored arrangement', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  await call('check', { stamp: true });
+  const strip = () => {
+    const stored = readJson(repo, '.atlas/views/main.json');
+    delete stored.verifiedAt.arrangement;
+    write(repo, '.atlas/views/main.json', JSON.stringify(stored));
+  };
+  strip();
+  let c = (await call('check', { views: ['main'] })).views[0];
+  assert.deepEqual([c.status, c.rearranged], ['ok', false]);
+  await call('put_view', { view: MAP });
+  assert.match(readJson(repo, '.atlas/views/main.json').verifiedAt.arrangement, ARRANGEMENT_RE);
+  c = (await call('check', { views: ['main'] })).views[0];
+  assert.deepEqual([c.status, c.rearranged], ['ok', false]);
+  strip();
+  await call('put_view', { view: { ...MAP, edges: [...MAP.edges, { from: 'svc', to: 'api' }] } });
+  c = (await call('check', { views: ['main'] })).views[0];
+  assert.deepEqual([c.status, c.rearranged], ['unverified', true]);
+});
+
+test('in a shared atlas a put from a worktree rearranges the view for every checkout; a stamp from any checkout clears it', async (t) => {
+  const o = await outOfTree(t, { link: true });
+  await o.call('put_elements', { elements: [API, SVC] });
+  await o.call('put_view', { view: MAP });
+  await o.call('check', { stamp: true, views: ['main'] });
+  await o.call('put_view', { view: { ...MAP, edges: [] } });
+  for (const who of ['main', 'worktree']) {
+    const v = (await o.call('check', { views: ['main'] }, who)).views[0];
+    assert.deepEqual([v.status, v.rearranged], ['unverified', true], who);
+  }
+  await o.call('check', { worktree: '@main', stamp: true, views: ['main'] });
+  for (const who of ['main', 'worktree']) {
+    const v = (await o.call('check', { views: ['main'] }, who)).views[0];
+    assert.deepEqual([v.status, v.rearranged], ['ok', false], who);
   }
 });

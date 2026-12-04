@@ -212,6 +212,9 @@
                       "worktree": {
                         "type": "string",
                         "description": "The worktree that took the stamp, when a worktree stamped a shared atlas; absent for a main-checkout stamp and for an in-tree atlas."
+                      },
+                      "arrangement": {
+                        "type": "string"
                       }
                     }
                   }
@@ -420,6 +423,7 @@
                 "id",
                 "status",
                 "verifiedAt",
+                "rearranged",
                 "commitReachable",
                 "elements",
                 "anchors",
@@ -469,8 +473,15 @@
                     "worktree": {
                       "type": "string",
                       "description": "The worktree that took the stamp, when a worktree stamped a shared atlas; absent for a main-checkout stamp and for an in-tree atlas."
+                    },
+                    "arrangement": {
+                      "type": "string"
                     }
                   }
+                },
+                "rearranged": {
+                  "type": "boolean",
+                  "description": "Stamped, but what the view shows changed since: it reads unverified until stamped again."
                 },
                 "elements": {
                   "type": "array",
@@ -939,7 +950,7 @@
       },
       {
         "name": "put_view",
-        "description": "Create or replace one view, a whole document (shapes under `view`, sketch and canvas markup under `source`). Tiers: `schema` with type `map` (logical structure: components and how they connect) or `flow` (ordered steps across components); `sketch` (Mermaid); `canvas` (an HTML fragment on the viewer's toolkit). The reply resolves the view's own anchors (flow steps, sketch nodes, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems; verifiedAt, hashes and blob ids are kept from the stored view.",
+        "description": "Create or replace one view, a whole document (shapes under `view`, sketch and canvas markup under `source`). Tiers: `schema` with type `map` (logical structure: components and how they connect) or `flow` (ordered steps across components); `sketch` (Mermaid); `canvas` (an HTML fragment on the viewer's toolkit). The reply resolves the view's own anchors (flow steps, sketch nodes, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems; stored hashes, blob ids and the stamp carry over, but a view whose arrangement changed (anything but its title, description or a flow's style) reads unverified until stamped again.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1551,6 +1562,7 @@
                   "id",
                   "status",
                   "verifiedAt",
+                  "rearranged",
                   "commitReachable",
                   "elements",
                   "anchors",
@@ -1600,8 +1612,15 @@
                       "worktree": {
                         "type": "string",
                         "description": "The worktree that took the stamp, when a worktree stamped a shared atlas; absent for a main-checkout stamp and for an in-tree atlas."
+                      },
+                      "arrangement": {
+                        "type": "string"
                       }
                     }
+                  },
+                  "rearranged": {
+                    "type": "boolean",
+                    "description": "Stamped, but what the view shows changed since: it reads unverified until stamped again."
                   },
                   "elements": {
                     "type": "array",

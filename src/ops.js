@@ -6,6 +6,7 @@ import { listProjects } from './cc/projects.js';
 import { editorLink } from './links.js';
 import { ELEMENTS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
+import { arrangementHash } from './model/arrangement.js';
 import { ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
 import path from 'node:path';
 import { ATLAS_SCOPES, FORMAT_VERSION, BLOB_RE, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
@@ -278,12 +279,14 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const own = [...viewProblems(problems, model, id), ...problems.filter((p) => shownFiles.has(p.file))];
       const elements = refs.map((ref) => ({ ref, status: elementStatus(ref) }));
       const anchors = [...refs.flatMap((ref) => slice(elementUses.get(ref))), ...slice(viewUses.get(id))];
+      const verifiedAt = cleanVerifiedAt(v?.doc?.verifiedAt);
+      // A stamp without `arrangement` predates arrangement hashes and is trusted.
+      const rearranged = !!v?.doc && !!verifiedAt?.arrangement && verifiedAt.arrangement !== arrangementHash(v.doc, v.source);
       const status = own.some(isError) || !v?.doc
         ? 'invalid'
-        : worst([...elements.map((e) => e.status), ...slice(viewUses.get(id)).map((s) => s.status), ...(cleanVerifiedAt(v.doc.verifiedAt) ? [] : ['unverified'])]);
-      const verifiedAt = cleanVerifiedAt(v?.doc?.verifiedAt);
+        : worst([...elements.map((e) => e.status), ...slice(viewUses.get(id)).map((s) => s.status), ...(verifiedAt && !rearranged ? [] : ['unverified'])]);
       const state = verifiedAt?.commit ? commitStates?.get(verifiedAt.commit) : null;
-      return { id, status, verifiedAt, commitReachable: state === 'reachable' ? true : state === 'unreachable' ? false : null, elements, anchors, problems: own };
+      return { id, status, verifiedAt, rearranged, commitReachable: state === 'reachable' ? true : state === 'unreachable' ? false : null, elements, anchors, problems: own };
     };
     return { statusOf, uses, resolved, locs, elementUses, viewUses, anchorStatusOf };
   }
@@ -425,7 +428,9 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const stored = ctx.model.views.get(id);
     const doc = clone(view);
     if (stored?.doc) {
-      if (cleanVerifiedAt(stored.doc.verifiedAt)) doc.verifiedAt = cleanVerifiedAt(stored.doc.verifiedAt);
+      const va = cleanVerifiedAt(stored.doc.verifiedAt);
+      // A stamp from before arrangement hashes vouches for the stored arrangement: record it, so a change made now reads rearranged.
+      if (va) doc.verifiedAt = va.arrangement ? va : { ...va, arrangement: arrangementHash(stored.doc, stored.source) };
       const old = new Map();
       for (const va of viewAnchors(stored.doc, stored.source)) if (va.anchor && HASH_RE.test(va.hash ?? '') && typeof va.anchor.path === 'string') old.set(anchorKey(va.anchor), va);
       for (const va of viewAnchors(doc, args.source)) {
@@ -560,7 +565,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
           if (v.doc[field] && !Object.keys(v.doc[field]).length) delete v.doc[field];
         }
       }
-      v.doc.verifiedAt = { commit, at, ...([...viewPaths.get(id)].some((p) => dirtySet.has(p)) ? { dirty: true } : {}), ...(from ? { worktree: from } : {}) };
+      v.doc.verifiedAt = { commit, at, ...([...viewPaths.get(id)].some((p) => dirtySet.has(p)) ? { dirty: true } : {}), ...(from ? { worktree: from } : {}), arrangement: arrangementHash(v.doc, v.source) };
     }
     // Every stamped file is serialised and size-checked before any is written: a stamp never writes a file over its cap.
     const writes = [
