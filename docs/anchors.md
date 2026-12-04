@@ -27,7 +27,7 @@ The definition node types are `DEFINITION_TYPES.js` and `DEFINITION_TYPES.python
 - `const api = { list() {} }` gives `api` and `api.list`; `class A { #p = 1 }` gives `A.#p`; `namespace N { function f() {} }` gives `N.f`.
 - Local variables inside functions count in JS/TS (`top.inner`); function-local assignments do not count in Python.
 - Computed and string-literal member names are not definitions.
-- Matching is exact. There is no suffix matching: `get` does not find `Store.get`.
+- Matching is exact. There is no suffix matching: `get` does not find `Store.get`. A missing symbol's reason only suggests near definitions (below); a suggestion never resolves an anchor.
 - A getter and setter of the same name share a qualified name, so they are `ambiguous`.
 
 ## Hash
@@ -48,7 +48,7 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 
 | Status | Meaning |
 |---|---|
-| `missing` | the file is missing, not a regular file, or resolves outside its checkout; or no definition has that name |
+| `missing` | the file is missing, not a regular file, or resolves outside its checkout; or no definition has that name (the reason then suggests up to `SUGGESTIONS_MAX` near definitions of that file, from `nearDefinitions` in `src/anchors/suggest.js`: same tail first, then case-only, then within `SUGGEST_EDITS_MAX` edits) |
 | `ambiguous` | more than one definition has that qualified name |
 | `changed` | resolved, and the hash differs from the stored one |
 | `unreachable` | the project is unknown, its System is down, cc is unavailable, or the read timed out |
@@ -64,7 +64,7 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 
 "I reviewed these views against the code."
 
-- **Refused** `STAMP_REFUSED` (details: `causes[]` with `view`, `reason`, and the offending `problems` or `anchors`) if any targeted view is `invalid` or reaches a `missing`/`ambiguous` anchor (`UNSTAMPABLE`). Nothing is written.
+- **Refused** `STAMP_REFUSED` (details: `causes[]` with `view`, `reason`, and the offending `problems` or `anchors`; one cause per view and `UNSTAMPABLE` status, worded by `STAMP_CAUSE` in `src/anchors/drift.js`, each anchor entry carrying the resolver's reason and its owner) if any targeted view is `invalid` or reaches a `missing`/`ambiguous` anchor (`UNSTAMPABLE`). Nothing is written.
 - **Refused** `ATLAS_INVALID` (details: `TOO_LARGE` problems) if a stamped file would exceed its byte cap; every stamped file is serialised and checked before any is written.
 - **Otherwise writes:**
   - the current hash into every resolved anchor the views reach: the anchors of their elements in this atlas, flow step anchors, sketch anchor nodes;

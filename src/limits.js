@@ -31,6 +31,8 @@ export const ATLAS_MAX_BYTES = 64 * 1024 * 1024;
 export const SOURCE_MAX_BYTES = 2 * 1024 * 1024; // a source file larger than this is `unsupported`
 export const SOURCES_PER_READ_MAX = 50; // paths per ops.sh read-files call; more are split into several calls
 export const PARSE_BUDGET_MS = 2000; // a parse running longer is aborted: `unsupported`
+export const SUGGESTIONS_MAX = 3; // near definitions a `missing` symbol's reason names
+export const SUGGEST_EDITS_MAX = 2; // the most edits between a symbol and a suggested spelling
 
 // Requests to cc. CC_EXEC_OUTPUT_MAX is cc's own cap on an exec reply (EXEC_MAX_OUTPUT_BYTES in cc's src/hostExec.ts).
 export const CC_EXEC_OUTPUT_MAX = 128 * 1024 * 1024;

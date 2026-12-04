@@ -3,6 +3,8 @@ import test from 'node:test';
 import { GRAMMARS, LANGUAGES } from '../src/anchors/languages.js';
 import { parse } from '../src/anchors/parser.js';
 import { resolveLocations } from '../src/anchors/resolve.js';
+import { nearDefinitions } from '../src/anchors/suggest.js';
+import { SUGGESTIONS_MAX } from '../src/limits.js';
 import { bodyHash, definitions } from '../src/anchors/symbols.js';
 import { SOURCES } from './_fixtures.js';
 
@@ -75,7 +77,28 @@ test('missing and ambiguous symbols, a missing file', async () => {
 
 test('matching is exact: no suffix match', async () => {
   const [r] = await resolve(SOURCES, [['src/api.js', 'get']]);
-  assert.equal(r.state, 'missing');
+  assert.equal(r.state, 'missing', 'a suffix candidate (Store.get) is suggested, never resolved');
+  assert.match(r.reason, /did you mean Store\.get\?/);
+});
+
+test('a missing symbol’s reason suggests near definitions: tail matches first, then case, then spelling, at most SUGGESTIONS_MAX', () => {
+  const names = ['Instance.prompt', 'ns.Store.get', 'Service.run', 'listItems', 'Other.promptly', 'InstanceManager.prompt'];
+  assert.deepEqual(nearDefinitions(names, 'prompt'), ['Instance.prompt', 'InstanceManager.prompt']);
+  assert.deepEqual(nearDefinitions(names, 'Store.get'), ['ns.Store.get'], 'a qualified tail matches whole segments');
+  assert.deepEqual(nearDefinitions(names, 'Gone.run'), ['Service.run'], 'the last segment matches when the qualifier differs');
+  assert.deepEqual(nearDefinitions(['listItems', 'lists'], 'listitems'), ['listItems'], 'a case-only difference');
+  assert.deepEqual(nearDefinitions(['alpha', 'alphb', 'alphabet'], 'alphc'), ['alpha', 'alphb'], 'spelling within two edits, nearest then document order');
+  assert.ok(nearDefinitions(Array.from({ length: 10 }, (_, i) => `C${i}.run`), 'run').length <= SUGGESTIONS_MAX);
+  assert.deepEqual(nearDefinitions(['a', 'a', 'a.b'], 'zzzzzz'), [], 'nothing near, nothing suggested');
+});
+
+test('suggestions come only from a parsed file’s missing symbol: none for a missing file or an ambiguous name', async () => {
+  const files = { 'src/api.js': SOURCES['src/api.js'], 'dup.js': 'function f() {}\nfunction f() {}\n' };
+  const [gone, dup, nothing] = await resolve(files, [['nope.js', 'Store.get'], ['dup.js', 'f'], ['src/api.js', 'zzzzzzzzzz']]);
+  assert.ok(!gone.reason.includes('did you mean'));
+  assert.equal(dup.state, 'ambiguous');
+  assert.ok(!dup.reason.includes('did you mean'));
+  assert.equal(nothing.reason, 'no definition named zzzzzzzzzz', 'nothing near: the plain reason');
 });
 
 test('unsupported: a symbol in a file with no grammar, an over-cap file, a parse past its budget', async () => {

@@ -552,7 +552,7 @@
       },
       {
         "name": "put_elements",
-        "description": "Create or replace elements (the nodes views show), each a whole document: {id, kind, name, description?, technology?, tags?, anchors?: [{project?, path, symbol?}], drill?}. Anchor code by file path and qualified symbol name (Class.method), never by line. Refused ATLAS_INVALID (details.problems) only when the change adds error problems; a stored anchor hash carries over while (project, path, symbol) is unchanged. See docs/schema.md.",
+        "description": "Create or replace elements (the nodes views show), each a whole document: {id, kind, name, description?, technology?, tags?, anchors?: [{project?, path, symbol?}], drill?}. Anchor code by file path and qualified symbol name (Class.method), never by line. The reply resolves every anchor written against the code now (status, lines, reason; a missing symbol's reason suggests near definitions in that file): re-anchor any that is missing or ambiguous. Refused ATLAS_INVALID (details.problems) only when the change adds error problems; a stored anchor hash carries over while (project, path, symbol) is unchanged. See docs/schema.md.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -594,7 +594,8 @@
           "required": [
             "atlas",
             "created",
-            "updated"
+            "updated",
+            "anchors"
           ],
           "properties": {
             "atlas": {
@@ -667,13 +668,93 @@
               "items": {
                 "type": "string"
               }
+            },
+            "anchors": {
+              "type": "array",
+              "description": "Every anchor of the written elements, resolved against the code now.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "ref",
+                  "owner",
+                  "status",
+                  "line",
+                  "endLine",
+                  "editorLink",
+                  "reason"
+                ],
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "description": "The anchor in string form [@project/]path[#symbol]."
+                  },
+                  "owner": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index or sketch node id).",
+                    "properties": {
+                      "element": {
+                        "type": "string"
+                      },
+                      "view": {
+                        "type": "string"
+                      },
+                      "step": {
+                        "type": "integer"
+                      },
+                      "node": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "missing",
+                      "ambiguous",
+                      "changed",
+                      "unreachable",
+                      "unsupported",
+                      "unverified",
+                      "ok"
+                    ]
+                  },
+                  "line": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "endLine": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "editorLink": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Opens Code Editor at the anchored lines."
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Why the anchor did not resolve."
+                  }
+                }
+              }
             }
           }
         }
       },
       {
         "name": "put_view",
-        "description": "Create or replace one view. Pick the most structured tier that fits: tier `schema` with type `map` (nodes, groups, edges: logical structure) or `flow` (participants, ordered steps: a functional flow); tier `sketch` (Mermaid in `source`, `nodes` maps Mermaid node ids to {element} or {anchor}; no click directives); tier `canvas` (an HTML body fragment in `source`, with data-atlas-el / data-atlas-anchor attributes). Refused ATLAS_INVALID only for new error problems; verifiedAt and hashes are kept from the stored view. See docs/schema.md.",
+        "description": "Create or replace one view. Pick the most structured tier that fits: tier `schema` with type `map` (nodes, groups, edges: logical structure) or `flow` (participants, ordered steps: a functional flow); tier `sketch` (Mermaid in `source`, `nodes` maps Mermaid node ids to {element} or {anchor}; no click directives); tier `canvas` (an HTML body fragment in `source`, with data-atlas-el / data-atlas-anchor attributes). The reply resolves the view's own anchors (flow steps, sketch nodes, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems; verifiedAt and hashes are kept from the stored view. See docs/schema.md.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -716,7 +797,8 @@
           "required": [
             "atlas",
             "view",
-            "created"
+            "created",
+            "anchors"
           ],
           "properties": {
             "atlas": {
@@ -783,6 +865,86 @@
             },
             "created": {
               "type": "boolean"
+            },
+            "anchors": {
+              "type": "array",
+              "description": "The view's own anchors (flow steps, sketch nodes, canvas attributes), resolved against the code now.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "ref",
+                  "owner",
+                  "status",
+                  "line",
+                  "endLine",
+                  "editorLink",
+                  "reason"
+                ],
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "description": "The anchor in string form [@project/]path[#symbol]."
+                  },
+                  "owner": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index or sketch node id).",
+                    "properties": {
+                      "element": {
+                        "type": "string"
+                      },
+                      "view": {
+                        "type": "string"
+                      },
+                      "step": {
+                        "type": "integer"
+                      },
+                      "node": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "missing",
+                      "ambiguous",
+                      "changed",
+                      "unreachable",
+                      "unsupported",
+                      "unverified",
+                      "ok"
+                    ]
+                  },
+                  "line": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "endLine": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "editorLink": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Opens Code Editor at the anchored lines."
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Why the anchor did not resolve."
+                  }
+                }
+              }
             }
           }
         }
@@ -923,7 +1085,7 @@
       },
       {
         "name": "check",
-        "description": "Validate the atlas and resolve every anchor the views reach against the code now: each view's status is the worst of its elements and anchors (missing, ambiguous, changed = stale). With stamp:true, records that you reviewed these views against the code: writes the current body hashes and each view's verifiedAt; refused STAMP_REFUSED while a view has error problems or a missing/ambiguous anchor. Run it, and stamp, before hand-off.",
+        "description": "Validate the atlas and resolve every anchor the views reach against the code now: each view's status is the worst of its elements and anchors (missing, ambiguous, changed = stale). Text replies list only the views and anchors that need action; verbose:true lists every anchor. With stamp:true, records that you reviewed these views against the code: writes the current body hashes and each view's verifiedAt; refused STAMP_REFUSED (details.causes give each anchor's reason) while a view has error problems or a missing/ambiguous anchor. Run it, and stamp, before hand-off.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -957,6 +1119,10 @@
               "minLength": 1,
               "maxLength": 200,
               "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout."
+            },
+            "verbose": {
+              "type": "boolean",
+              "description": "Text replies only: list every anchor of every view, not only those that need action. JSON replies always carry every anchor."
             }
           }
         },

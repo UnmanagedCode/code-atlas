@@ -26,10 +26,10 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 |---|---|---|
 | `read_atlas` | common | `{atlas, elements: Element[], views: [{id, title, tier, type?, verifiedAt?}], problems}`. One store read (one exec for a project atlas, none for the cross atlas); no anchor resolution; `project:id` refs are not checked |
 | `get_view` | `view`, common | `{atlas, view: object\|null, source: string\|null, elements: Element[], status: ViewStatus}` |
-| `put_elements` | `elements: object[]`, common | `{atlas, created: id[], updated: id[]}`. Whole documents; validate all, then write |
-| `put_view` | `view: object`, `source?: string`, common | `{atlas, view: id, created: boolean}`. `source` required for sketch and canvas, refused for schema; a tier change removes the old source file |
+| `put_elements` | `elements: object[]`, common | `{atlas, created: id[], updated: id[], anchors: AnchorStatus[]}`. Whole documents; validate all, then write. `anchors` is every anchor of every written element, in input order, resolved against the code before anything is written |
+| `put_view` | `view: object`, `source?: string`, common | `{atlas, view: id, created: boolean}`. `source` required for sketch and canvas, refused for schema; a tier change removes the old source file. `anchors` is the view's own anchors only (flow steps, sketch nodes, canvas attributes), resolved as in `put_elements`; its elements' anchors were reported when they were put |
 | `delete` | `elements?: id[]`, `views?: id[]`, common | `{atlas, deleted: {elements, views}}` |
-| `check` | `views?: id[]` (default all), `stamp?: boolean`, common | `{atlas, valid, problems, views: ViewStatus[], stamped: null \| {views, anchors, commit, at}}` |
+| `check` | `views?: id[]` (default all), `stamp?: boolean`, `verbose?: boolean` (text replies only; a non-boolean is `INVALID_ARGUMENT`), common | `{atlas, valid, problems, views: ViewStatus[], stamped: null \| {views, anchors, commit, at}}` |
 
 **Write rules:**
 
@@ -47,10 +47,25 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 - `get_view.elements`: the element documents the view shows **that could be read** (parseable, and for `project:id`, from a reachable project). A `project:id` element carries that ref as its `id` and its project on every anchor. `status.elements` lists **every** ref the view shows, including those absent from `elements`, with `missing` or `unreachable`.
 - `verifiedAt` appears (and `ViewStatus.verifiedAt` is non-null) only when the stored value is exactly `{commit: string|null, at: <ISO 8601 date-time>}` (`cleanVerifiedAt`, `src/model/schema.js`); any other stored value reads as absent and is a `FIELD_INVALID` problem.
 
+### Text replies
+
+`format: text` replies (`src/mcp/text.js`); the json replies are unaffected by everything here.
+
+- **Header** (first line of every reply): `<project>[/<worktree>] atlas (mode: <mode>, shared: <bool>[, ignored: true])`, or `cross-project atlas (mode: <mode>, shared: <bool>)`. `ignored: true` is printed only when true.
+- **Anchor line:** `<status> <ref>[:<line>[-<endLine>]] — <owner>[ (in <views>)][ — <reason>]`, `<owner>` being `element <id>`, `step <index> of <view>`, `node <id> of <view>` or `view <id>` (canvas). **`editorLink` is JSON-only**: no text reply prints it.
+- **Compact `check`** (default): `views (<n>): <histogram>`, one line per view that is not `ok` (worst first, with when it was verified), `anchors (<n>): <histogram>`, then one line per anchor whose status is not in `QUIET_ANCHOR_STATUSES` (`ok`, `unverified`: counted, not listed), then the problems.
+  - A histogram lists `<status> <count>` in `VIEW_STATUSES` order; a status outside it follows, alphabetically, and is listed like any other that needs action.
+  - An anchor use is counted and listed once (keyed by `ref` and owner); `(in …)` names the views reaching an element's anchor.
+  - A line `elements: <status> <ref> (in <views>), …` lists elements that are neither `ok` nor `unverified` and own no listed anchor (an element that does not exist, or one in an unreachable project).
+  - An `unverified` view's line ends with the `check` call that stamps it (`VIEW_NEXT_STEP`).
+- **`verbose: true`:** every view as a block with every anchor, one line each.
+- **`get_view`** always shows that full table; **put replies** list every anchor written, worst first, after `anchors (<n>): <histogram>` (`anchors: none` for none).
+- **`read_atlas`** adds a line naming the convention scaffold (`SCAFFOLD_FILE`) when a project atlas is `absent` and `ignored` is false; with `ignored` true the link is missing (`LINK_MISSING`) and no such line appears.
+
 ### Shapes
 
 - **`ViewStatus`** = `{id, status, verifiedAt: {commit, at} | null, elements: [{ref, status}], anchors: AnchorStatus[], problems}`. `status` is one of `VIEW_STATUSES`; `anchors` lists the shown elements' anchors, then the view's own; `problems` are those of the view's own files and of the files of the elements of this atlas it shows.
-- **`AnchorStatus`** = `{ref, owner: {element?, view?, step?, node?}, status, line, endLine, editorLink, reason}`. `ref` is the anchor string form; `line`, `endLine`, `editorLink` are null unless resolved; `reason` is null when resolved.
+- **`AnchorStatus`** (the item of `check` and `get_view` anchors and of the puts' `anchors`; `tests/manifest.test.js` pins them equal) = `{ref, owner: {element?, view?, step?, node?}, status, line, endLine, editorLink, reason}`. `ref` is the anchor string form; `line`, `endLine`, `editorLink` are null unless resolved; `reason` is null when resolved.
 - **Element and view documents** are `{type: object, additionalProperties: true}` in the `outputSchema`s; `src/model/validate.js` is the single source of their shape.
 - Every status, scope and mode enum in every tool's `outputSchema` is pinned to `STATUS_ORDER`, `VIEW_STATUSES`, `ATLAS_SCOPES` or `MODES` by `tests/manifest.test.js`.
 
@@ -71,7 +86,7 @@ Owned by `CODES` (`src/refusals.js`).
 | `ATLAS_TOO_LARGE` | a read over `ATLAS_MAX_BYTES` (an exec reply, or the summed file sizes of the cross atlas), or over cc's exec cap |
 | `VIEW_UNKNOWN`, `ELEMENT_UNKNOWN` | no such id |
 | `REFERENCED` | delete would leave a dangling reference |
-| `STAMP_REFUSED` | stamp with an invalid view or a missing/ambiguous anchor |
+| `STAMP_REFUSED` | stamp with an invalid view or a missing/ambiguous anchor; `details.causes` has one cause per view and status, and each anchor entry reads `<ref>: <status> — <reason> (<owner>)` |
 | `LINK_MISSING` | a project-atlas write (`put_elements`, `put_view`, `delete`, `check` with `stamp: true`) when `mode` is `absent` and `ignored` is true: the checkout lacks its link, and the message names the remedy (run the project's `.code-conductor/post-worktree-create.sh` by hand, then retry) |
 | `TIMEOUT` | the exec did not finish within `EXEC_TIMEOUT_MS` |
 | `TOOL_UNKNOWN` | no such tool |
