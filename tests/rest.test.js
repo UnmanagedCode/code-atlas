@@ -159,3 +159,16 @@ test('api/check and api/atlas report a stored unparseable sketch as MCP does', a
   const atlas = await get('/api/atlas?project=app');
   assert.ok(atlas.body.problems.some((p) => p.code === 'SKETCH_PARSE_ERROR'));
 });
+
+test('api/check on a changed anchor leaves the atlas byte-identical and answers what the tool answers', async (t) => {
+  const { repo, mcp, get } = await setup(t);
+  await mcp('check', { project: 'app', stamp: true });
+  const src = path.join(repo, 'src/api.js');
+  fs.writeFileSync(src, fs.readFileSync(src, 'utf8').replace('return db.all();', 'return db.all().slice(1);'));
+  const snapshot = () => Object.fromEntries(fs.readdirSync(path.join(repo, '.atlas'), { recursive: true }).sort().filter((f) => fs.statSync(path.join(repo, '.atlas', f)).isFile()).map((f) => [f, fs.readFileSync(path.join(repo, '.atlas', f), 'utf8')]));
+  const before = snapshot();
+  const r = await get('/api/check?project=app&view=main');
+  assert.equal(r.body.views[0].anchors.find((a) => a.status === 'changed').change.added, 1);
+  assert.deepEqual(r.body, await mcp('check', { project: 'app', views: ['main'] }));
+  assert.deepEqual(snapshot(), before);
+});

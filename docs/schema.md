@@ -49,7 +49,8 @@ An anchor names code by **path and symbol**, never by line.
 | `project` | string | a cc project name (`PROJECT_RE`, ≤ `PROJECT_NAME_MAX`). Absent = the atlas's own checkout. **Required in the cross-project atlas** (`ANCHOR_PROJECT_REQUIRED`) |
 | `path` | string | required; relative POSIX path (`anchorPathProblem`): no leading `/`, no `\`, no control characters, no empty, `.` or `..` segment, no `.git` segment in any letter case, ≤ `ANCHOR_PATH_MAX` |
 | `symbol` | string | dotted qualified name (`SYMBOL_RE`): each segment `#?[A-Za-z_$][\w$]*`, so a JS private member `Store.#cache` is allowed; ≤ `SYMBOL_MAX` |
-| `hash` | string | `HASH_RE`. **Written only by `check {stamp: true}`**; tools refuse it as input |
+| `hash` | string | `HASH_RE`: a `v2:`-marked hash, or an unmarked old-scheme one ([anchors.md → Old-scheme hashes](anchors.md#old-scheme-hashes)). **Written only by `check {stamp: true}`**; tools refuse it as input |
+| `blob` | string | `BLOB_RE`: the git blob id of the stamped file, from which a later check recovers what changed ([anchors.md → What changed](anchors.md#what-changed)). Written only by stamp; tools refuse it as input |
 
 Qualified names per language: [anchors.md](anchors.md#qualified-names).
 
@@ -75,7 +76,7 @@ Common keys (`VIEW_COMMON_KEYS`):
 | `title` | string | required, non-empty, ≤ `TITLE_MAX` |
 | `description` | string | ≤ `DESCRIPTION_MAX` |
 | `tier` | string | required; one of `TIERS`: `schema`, `sketch`, `canvas` |
-| `verifiedAt` | `{commit: string\|null, at: string}` | exactly these keys; `at` an ISO 8601 date-time with seconds and a `Z` or `±hh:mm` offset (`ISO_TIME_RE`). Written only by `check {stamp: true}`; tools refuse it as input |
+| `verifiedAt` | `{commit: string\|null, at: string, dirty?: true}` | exactly these keys; `at` an ISO 8601 date-time with seconds and a `Z` or `±hh:mm` offset (`ISO_TIME_RE`); `dirty` present only as `true`, when a stamped file had uncommitted changes at the stamp. Written only by `check {stamp: true}`; tools refuse it as input |
 
 Each tier (and schema `type`) adds its own keys (`VIEW_TIER_KEYS`); a key from another tier is `KEY_UNKNOWN`. Every list in a view is capped at `VIEW_ITEMS_MAX` (`COUNT_EXCEEDED`).
 
@@ -117,7 +118,7 @@ Step: `{from, to, label, kind?, note?, anchor?}` (`CANONICAL_KEYS.step`). `from`
 
 - The HTML body fragment (markup, `<style>`, `<script>`) lives in `views/<id>.html` (capped at `CANVAS_SOURCE_BYTES_MAX`).
 - `data-atlas-el="<ElementRef>"` makes an element link with a stale badge; `data-atlas-anchor="<anchor string>"` makes a code link with a stale badge. Both must be quoted (`"` or `'`); the backend extracts them with a linear, quote-delimited scan (`scanCanvas`, `src/model/refs.js`) and decodes `&amp; &quot; &apos; &#39; &lt; &gt;`.
-- `anchorHashes` (`{<anchor string>: hash}`): written only by stamp, keyed by the normalised string form.
+- `anchorHashes` (`{<anchor string>: hash}`) and `anchorBlobs` (`{<anchor string>: blob id}`): written only by stamp, keyed by the normalised string form; values per `HASH_RE` and `BLOB_RE`.
 - Toolkit, host API and rendering: [canvas.md](canvas.md).
 
 ## Element refs
@@ -175,6 +176,6 @@ Project names cannot contain `:`, so `<project>:<id>` parses unambiguously (`par
 
 | Later | Attaches to |
 |---|---|
-| review lens (what changed since a view was verified) | `verifiedAt.commit` |
+| review lens (what changed since a view was verified), per anchor: built ([anchors.md → What changed](anchors.md#what-changed)); per view, across elements: not built | `verifiedAt`, the anchors' `blob` |
 | observed edges (from traces or static analysis) | a provenance key on edge objects |
 | LikeC4 export | element and view ids, `kind`, `drill` (LikeC4's `navigateTo`) |

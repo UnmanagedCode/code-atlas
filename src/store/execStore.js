@@ -1,6 +1,6 @@
 // A project atlas (`<checkout>/.atlas/`) over cc's exec, so local and remote Systems behave alike.
 import { ATLAS_FILE_BYTES_MAX, ATLAS_MAX_BYTES, CC_EXEC_OUTPUT_MAX, EXEC_TIMEOUT_MS, SOURCES_PER_READ_MAX, SOURCE_MAX_BYTES } from '../limits.js';
-import { parseAtlasFrames, parseFileFrames, runOp } from './opsScript.js';
+import { parseAtlasFrames, parseCommitStates, parseFileFrames, parseHead, runOp } from './opsScript.js';
 
 /**
  * The store for `target` = `{project, worktree}` (worktree null = the main checkout). Every method is one or more
@@ -19,9 +19,17 @@ export function execStore(ccUrl, target) {
     async remove(rels) {
       if (rels.length) await run('delete', rels, { maxOutputBytes: 64 * 1024 });
     },
-    /** The checkout's HEAD sha, or null outside git. */
-    async head() {
-      return (await run('head', [], { retry: true, maxOutputBytes: 64 * 1024 })).toString('utf8').trim() || null;
+    /** `{commit, dirty}`: the checkout's HEAD sha (null outside git) and which of the checkout-relative `paths` have uncommitted changes (null outside git). */
+    async head(paths = []) {
+      return parseHead(await run('head', paths, { retry: true, maxOutputBytes: 64 * 1024 }), paths);
+    },
+    /** `Map<sha, 'reachable' | 'unreachable' | null>`: whether each commit is an ancestor of HEAD (null: no git here). */
+    async commitStates(shas) {
+      const states = new Map();
+      if (!shas.length) return states;
+      const out = parseCommitStates(await run('commits', shas, { retry: true, maxOutputBytes: 64 * 1024 }), shas.length);
+      shas.forEach((s, i) => states.set(s, out[i]));
+      return states;
     },
     /** Source files by checkout-relative path → `{root, results: Map<path, result>}` (opsScript.js parseFileFrames). */
     async readSources(paths) {
@@ -33,6 +41,19 @@ export function execStore(ccUrl, target) {
         const out = parseFileFrames(await run('read-files', [String(SOURCE_MAX_BYTES), ...batch], { retry: true, maxOutputBytes }), batch.length);
         root = out.root;
         batch.forEach((p, j) => results.set(p, out.results[j]));
+      }
+      return { root, results };
+    },
+    /** Git blobs by id → `{root, results: Map<id, result>}`, as readSources; a result is also `{status: 'no-git'}` where there is no git. */
+    async readBlobs(ids) {
+      const results = new Map();
+      let root = null;
+      for (let i = 0; i < ids.length; i += SOURCES_PER_READ_MAX) {
+        const batch = ids.slice(i, i + SOURCES_PER_READ_MAX);
+        const maxOutputBytes = Math.min(CC_EXEC_OUTPUT_MAX, 4096 + batch.length * (SOURCE_MAX_BYTES + 64));
+        const out = parseFileFrames(await run('read-blobs', [String(SOURCE_MAX_BYTES), ...batch], { retry: true, maxOutputBytes }), batch.length, { blobs: true });
+        root = out.root;
+        batch.forEach((b, j) => results.set(b, out.results[j]));
       }
       return { root, results };
     },

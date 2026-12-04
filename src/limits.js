@@ -35,6 +35,11 @@ export const SUGGESTIONS_MAX = 3; // near definitions a `missing` symbol's reaso
 export const SUGGEST_EDITS_MAX = 2; // the most edits between a symbol and a suggested spelling
 export const SKETCH_PARSE_BUDGET_MS = 5000; // a Mermaid parse running longer is a parse failure
 
+// The change description of a `changed` anchor (src/anchors/change.js).
+export const CHANGE_DIFF_LINES_MAX = 2000; // lines per side of the differing middle that are diffed line by line; a larger middle is counted wholesale
+export const CHANGE_DIFF_BYTES_MAX = 8 * 1024; // the unified diff a reply carries; longer is cut at a line and marked truncated
+export const CHANGE_MEMBERS_MAX = 8; // the innermost symbols a change names
+
 // Requests to cc. CC_EXEC_OUTPUT_MAX is cc's own cap on an exec reply (EXEC_MAX_OUTPUT_BYTES in cc's src/hostExec.ts).
 export const CC_EXEC_OUTPUT_MAX = 128 * 1024 * 1024;
 export const EXEC_TIMEOUT_MS = 30_000;

@@ -33,7 +33,7 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 
 **Write rules:**
 
-- `put_elements` refuses an anchor carrying `hash`; `put_view` refuses `verifiedAt`, `anchorHashes`, and a `hash` on a step or sketch anchor (`INVALID_ARGUMENT`). Stored ones carry over: an anchor keeps its hash while its `(project, path, symbol)` is unchanged; a view keeps a valid `verifiedAt` (one `cleanVerifiedAt` accepts).
+- `put_elements` refuses an anchor carrying `hash` or `blob`; `put_view` refuses `verifiedAt`, `anchorHashes`, `anchorBlobs`, and a `hash` or `blob` on a step or sketch anchor (`INVALID_ARGUMENT`). Stored ones carry over: an anchor keeps its hash and blob id while its `(project, path, symbol)` is unchanged; a view keeps a valid `verifiedAt` (one `cleanVerifiedAt` accepts).
 - `put_view` refuses `SKETCH_PARSE_ERROR` when a sketch's source does not parse with Mermaid, before any read and even if the stored source is already broken; nothing is written.
 - Puts refuse `ATLAS_INVALID` (details: `problems`) only for **new** error problems: the atlas is validated before and after the change and compared by `(code, file, path)` (`problemKey`). A pre-existing problem elsewhere does not block work; a put may fix one.
 - Every write is refused `ATLAS_INVALID` while `atlas.json` is `FORMAT_UNSUPPORTED`.
@@ -47,7 +47,7 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 - `read_atlas.views`: every view file, parsed or not; `title` and `tier` are null when the file does not parse, is over its cap, or lacks them (`problems` holds the `PARSE_ERROR` or `TOO_LARGE`).
 - `get_view.view`: the stored document, or **null when its file does not parse or is over its cap** (`status.problems` holds the `PARSE_ERROR` or `TOO_LARGE`; `status.status` is `invalid`).
 - `get_view.elements`: the element documents the view shows **that could be read** (parseable, and for `project:id`, from a reachable project). A `project:id` element carries that ref as its `id` and its project on every anchor. `status.elements` lists **every** ref the view shows, including those absent from `elements`, with `missing` or `unreachable`.
-- `verifiedAt` appears (and `ViewStatus.verifiedAt` is non-null) only when the stored value is exactly `{commit: string|null, at: <ISO 8601 date-time>}` (`cleanVerifiedAt`, `src/model/schema.js`); any other stored value reads as absent and is a `FIELD_INVALID` problem.
+- `verifiedAt` appears (and `ViewStatus.verifiedAt` is non-null) only when the stored value is exactly `{commit: string|null, at: <ISO 8601 date-time>, dirty?: true}` (`cleanVerifiedAt`, `src/model/schema.js`); any other stored value reads as absent and is a `FIELD_INVALID` problem.
 
 ### Text replies
 
@@ -55,7 +55,7 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 
 - **Header** (first line of every reply): `<project>[/<worktree>] atlas (mode: <mode>, shared: <bool>[, ignored: true])`, or `cross-project atlas (mode: <mode>, shared: <bool>)`. `ignored: true` is printed only when true.
 - **Anchor line:** `<status> <ref>[:<line>[-<endLine>]] — <owner>[ (in <views>)][ — <reason>]`, `<owner>` being `element <id>`, `step <index> of <view>`, `node <id> of <view>` or `view <id>` (canvas). **`editorLink` is JSON-only**: no text reply prints it.
-- **Compact `check`** (default): `views (<n>): <histogram>`, one line per view that is not `ok` (worst first, with when it was verified), `anchors (<n>): <histogram>`, then one line per anchor whose status is not in `QUIET_ANCHOR_STATUSES` (`ok`, `unverified`: counted, not listed), then the problems.
+- **Compact `check`** (default): `views (<n>): <histogram>`, one line per view that is not `ok` (worst first, with when it was verified; ` + uncommitted` and `, not reachable from HEAD` follow when `verifiedAt.dirty` or `commitReachable: false`), `anchors (<n>): <histogram>`, then one line per anchor whose status is not in `QUIET_ANCHOR_STATUSES` (`ok`, `unverified`: counted, not listed), then the problems.
   - A histogram lists `<status> <count>` in `VIEW_STATUSES` order; a status outside it follows, alphabetically, and is listed like any other that needs action.
   - An anchor use is counted and listed once (keyed by `ref` and owner); `(in …)` names the views reaching an element's anchor.
   - A line `elements: <status> <ref> (in <views>), …` lists elements that are neither `ok` nor `unverified` and own no listed anchor (an element that does not exist, or one in an unreachable project).
@@ -66,8 +66,8 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 
 ### Shapes
 
-- **`ViewStatus`** = `{id, status, verifiedAt: {commit, at} | null, elements: [{ref, status}], anchors: AnchorStatus[], problems}`. `status` is one of `VIEW_STATUSES`; `anchors` lists the shown elements' anchors, then the view's own; `problems` are those of the view's own files and of the files of the elements of this atlas it shows.
-- **`AnchorStatus`** (the item of `check` and `get_view` anchors and of the puts' `anchors`; `tests/manifest.test.js` pins them equal) = `{ref, owner: {element?, view?, step?, node?}, status, line, endLine, editorLink, reason}`. `ref` is the anchor string form; `line`, `endLine`, `editorLink` are null unless resolved; `reason` is null when resolved.
+- **`ViewStatus`** = `{id, status, verifiedAt: {commit, at, dirty?} | null, commitReachable: boolean | null, elements: [{ref, status}], anchors: AnchorStatus[], problems}`. `status` is one of `VIEW_STATUSES`; `anchors` lists the shown elements' anchors, then the view's own; `problems` are those of the view's own files and of the files of the elements of this atlas it shows. `verifiedAt.dirty` is `true` when a stamped file had uncommitted changes at the stamp. `commitReachable` is whether `verifiedAt.commit` is an ancestor of the checkout's HEAD (false after a rebase or squash orphaned it); null without a commit, without git, or in the cross atlas. It is for display and never compared.
+- **`AnchorStatus`** (the item of `check` and `get_view` anchors and of the puts' `anchors`; `tests/manifest.test.js` pins them equal) = `{ref, owner: {element?, view?, step?, node?}, status, line, endLine, editorLink, reason, change}`. `ref` is the anchor string form; `line`, `endLine`, `editorLink` are null unless resolved. `reason` is null when resolved, except for `changed`: the size line `+a −b of N lines, in <symbol>`, or `size unknown: <why>`. `change` is `{added, removed, lines, in: string[], diff, truncated}` for a `changed` anchor whose stamped file could be read back, else null ([anchors.md → What changed](anchors.md#what-changed)).
 - **Element and view documents** are `{type: object, additionalProperties: true}` in the `outputSchema`s; `src/model/validate.js` is the single source of their shape.
 - Every status, scope and mode enum in every tool's `outputSchema` is pinned to `STATUS_ORDER`, `VIEW_STATUSES`, `ATLAS_SCOPES` or `MODES` by `tests/manifest.test.js`.
 
@@ -77,7 +77,7 @@ Owned by `CODES` (`src/refusals.js`).
 
 | Code | When |
 |---|---|
-| `INVALID_ARGUMENT` | bad arguments; hash/verifiedAt input; `project`/`worktree` with `atlas: "cross"` |
+| `INVALID_ARGUMENT` | bad arguments; hash, blob or verifiedAt input; `project`/`worktree` with `atlas: "cross"` |
 | `PROJECT_REQUIRED` | no project could be resolved (a conductor must name one) |
 | `PROJECT_UNKNOWN`, `WORKTREE_UNKNOWN` | cc does not know the project or worktree |
 | `SYSTEM_UNREACHABLE` | the project's System cannot be asked |
@@ -108,7 +108,9 @@ The helper every project-tree operation runs on the target System (`src/store/op
 | `read-files` | `<max bytes> <rel>…` | `R <root>`, then per argument in order: `F <size>\n<bytes>\n` \| `M` (missing) \| `X` (outside the checkout, or in `.git`) \| `B <size>` (over max) \| `N` (not a regular file) |
 | `write` | `<rel>`; stdin = the bytes | nothing. Creates `.atlas`, `elements/`, `views/` as needed; temp file + `mv` |
 | `delete` | `<rel>…` | nothing; missing files skipped |
-| `head` | — | the checkout's HEAD sha, or nothing outside git |
+| `head` | `<rel>…` | line 1: HEAD sha; then per argument, in order, `D` (uncommitted changes: staged, unstaged or untracked) \| `C`. Nothing at all outside git or without a HEAD. Paths are matched literally (`GIT_LITERAL_PATHSPECS`) |
+| `commits` | `<sha>…` | per argument: `A` (ancestor of HEAD) \| `U` (exists, not an ancestor) \| `M` (not 40 or 64 lowercase hex, or no such commit) \| `N` (no git) |
+| `read-blobs` | `<max bytes> <blob id>…` | `R <root>`, then per argument in order: `F <size>\n<bytes>\n` \| `B <size>` (over max) \| `M` (not a full lowercase hex id, absent, or not a blob) \| `N` (no git) |
 
 - Each file is copied to a temp file before framing, so its size and bytes are one snapshot.
 - **Exit codes** map through `EXIT_REFUSALS` (`src/store/opsScript.js`); 64 is a usage error.

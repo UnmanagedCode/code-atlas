@@ -25,14 +25,14 @@ This project describes its architecture in a code atlas (`.atlas/`): elements an
 ## Elements and anchors
 
 - One element per component, shown by id in every view that needs it; never a second element for the same component.
-- Anchor an element at the symbol that implements it (its class, entry function or handler), by its qualified name: `Store.get`, not `get`. Anchor a file alone only when no symbol stands for the component. Anchor a flow step at the code that performs it.
+- Anchor an element at the symbol that implements it (its class, entry function or handler), by its qualified name: `Store.get`, not `get`. Anchor a file alone only when no symbol stands for the component. Anchor a flow step at the code that performs it. A local inside a function resolves only when it holds a function or class; anchor the enclosing function otherwise.
 - An external system your project talks to is an `external` element in this atlas. Write the cross-project atlas (`atlas: "cross"`) only when your brief asks; it is always `shared`.
 - When a component has an inner structure worth its own view, write that view and set the element's `drill` to it.
 
 ## Check and stamp
 
 - `code-atlas__check` with no `views` checks every view. Anchors in files your change touched are yours: resolve each stale one, and every `invalid` view you wrote.
-  - `changed`: the code changed since the last stamp. Review the view against it and update what no longer matches.
+  - `changed`: the code changed since the last stamp; the reply shows how much and the diff. Review the view against it and update what no longer matches.
   - `missing`: re-anchor to the renamed or moved symbol, or delete the element if the component is gone.
   - `ambiguous`: anchor a name only one definition has.
   - `invalid`: fix the `problems` listed.

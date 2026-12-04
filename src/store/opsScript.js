@@ -78,8 +78,9 @@ export function parseAtlasFrames(buf) {
 /**
  * `read-files` output → `{root, results}`, one result per requested path in order:
  * `{status: 'ok', bytes}` | `{status: 'too-large', size}` | `{status: 'missing' | 'outside' | 'not-file'}`.
+ * `read-blobs` frames parse the same way with `blobs`: `N` then means no git (`no-git`), `X` does not occur.
  */
-export function parseFileFrames(buf, count) {
+export function parseFileFrames(buf, count, { blobs = false } = {}) {
   const r = reader(buf);
   const root = r.line().replace(/^R /, '');
   const results = [];
@@ -89,8 +90,24 @@ export function parseFileFrames(buf, count) {
     else if (tag === 'B') results.push({ status: 'too-large', size: sizeOf(a, r) });
     else if (tag === 'M') results.push({ status: 'missing' });
     else if (tag === 'X') results.push({ status: 'outside' });
-    else if (tag === 'N') results.push({ status: 'not-file' });
+    else if (tag === 'N') results.push({ status: blobs ? 'no-git' : 'not-file' });
     else throw r.bad();
   }
   return { root, results };
+}
+
+/** `head` output → `{commit, dirty}`: the HEAD sha (null outside git or without HEAD) and the `paths` with uncommitted changes (null when unknown). */
+export function parseHead(buf, paths) {
+  const lines = buf.toString('utf8').split('\n').filter((l) => l !== '');
+  if (!lines.length) return { commit: null, dirty: null };
+  const flags = lines.slice(1);
+  if (flags.length !== paths.length || flags.some((f) => f !== 'D' && f !== 'C')) throw new Refusal('INTERNAL', 'ops.sh answered a malformed head reply');
+  return { commit: lines[0], dirty: paths.filter((_, i) => flags[i] === 'D') };
+}
+
+/** `commits` output → one of 'reachable' | 'unreachable' | null (no git) per sha, in order. */
+export function parseCommitStates(buf, count) {
+  const tags = buf.toString('utf8').split('\n').filter((l) => l !== '');
+  if (tags.length !== count || tags.some((t) => !'AUMN'.includes(t) || t.length !== 1)) throw new Refusal('INTERNAL', 'ops.sh answered a malformed commits reply');
+  return tags.map((t) => (t === 'A' ? 'reachable' : t === 'N' ? null : 'unreachable'));
 }

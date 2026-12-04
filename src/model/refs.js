@@ -86,26 +86,27 @@ export function shownRefs(view, source) {
 
 /**
  * The anchors a view carries itself (not its elements'): flow step anchors, sketch `{anchor}` nodes and canvas
- * `data-atlas-anchor` values. Each is `{anchor, owner, path, hash}`: `anchor` is `{project?, path, symbol?}` or null
- * when the canvas string does not parse (`error` says why), `hash` the stored one (canvas: `anchorHashes` under the
- * value's normalised string form).
+ * `data-atlas-anchor` values. Each is `{anchor, owner, path, hash, blob}`: `anchor` is `{project?, path, symbol?}` or null
+ * when the canvas string does not parse (`error` says why), `hash` and `blob` the stored ones (canvas: `anchorHashes` and
+ * `anchorBlobs` under the value's normalised string form).
  */
 export function viewAnchors(view, source) {
   const out = [];
   if (!view || typeof view !== 'object') return out;
   if (view.tier === 'schema' && view.type === 'flow') {
     arr(view.steps).forEach((s, i) => {
-      if (s?.anchor && typeof s.anchor === 'object') out.push({ anchor: s.anchor, owner: { view: view.id, step: i }, path: `$.steps[${i}].anchor`, hash: s.anchor.hash });
+      if (s?.anchor && typeof s.anchor === 'object') out.push({ anchor: s.anchor, owner: { view: view.id, step: i }, path: `$.steps[${i}].anchor`, hash: s.anchor.hash, blob: s.anchor.blob });
     });
   } else if (view.tier === 'sketch') {
     for (const [node, m] of Object.entries(obj(view.nodes))) {
-      if (m && typeof m === 'object' && m.anchor && typeof m.anchor === 'object') out.push({ anchor: m.anchor, owner: { view: view.id, node }, path: `$.nodes.${node}.anchor`, hash: m.anchor.hash });
+      if (m && typeof m === 'object' && m.anchor && typeof m.anchor === 'object') out.push({ anchor: m.anchor, owner: { view: view.id, node }, path: `$.nodes.${node}.anchor`, hash: m.anchor.hash, blob: m.anchor.blob });
     }
   } else if (view.tier === 'canvas') {
     const hashes = obj(view.anchorHashes);
+    const blobs = obj(view.anchorBlobs);
     scanCanvas(source).anchors.forEach((value, i) => {
       const parsed = parseAnchor(value);
-      out.push({ anchor: 'error' in parsed ? null : parsed, owner: { view: view.id }, path: `data-atlas-anchor[${i}]`, hash: 'error' in parsed ? undefined : hashes[formatAnchor(parsed)], string: value, error: parsed.error });
+      out.push({ anchor: 'error' in parsed ? null : parsed, owner: { view: view.id }, path: `data-atlas-anchor[${i}]`, hash: 'error' in parsed ? undefined : hashes[formatAnchor(parsed)], blob: 'error' in parsed ? undefined : blobs[formatAnchor(parsed)], string: value, error: parsed.error });
     });
   }
   return out;

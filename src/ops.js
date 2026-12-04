@@ -1,5 +1,6 @@
 // The one implementation of every atlas operation: the MCP tools and the viewer's REST routes both call it.
 import { STAMP_CAUSE, UNSTAMPABLE, anchorStatus, worst } from './anchors/drift.js';
+import { describeChanges } from './anchors/change.js';
 import { resolveLocations } from './anchors/resolve.js';
 import { listProjects } from './cc/projects.js';
 import { editorLink } from './links.js';
@@ -7,7 +8,7 @@ import { ELEMENTS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
 import { ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
 import path from 'node:path';
-import { ATLAS_SCOPES, FORMAT_VERSION, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isProjectName, isSymbol } from './model/schema.js';
+import { ATLAS_SCOPES, FORMAT_VERSION, BLOB_RE, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
 import { isError, problem, problemKey, validateAtlas, viewProblems } from './model/validate.js';
 import { Refusal } from './refusals.js';
 import { parseSketch, sketchProblems } from './sketch/parse.js';
@@ -15,6 +16,13 @@ import { execStore } from './store/execStore.js';
 import { capFor, elementFile, fromFiles, serialize, sourceFile, viewFile } from './store/files.js';
 import { fsStore } from './store/fsStore.js';
 import { resolveTarget } from './target.js';
+
+/** The size line of a change: `+a −b of N lines, in x, y, z (+n more)`. */
+function sizeLine({ added, removed, lines, in: where }) {
+  const shown = where.slice(0, 3).join(', ');
+  const more = where.length > 3 ? ` (+${where.length - 3} more)` : '';
+  return `+${added} −${removed} of ${lines} lines${where.length ? `, in ${shown}${more}` : ''}`;
+}
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const invalid = (msg) => new Refusal('INVALID_ARGUMENT', msg);
@@ -142,59 +150,74 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   // ── anchors and statuses ────────────────────────────────────────────────────────────────────────────────────────
 
   /**
-   * Collects anchor uses and resolves them against the code. Returns `{uses, addUse, resolve(preset?),
-   * anchorStatusOf(use)}`: `addUse(anchor, owner, hash, extra?, extProject?)` registers one use, `resolve` reads and
-   * resolves every registered location (or takes `preset`, locations resolved earlier), `anchorStatusOf` projects a
-   * use to the AnchorStatus object every reply carries.
+   * Collects anchor uses and resolves them against the code. Returns `{uses, locs, addUse, resolve(preset?),
+   * anchorStatusOf(use)}`: `addUse(anchor, owner, hash, blob, extra?, extProject?)` registers one use, `resolve` reads and
+   * resolves every registered location (or takes `preset`, locations resolved earlier, and then describes no changes) and
+   * describes each `changed` use from its stamped blob (docs/anchors.md → What changed), `anchorStatusOf` projects a use
+   * to the AnchorStatus object every reply carries.
    */
   function anchorResolver(ctx) {
     const { info, store } = ctx;
     const scope = info.scope;
     const locs = new Map();
-    const uses = []; // {ref, owner, key, hash, holder: the anchor object, view?, elementRef?}
+    const uses = []; // {ref, owner, key, hash, blob, holder: the anchor object, view?, elementRef?}
     let resolved = null;
+    const changes = new Map(); // use → {change} | {why}
 
     const sourceOf = (anchor, extProject) => {
       if (extProject) return anchor.project ?? extProject;
       if (scope === 'cross') return anchor.project;
       return anchor.project === undefined || anchor.project === info.project ? 'self' : anchor.project;
     };
-    const addUse = (anchor, owner, hash, extra, extProject = undefined) => {
+    const addUse = (anchor, owner, hash, blob, extra, extProject = undefined) => {
       if (!isObj(anchor) || anchorPathProblem(anchor.path) || (anchor.symbol !== undefined && !isSymbol(anchor.symbol))) return;
       const source = sourceOf(anchor, extProject);
       if (!source) return;
       const shown = { project: extProject ? (anchor.project ?? extProject) : anchor.project, path: anchor.path, symbol: anchor.symbol };
       const key = `${source}\u0000${anchorKey({ path: anchor.path, symbol: anchor.symbol })}`;
-      locs.set(key, { source, path: anchor.path, symbol: anchor.symbol });
-      uses.push({ ref: formatAnchor(shown), owner, key, hash, ...extra });
+      locs.set(key, { source, path: anchor.path, symbol: anchor.symbol, legacy: isLegacyHash(hash) || locs.get(key)?.legacy === true });
+      uses.push({ ref: formatAnchor(shown), owner, key, hash, blob, ...extra });
     };
     const resolve = async (preset = null) => {
       resolved = preset ?? await resolveLocations(locs, (source, paths) => (source === 'self' ? store.readSources(paths) : mainStore(source).readSources(paths)));
+      changes.clear();
+      if (!preset) {
+        const items = [];
+        uses.forEach((u, i) => {
+          if (anchorStatus(resolved.get(u.key), u.hash) === 'changed') items.push({ key: i, ...locs.get(u.key), blob: u.blob, now: resolved.get(u.key) });
+        });
+        const described = await describeChanges(items, (source, ids) => (source === 'self' ? store.readBlobs(ids) : mainStore(source).readBlobs(ids)));
+        for (const [i, d] of described) changes.set(uses[i], d);
+      }
       return resolved;
     };
     const anchorStatusOf = (u) => {
       const loc = resolved.get(u.key);
       const status = anchorStatus(loc, u.hash);
       const ok = loc.state === 'resolved';
+      const described = changes.get(u);
       return {
         ref: u.ref, owner: u.owner, status,
         line: ok ? loc.line : null,
         endLine: ok ? loc.endLine : null,
         editorLink: ok && loc.root ? editorLink(`${loc.root}/${locs.get(u.key).path}`, loc.line, loc.endLine) : null,
-        reason: ok ? null : loc.reason,
+        reason: ok ? (described ? (described.why ?? sizeLine(described.change)) : null) : loc.reason,
+        change: described?.change ?? null,
       };
     };
-    return { uses, addUse, resolve, anchorStatusOf };
+    return { uses, locs, addUse, resolve, anchorStatusOf };
   }
 
   /**
    * Every anchor use the views `ids` reach, with what it resolves to now. Returns `{statusOf(id) → ViewStatus,
-   * uses, locations}`. `locations` may be passed back in to recompute statuses after stamping without re-reading.
+   * uses, locations}`. `locations` may be passed back in to recompute statuses after stamping without re-reading (the
+   * `changed` anchors are then not described). `commitStates` is the store's `commitStates` answer for the views'
+   * stamp commits.
    */
-  async function statuses(ctx, ids, problems, locations = null) {
+  async function statuses(ctx, ids, problems, locations = null, commitStates = null) {
     const { model, info, external, unreachable } = ctx;
     const scope = info.scope;
-    const { uses, addUse, resolve, anchorStatusOf } = anchorResolver(ctx);
+    const { uses, locs, addUse, resolve, anchorStatusOf } = anchorResolver(ctx);
 
     // Elements first (shared across views), then each view's own anchors.
     const elementUses = new Map(); // ref → uses[] indexes
@@ -212,7 +235,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
         if (elementUses.has(ref)) continue;
         const start = uses.length;
         const { doc, project } = elementOf(ref);
-        if (doc && Array.isArray(doc.anchors)) doc.anchors.forEach((a) => addUse(a, { element: ref }, a?.hash, { holder: a, local: !project }, project));
+        if (doc && Array.isArray(doc.anchors)) doc.anchors.forEach((a) => addUse(a, { element: ref }, a?.hash, a?.blob, { holder: a, local: !project }, project));
         elementUses.set(ref, [start, uses.length]);
       }
     }
@@ -220,7 +243,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     for (const id of ids) {
       const v = model.views.get(id);
       const start = uses.length;
-      if (v?.doc) for (const va of viewAnchors(v.doc, v.source)) if (va.anchor) addUse(va.anchor, va.owner, va.hash, { holder: va.anchor, viewAnchor: va });
+      if (v?.doc) for (const va of viewAnchors(v.doc, v.source)) if (va.anchor) addUse(va.anchor, va.owner, va.hash, va.blob, { holder: va.anchor, viewAnchor: va });
       viewUses.set(id, [start, uses.length]);
     }
 
@@ -243,9 +266,17 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const status = own.some(isError) || !v?.doc
         ? 'invalid'
         : worst([...elements.map((e) => e.status), ...slice(viewUses.get(id)).map((s) => s.status), ...(cleanVerifiedAt(v.doc.verifiedAt) ? [] : ['unverified'])]);
-      return { id, status, verifiedAt: cleanVerifiedAt(v?.doc?.verifiedAt), elements, anchors, problems: own };
+      const verifiedAt = cleanVerifiedAt(v?.doc?.verifiedAt);
+      const state = verifiedAt?.commit ? commitStates?.get(verifiedAt.commit) : null;
+      return { id, status, verifiedAt, commitReachable: state === 'reachable' ? true : state === 'unreachable' ? false : null, elements, anchors, problems: own };
     };
-    return { statusOf, uses, resolved, elementUses, viewUses, anchorStatusOf };
+    return { statusOf, uses, resolved, locs, elementUses, viewUses, anchorStatusOf };
+  }
+
+  /** `commitStates` for the stamp commits of the views `ids`: one store call, none when no view has a commit. */
+  async function commitStatesOf(ctx, ids) {
+    const commits = [...new Set(ids.map((id) => cleanVerifiedAt(ctx.model.views.get(id)?.doc?.verifiedAt)?.commit).filter(Boolean))];
+    return commits.length ? ctx.store.commitStates(commits) : new Map();
   }
 
   /** Every problem of the atlas: the schema's, plus each sketch source Mermaid cannot parse. */
@@ -288,7 +319,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     if (!ctx.model.views.has(args.view)) throw new Refusal('VIEW_UNKNOWN', `no view '${args.view}' in this atlas`);
     if (ctx.info.scope === 'cross') Object.assign(ctx, await loadExternal(crossRefsOf(ctx.model, [args.view])));
     const problems = await atlasProblems(ctx.model, { scope: ctx.info.scope, external: ctx.external });
-    const { statusOf } = await statuses(ctx, [args.view], problems);
+    const { statusOf } = await statuses(ctx, [args.view], problems, null, await commitStatesOf(ctx, [args.view]));
     const v = ctx.model.views.get(args.view);
     const elements = [];
     for (const ref of v.doc ? shownRefs(v.doc, v.source) : []) {
@@ -315,7 +346,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       if (!isId(e.id)) throw invalid(`elements[${i}].id must be a lowercase kebab id`);
       if (ids.has(e.id)) throw invalid(`element '${e.id}' appears twice`);
       ids.add(e.id);
-      if (Array.isArray(e.anchors) && e.anchors.some((a) => isObj(a) && 'hash' in a)) throw invalid(`elements[${i}]: anchor hashes are written only by check {stamp: true}`);
+      if (Array.isArray(e.anchors) && e.anchors.some((a) => isObj(a) && ('hash' in a || 'blob' in a))) throw invalid(`elements[${i}]: anchor hashes and blob ids are written only by check {stamp: true}`);
     });
     const ctx = await open(args, caller);
     refuseMissingLink(ctx.info);
@@ -329,8 +360,13 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const stored = ctx.model.elements.get(e.id)?.doc;
       const doc = clone(e);
       if (Array.isArray(doc.anchors) && Array.isArray(stored?.anchors)) {
-        const hashes = new Map(stored.anchors.filter((a) => isObj(a) && typeof a.path === 'string' && HASH_RE.test(a.hash ?? '')).map((a) => [anchorKey(a), a.hash]));
-        for (const a of doc.anchors) if (isObj(a) && typeof a.path === 'string' && hashes.has(anchorKey(a))) a.hash = hashes.get(anchorKey(a));
+        const stamps = new Map(stored.anchors.filter((a) => isObj(a) && typeof a.path === 'string' && HASH_RE.test(a.hash ?? '')).map((a) => [anchorKey(a), a]));
+        for (const a of doc.anchors) {
+          if (!isObj(a) || typeof a.path !== 'string' || !stamps.has(anchorKey(a))) continue;
+          const old = stamps.get(anchorKey(a));
+          a.hash = old.hash;
+          if (BLOB_RE.test(old.blob ?? '')) a.blob = old.blob;
+        }
       }
       docs.push(doc);
       const rel = elementFile(e.id);
@@ -342,7 +378,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     }
     await refuseNewErrors(ctx, next);
     const anchors = anchorResolver(ctx);
-    for (const doc of docs) if (Array.isArray(doc.anchors)) for (const a of doc.anchors) anchors.addUse(a, { element: doc.id }, a?.hash);
+    for (const doc of docs) if (Array.isArray(doc.anchors)) for (const a of doc.anchors) anchors.addUse(a, { element: doc.id }, a?.hash, a?.blob);
     await anchors.resolve();
     await ensureMeta(ctx.store, ctx.model);
     for (const [rel, text] of texts) await ctx.store.write(rel, text);
@@ -353,10 +389,10 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const view = args.view;
     if (!isObj(view)) throw invalid('view must be a view object');
     if (!isId(view.id)) throw invalid('view.id must be a lowercase kebab id');
-    for (const k of ['verifiedAt', 'anchorHashes']) if (k in view) throw invalid(`view.${k} is written only by check {stamp: true}`);
-    const hashed = (a) => isObj(a) && 'hash' in a;
+    for (const k of ['verifiedAt', 'anchorHashes', 'anchorBlobs']) if (k in view) throw invalid(`view.${k} is written only by check {stamp: true}`);
+    const hashed = (a) => isObj(a) && ('hash' in a || 'blob' in a);
     if ((Array.isArray(view.steps) && view.steps.some((s) => hashed(s?.anchor))) || (isObj(view.nodes) && Object.values(view.nodes).some((m) => hashed(m?.anchor)))) {
-      throw invalid('anchor hashes are written only by check {stamp: true}');
+      throw invalid('anchor hashes and blob ids are written only by check {stamp: true}');
     }
     const ext = SOURCE_EXT[view.tier];
     if (ext && typeof args.source !== 'string') throw invalid(`a ${view.tier} view needs its source (${view.tier === 'sketch' ? 'Mermaid' : 'HTML'}) in source`);
@@ -374,11 +410,18 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     if (stored?.doc) {
       if (cleanVerifiedAt(stored.doc.verifiedAt)) doc.verifiedAt = cleanVerifiedAt(stored.doc.verifiedAt);
       const old = new Map();
-      for (const va of viewAnchors(stored.doc, stored.source)) if (va.anchor && HASH_RE.test(va.hash ?? '') && typeof va.anchor.path === 'string') old.set(anchorKey(va.anchor), va.hash);
+      for (const va of viewAnchors(stored.doc, stored.source)) if (va.anchor && HASH_RE.test(va.hash ?? '') && typeof va.anchor.path === 'string') old.set(anchorKey(va.anchor), va);
       for (const va of viewAnchors(doc, args.source)) {
         if (!va.anchor || typeof va.anchor.path !== 'string' || !old.has(anchorKey(va.anchor))) continue;
-        if (doc.tier === 'canvas') (doc.anchorHashes ??= {})[anchorKey(va.anchor)] = old.get(anchorKey(va.anchor));
-        else va.anchor.hash = old.get(anchorKey(va.anchor));
+        const was = old.get(anchorKey(va.anchor));
+        const hasBlob = BLOB_RE.test(was.blob ?? '');
+        if (doc.tier === 'canvas') {
+          (doc.anchorHashes ??= {})[anchorKey(va.anchor)] = was.hash;
+          if (hasBlob) (doc.anchorBlobs ??= {})[anchorKey(va.anchor)] = was.blob;
+        } else {
+          va.anchor.hash = was.hash;
+          if (hasBlob) va.anchor.blob = was.blob;
+        }
       }
     }
     const rels = [viewFile(id), ...Object.values(SOURCE_EXT).map((x) => `views/${id}.${x}`)];
@@ -389,7 +432,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     next.views.set(id, { file: viewFile(id), doc, source: srcRel ? args.source : null, sourceFile: srcRel });
     await refuseNewErrors(ctx, next);
     const anchors = anchorResolver(ctx);
-    for (const va of viewAnchors(doc, args.source)) if (va.anchor) anchors.addUse(va.anchor, va.owner, va.hash);
+    for (const va of viewAnchors(doc, args.source)) if (va.anchor) anchors.addUse(va.anchor, va.owner, va.hash, va.blob);
     await anchors.resolve();
     await ensureMeta(ctx.store, ctx.model);
     if (srcRel) await ctx.store.write(srcRel, args.source);
@@ -438,7 +481,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     if (args.stamp === true) refuseMissingLink(ctx.info);
     const ids = requested ?? [...ctx.model.views.keys()].sort();
     for (const id of ids) if (!ctx.model.views.has(id)) throw new Refusal('VIEW_UNKNOWN', `no view '${id}' in this atlas`);
-    const first = await statuses(ctx, ids, ctx.problems);
+    const first = await statuses(ctx, ids, ctx.problems, null, await commitStatesOf(ctx, ids));
     const valid = !ctx.problems.some(isError);
     if (args.stamp !== true) return { atlas: ctx.info, valid, problems: ctx.problems, views: ids.map(first.statusOf), stamped: null };
 
@@ -454,7 +497,16 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     }
     if (causes.length) throw new Refusal('STAMP_REFUSED', `stamping refused for ${new Set(causes.map((c) => c.view)).size} view(s): fix or re-anchor first`, { causes });
 
-    const commit = await ctx.store.head();
+    // One git call: HEAD, and which of the stamped self-checkout files have uncommitted changes.
+    const pathsOf = (id) => {
+      const v = ctx.model.views.get(id);
+      const ranges = [...(v.doc ? shownRefs(v.doc, v.source) : []).map((ref) => first.elementUses.get(ref)), first.viewUses.get(id)];
+      return ranges.flatMap(([a, b]) => first.uses.slice(a, b)).filter((u) => first.locs.get(u.key).source === 'self' && first.resolved.get(u.key).state === 'resolved').map((u) => first.locs.get(u.key).path);
+    };
+    const viewPaths = new Map(ids.map((id) => [id, new Set(pathsOf(id))]));
+    const allPaths = [...new Set([...viewPaths.values()].flatMap((p) => [...p]))];
+    const { commit, dirty } = await ctx.store.head(allPaths);
+    const dirtySet = new Set(dirty ?? []);
     const at = now().toISOString();
     const touchedElements = new Set();
     const touchedViews = new Set(ids);
@@ -465,22 +517,30 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       anchors++;
       if (u.viewAnchor) {
         const v = ctx.model.views.get(u.viewAnchor.owner.view).doc;
-        if (v.tier === 'canvas') (v.anchorHashes ??= {})[anchorKey(u.viewAnchor.anchor)] = loc.hash;
-        else u.holder.hash = loc.hash;
+        if (v.tier === 'canvas') {
+          (v.anchorHashes ??= {})[anchorKey(u.viewAnchor.anchor)] = loc.hash;
+          (v.anchorBlobs ??= {})[anchorKey(u.viewAnchor.anchor)] = loc.blob;
+        } else {
+          u.holder.hash = loc.hash;
+          u.holder.blob = loc.blob;
+        }
       } else if (u.local) {
-        if (u.holder.hash !== loc.hash) touchedElements.add(parseRef(u.owner.element, ctx.info.scope).id);
+        if (u.holder.hash !== loc.hash || u.holder.blob !== loc.blob) touchedElements.add(parseRef(u.owner.element, ctx.info.scope).id);
         u.holder.hash = loc.hash;
+        u.holder.blob = loc.blob;
       } else anchors--; // another project's element: stamped from its own atlas
     }
     for (const id of ids) {
       const v = ctx.model.views.get(id);
-      // Canvas hashes are rebuilt from the current attributes: a stale key is dropped.
+      // Canvas hashes and blob ids are rebuilt from the current attributes: a stale key is dropped from both.
       if (v.doc.tier === 'canvas') {
         const keep = new Set(viewAnchors(v.doc, v.source).filter((va) => va.anchor).map((va) => anchorKey(va.anchor)));
-        for (const k of Object.keys(v.doc.anchorHashes ?? {})) if (!keep.has(k)) delete v.doc.anchorHashes[k];
-        if (v.doc.anchorHashes && !Object.keys(v.doc.anchorHashes).length) delete v.doc.anchorHashes;
+        for (const field of ['anchorHashes', 'anchorBlobs']) {
+          for (const k of Object.keys(v.doc[field] ?? {})) if (!keep.has(k)) delete v.doc[field][k];
+          if (v.doc[field] && !Object.keys(v.doc[field]).length) delete v.doc[field];
+        }
       }
-      v.doc.verifiedAt = { commit, at };
+      v.doc.verifiedAt = { commit, at, ...([...viewPaths.get(id)].some((p) => dirtySet.has(p)) ? { dirty: true } : {}) };
     }
     // Every stamped file is serialised and size-checked before any is written: a stamp never writes a file over its cap.
     const writes = [
@@ -491,7 +551,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     if (oversized.length) throw new Refusal('ATLAS_INVALID', `stamping would write ${oversized.length} file(s) over their size cap: ${oversized.map((p) => p.file).join(', ')}`, { problems: oversized });
     await ensureMeta(ctx.store, ctx.model);
     for (const [rel, text] of writes) await ctx.store.write(rel, text);
-    const after = await statuses(ctx, ids, ctx.problems, first.resolved);
+    const after = await statuses(ctx, ids, ctx.problems, first.resolved, new Map(commit ? [[commit, 'reachable']] : []));
     return { atlas: written(ctx.info), valid, problems: ctx.problems, views: ids.map(after.statusOf), stamped: { views: ids, anchors, commit, at } };
   }
 

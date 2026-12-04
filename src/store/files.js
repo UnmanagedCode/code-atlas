@@ -103,6 +103,7 @@ const canonView = (v) => order(v, CANONICAL_KEYS.view, {
   edges: each((e) => order(e, CANONICAL_KEYS.edge)),
   steps: each((s) => order(s, CANONICAL_KEYS.step, { anchor })),
   anchorHashes: sortedMap((h) => h),
+  anchorBlobs: sortedMap((b) => b),
 });
 const canonElement = (e) => order(e, CANONICAL_KEYS.element, { anchors: each(anchor) });
 

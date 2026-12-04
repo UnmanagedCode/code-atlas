@@ -75,10 +75,14 @@ export function fsStore(dataDir) {
         fs.rmSync(path.join(dir, rel), { force: true });
       }
     },
-    async head() { return null; },
+    async head() { return { commit: null, dirty: null }; },
+    async commitStates(shas) { return new Map(shas.map((s) => [s, null])); },
     async readSources() {
       // Every cross-atlas anchor names its project, so its sources are read through that project's store.
       throw new Refusal('INTERNAL', 'the cross-project atlas has no checkout of its own to read sources from');
+    },
+    async readBlobs() {
+      throw new Refusal('INTERNAL', 'the cross-project atlas has no checkout of its own to read blobs from');
     },
   };
 }

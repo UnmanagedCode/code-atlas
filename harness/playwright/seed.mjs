@@ -16,6 +16,16 @@ const SHOP = {
   'db/schema.sql': `create table orders (id serial primary key, total numeric not null);\n`,
 };
 
+// The drift-detail world (`drift`): a large class to edit one line in, a file whose stamp commit gets orphaned, and a file
+// that does not exist in git when it is stamped.
+const STORE_METHODS = 40;
+const DRIFT = {
+  'src/store.js': `export class Store {\n${Array.from({ length: STORE_METHODS }, (_, i) => `  method${i}(id) {\n    const row = this.rows.get(id);\n    return row ?? ${i};\n  }\n`).join('\n')}}\n`,
+  'src/report.js': `export function build(rows) {\n  const total = rows.length;\n  return { total, rows };\n}\n`,
+  'README.md': '# drift\n',
+};
+export const DRIFT_BIG_METHOD = 'Store.method27';
+
 const a = (p, symbol) => (symbol ? { path: p, symbol } : { path: p });
 
 const SHOP_ELEMENTS = [
@@ -164,6 +174,7 @@ export async function seedWorld(dir) {
   const samples = repo('samples', SHOP);
   const samplesWip = path.join(dir, 'samples-wip');
   git(samples, 'worktree', 'add', '-q', '-b', 'wip', samplesWip);
+  const drift = repo('drift', DRIFT);
   const ledger = repo('ledger', { 'src/ledger.js': 'export function post() {}\n' });
   const dataDir = path.join(dir, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
@@ -173,6 +184,7 @@ export async function seedWorld(dir) {
       shop: { dir: shop, worktrees: { 'feature-x': featureX } },
       billing: { dir: billing },
       samples: { dir: samples, worktrees: { wip: samplesWip } },
+      drift: { dir: drift },
       ledger: { dir: ledger, system: 'docker', remoteId: 'ledger-box' },
     },
   });
@@ -226,6 +238,29 @@ export async function seedWorld(dir) {
   // above, which a checkout without its link would refuse.
   fs.appendFileSync(path.join(samples, '.git/info/exclude'), '/.atlas\n');
   fs.symlinkSync(path.join(samples, '.atlas'), path.join(samplesWip, '.atlas'));
+
+  // drift: stamped from committed bytes (so each stamp's blob is in git), then edited.
+  const dr = { project: 'drift' };
+  const map = (id, title, nodes) => ({ id, title, tier: 'schema', type: 'map', nodes });
+  await ops.putElements({ ...dr, elements: [
+    { id: 'store', kind: 'store', name: 'Row store', description: 'A large class: one edited line must not read like a rewrite.', anchors: [a('src/store.js', 'Store')] },
+    { id: 'reports', kind: 'module', name: 'Reports', anchors: [a('src/report.js', 'build')] },
+  ] }, {});
+  await ops.putView({ ...dr, view: map('store-map', 'Row store', ['store']) }, {});
+  await ops.putView({ ...dr, view: map('report-map', 'Reports', ['reports']) }, {});
+  write(drift, 'README.md', '# drift\n\nsecond commit\n');
+  git(drift, 'add', '-A');
+  git(drift, 'commit', '-q', '-m', 'docs');
+  await ops.check({ ...dr, views: ['report-map'], stamp: true }, {});
+  git(drift, 'commit', '-q', '--amend', '-m', 'docs (rebased)'); // the stamped commit is now orphaned
+  await ops.check({ ...dr, views: ['store-map'], stamp: true }, {});
+  write(drift, 'src/report.js', DRIFT['src/report.js'].replace('return { total, rows };', 'const empty = total === 0;\n  return { total, rows, empty };'));
+  write(drift, 'src/store.js', DRIFT['src/store.js'].replace(`  ${DRIFT_BIG_METHOD.replace('Store.', '')}(id) {\n`, `  ${DRIFT_BIG_METHOD.replace('Store.', '')}(id) {\n    audit(id);\n`));
+  // Stamped while its file is untracked: verifiedAt.dirty.
+  write(drift, 'src/audit.js', 'export function record(event) {\n  return event;\n}\n');
+  await ops.putElements({ ...dr, elements: [{ id: 'audit', kind: 'module', name: 'Audit log', anchors: [a('src/audit.js', 'record')] }] }, {});
+  await ops.putView({ ...dr, view: map('audit-map', 'Audit log', ['audit']) }, {});
+  await ops.check({ ...dr, views: ['audit-map'], stamp: true }, {});
 
   fake.systemDown('ledger');
   return { ccUrl: fake.url, dataDir, fake, close: () => fake.close() };

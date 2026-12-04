@@ -101,7 +101,7 @@ test('stamp writes hashes and verifiedAt; a body edit is changed; an edit elsewh
   assert.deepEqual(s.stamped, { views: ['cv', 'main', 'req', 'sk'], anchors: 6, commit: head, at: '2026-01-02T03:04:05.000Z' });
   assert.ok(s.views.every((v) => v.status === 'ok'), JSON.stringify(s.views.map((v) => v.status)));
   const stored = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/elements/api.json'), 'utf8'));
-  assert.ok(stored.anchors.every((a) => /^[0-9a-f]{16}$/.test(a.hash)));
+  assert.ok(stored.anchors.every((a) => /^v2:[0-9a-f]{16}$/.test(a.hash)));
   const cv = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/views/cv.json'), 'utf8'));
   assert.deepEqual(Object.keys(cv.anchorHashes), ['src/App.tsx#App']);
   assert.deepEqual(cv.verifiedAt, { commit: head, at: '2026-01-02T03:04:05.000Z' });
@@ -624,4 +624,180 @@ test('a never-stamped view still shows real drift', async (t) => {
   fs.writeFileSync(p, text.replace(/(function listItems[^{]*\{)/, '$1 /* drift */ void 0;'));
   assert.notEqual(fs.readFileSync(p, 'utf8'), text, 'the edit landed in listItems');
   assert.equal((await call('check', { views: ['second'] })).views[0].status, 'changed');
+});
+
+// ── drift signal quality: comments, change size, old-scheme hashes, dirty and orphaned stamps ──────────────────────
+
+const readJson = (repo, rel) => JSON.parse(fs.readFileSync(path.join(repo, rel), 'utf8'));
+const commitAll = (repo, msg = 'edit') => { git(repo, 'add', '-A'); git(repo, 'commit', '-q', '-m', msg); return git(repo, 'rev-parse', 'HEAD'); };
+const textOf = async (app, tool, args = {}) => (await app.call(tool, args, { caller: { project: 'app' }, format: 'text' })).text;
+const BIG = `export class Big {\n${Array.from({ length: 200 }, (_, i) => `  m${i}() {\n    return ${i};\n  }\n`).join('')}}\n`;
+
+test('a comment-only edit inside an anchored symbol leaves its view ok', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  await call('check', { stamp: true });
+  const src = path.join(repo, 'src/api.js');
+  fs.writeFileSync(src, fs.readFileSync(src, 'utf8')
+    .replace('return db.all();', '// everything\n  return db.all(); // trailing')
+    .replace('  get(id) { return id; }', '  /** by id */\n\n  get(id) { return id; }'));
+  const c = await call('check', { views: ['main'] });
+  assert.equal(c.views[0].status, 'ok', JSON.stringify(c.views[0].anchors));
+  fs.writeFileSync(src, fs.readFileSync(src, 'utf8').replace('return db.all();', 'return db.all().slice(1);'));
+  assert.equal((await call('check', { views: ['main'] })).views[0].status, 'changed', 'a code edit still is');
+});
+
+test('a 1-line edit in a large class reports +1 −0 of N lines, in Class.method', async (t) => {
+  const { repo, app, call } = await setup(t);
+  write(repo, 'src/big.js', BIG);
+  commitAll(repo, 'big');
+  await call('put_elements', { elements: [{ id: 'big', kind: 'module', name: 'Big', anchors: [{ path: 'src/big.js', symbol: 'Big' }] }] });
+  await call('put_view', { view: { id: 'bigmap', title: 'Big', tier: 'schema', type: 'map', nodes: ['big'] } });
+  await call('check', { stamp: true });
+  const stored = readJson(repo, '.atlas/elements/big.json').anchors[0];
+  assert.match(stored.blob, /^[0-9a-f]{40}$/);
+  assert.equal(stored.blob, git(repo, 'rev-parse', 'HEAD:src/big.js'), 'the blob id is git’s own');
+  fs.writeFileSync(path.join(repo, 'src/big.js'), BIG.replace('  m150() {\n', '  m150() {\n    audit();\n'));
+  const c = await call('check', { views: ['bigmap'] });
+  const a = c.views[0].anchors[0];
+  assert.equal(a.status, 'changed');
+  assert.deepEqual([a.change.added, a.change.removed, a.change.lines, a.change.in, a.change.truncated], [1, 0, 603, ['Big.m150'], false]);
+  assert.match(a.change.diff, /^@@ -451,4 \+451,5 @@\n/);
+  assert.match(a.change.diff, /\+    audit\(\);/);
+  assert.equal(a.reason, '+1 −0 of 603 lines, in Big.m150');
+  const text = await textOf(app, 'check', { views: ['bigmap'] });
+  assert.match(text, /src\/big\.js#Big.*\+1 −0 of 603 lines, in Big\.m150/);
+  assert.doesNotMatch(text, /@@|audit/, 'text carries the size line, not the hunk');
+});
+
+test('an anchor stamped under the old scheme stays ok after upgrade; changed it reads size unknown; re-stamping rewrites it as v2', async (t) => {
+  const { repo, call } = await setup(t);
+  const { legacyBodyHash } = await import('../src/anchors/symbols.js');
+  await call('put_elements', { elements: [{ id: 'api', kind: 'module', name: 'API', anchors: [{ path: 'src/api.js', symbol: 'listItems' }] }] });
+  await call('put_view', { view: { id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['api'] } });
+  // As an older code-atlas stamped it: an unmarked hash of the body text, comments and blank lines kept.
+  const el = readJson(repo, '.atlas/elements/api.json');
+  el.anchors[0].hash = legacyBodyHash('function listItems(db) {\n  return db.all();\n}');
+  write(repo, '.atlas/elements/api.json', JSON.stringify(el));
+  const upgraded = (await call('check')).views[0];
+  assert.equal(upgraded.anchors[0].status, 'ok', 'no storm after the upgrade');
+  assert.equal(upgraded.status, 'unverified', 'the view itself was never stamped');
+  const src = path.join(repo, 'src/api.js');
+  fs.writeFileSync(src, fs.readFileSync(src, 'utf8').replace('return db.all();', 'return db.all().slice(1);'));
+  const changed = (await call('check')).views[0].anchors[0];
+  assert.equal(changed.status, 'changed');
+  assert.equal(changed.reason, 'size unknown: the stamp predates blob ids');
+  assert.equal(changed.change, null);
+  await call('check', { stamp: true });
+  const after = readJson(repo, '.atlas/elements/api.json').anchors[0];
+  assert.match(after.hash, /^v2:[0-9a-f]{16}$/);
+  assert.match(after.blob, /^[0-9a-f]{40}$/);
+  assert.equal((await call('check')).views[0].status, 'ok');
+});
+
+test('a stamp over an uncommitted edit in a stamped file records verifiedAt.dirty and renders "+ uncommitted"; a dirty unrelated file does not', async (t) => {
+  const { repo, app, call } = await setup(t);
+  await populate(call);
+  fs.appendFileSync(path.join(repo, 'src/types.ts'), 'export type Extra = number;\n'); // anchored by sk
+  fs.appendFileSync(path.join(repo, 'README.md'), 'more\n'); // anchored by nothing
+  const s = await call('check', { stamp: true });
+  const by = Object.fromEntries(s.views.map((v) => [v.id, v.verifiedAt]));
+  assert.equal(by.sk.dirty, true);
+  for (const id of ['main', 'req', 'cv']) assert.equal('dirty' in by[id], false, id);
+  assert.equal(readJson(repo, '.atlas/views/sk.json').verifiedAt.dirty, true);
+  assert.equal('dirty' in readJson(repo, '.atlas/views/main.json').verifiedAt, false);
+  const text = await textOf(app, 'check', { views: ['sk', 'main'], verbose: true });
+  assert.match(text, /view sk: ok \(verified \S+ at [0-9a-f]{12} \+ uncommitted\)/);
+  assert.match(text, /view main: ok \(verified \S+ at [0-9a-f]{12}\)/);
+  commitAll(repo);
+  await call('check', { stamp: true });
+  assert.equal('dirty' in readJson(repo, '.atlas/views/sk.json').verifiedAt, false, 'a clean re-stamp drops the flag');
+});
+
+test('an orphaned stamp commit reads commitReachable false and "not reachable from HEAD"; its anchor’s change still reports a diff from the blob', async (t) => {
+  const { repo, app, call } = await setup(t);
+  await populate(call);
+  const s = await call('check', { stamp: true });
+  assert.ok(s.views.every((v) => v.commitReachable === true), 'HEAD itself is reachable');
+  assert.equal((await call('check')).views[0].commitReachable, true);
+  git(repo, 'commit', '-q', '--amend', '-m', 'rebased', '--date', '2001-01-01T00:00:00'); // the stamped commit is orphaned
+  const src = path.join(repo, 'src/api.js');
+  fs.writeFileSync(src, fs.readFileSync(src, 'utf8').replace('return db.all();', 'return db.all().slice(1);'));
+  const c = await call('check', { views: ['main'] });
+  assert.equal(c.views[0].commitReachable, false);
+  const a = c.views[0].anchors.find((x) => x.status === 'changed');
+  assert.deepEqual([a.change.added, a.change.removed, a.change.in], [1, 1, ['listItems']]);
+  const text = await textOf(app, 'check', { views: ['main'] });
+  assert.match(text, /main — verified \S+ at [0-9a-f]{12}, not reachable from HEAD/);
+  const got = await call('get_view', { view: 'main' });
+  assert.equal(got.status.commitReachable, false);
+  const other = await call('get_view', { view: 'req' });
+  assert.equal(other.status.commitReachable, false, 'every view stamped at that commit');
+});
+
+test('a stamp that was never in git gives change null with a size-unknown reason', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  const src = path.join(repo, 'src/api.js');
+  fs.writeFileSync(src, fs.readFileSync(src, 'utf8').replace('return db.all();', 'return db.all().length;')); // uncommitted when stamped
+  await call('check', { stamp: true });
+  fs.writeFileSync(src, fs.readFileSync(src, 'utf8').replace('.length', '.slice(2)'));
+  const a = (await call('check', { views: ['main'] })).views[0].anchors.find((x) => x.status === 'changed');
+  assert.equal(a.change, null);
+  assert.equal(a.reason, 'size unknown: the stamped file is not in git');
+});
+
+test('puts refuse blob and anchorBlobs input, and carry stored blob ids over with their hashes', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  const blob = '0123456789abcdef0123456789abcdef01234567';
+  for (const [tool, args] of [
+    ['put_elements', { elements: [{ ...API, anchors: [{ path: 'src/api.js', blob }] }] }],
+    ['put_view', { view: { ...CANVAS, anchorBlobs: {} }, source: CANVAS_SRC }],
+    ['put_view', { view: { ...FLOW, steps: [{ ...FLOW.steps[0], anchor: { ...FLOW.steps[0].anchor, blob } }] } }],
+    ['put_view', { view: { ...SKETCH, nodes: { A: { element: 'api' }, T: { anchor: { path: 'src/types.ts', symbol: 'Item', blob } } } }, source: SKETCH_SRC }],
+  ]) {
+    const r = await call(tool, args);
+    assert.equal(r.code, 'INVALID_ARGUMENT', tool);
+    assert.match(r.error, /blob ids are written only by check \{stamp: true\}|anchorBlobs is written only/, tool);
+  }
+  await call('check', { stamp: true });
+  const el = readJson(repo, '.atlas/elements/api.json');
+  await call('put_elements', { elements: [{ ...API, name: 'Renamed' }] });
+  assert.deepEqual(readJson(repo, '.atlas/elements/api.json').anchors.map((a) => [a.hash, a.blob]), el.anchors.map((a) => [a.hash, a.blob]));
+  await call('put_view', { view: { ...FLOW, title: 'Renamed' } });
+  await call('put_view', { view: { ...SKETCH, title: 'Renamed' }, source: SKETCH_SRC });
+  await call('put_view', { view: CANVAS, source: `${CANVAS_SRC}<b data-atlas-anchor="README.md">r</b>` });
+  assert.match(readJson(repo, '.atlas/views/req.json').steps[0].anchor.blob, /^[0-9a-f]{40}$/);
+  assert.match(readJson(repo, '.atlas/views/sk.json').nodes.T.anchor.blob, /^[0-9a-f]{40}$/);
+  const cv = readJson(repo, '.atlas/views/cv.json');
+  assert.deepEqual(Object.keys(cv.anchorBlobs), ['src/App.tsx#App'], 'only the unchanged anchor keeps its blob');
+});
+
+test('a canvas stamp writes anchorBlobs and drops stale keys', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  await call('put_view', { view: CANVAS, source: `${CANVAS_SRC}<b data-atlas-anchor="README.md">r</b>` });
+  await call('check', { views: ['cv'], stamp: true });
+  assert.deepEqual(Object.keys(readJson(repo, '.atlas/views/cv.json').anchorBlobs), ['README.md', 'src/App.tsx#App']);
+  assert.deepEqual(Object.keys(readJson(repo, '.atlas/views/cv.json').anchorHashes), ['README.md', 'src/App.tsx#App']);
+  await call('put_view', { view: CANVAS, source: CANVAS_SRC });
+  await call('check', { views: ['cv'], stamp: true });
+  const cv = readJson(repo, '.atlas/views/cv.json');
+  assert.deepEqual(Object.keys(cv.anchorBlobs), ['src/App.tsx#App']);
+  assert.deepEqual(Object.keys(cv.anchorHashes), ['src/App.tsx#App']);
+  await call('put_view', { view: CANVAS, source: '<div data-atlas-el="svc">svc</div>' });
+  await call('check', { views: ['cv'], stamp: true });
+  const bare = readJson(repo, '.atlas/views/cv.json');
+  assert.equal('anchorBlobs' in bare || 'anchorHashes' in bare, false, 'an emptied map is dropped');
+});
+
+test('an anchor at a block-scoped data local reads missing; at a function-valued local, ok', async (t) => {
+  const { repo, call } = await setup(t);
+  write(repo, 'src/scoped.js', 'export function f(x) {\n  if (x) {\n    const data = 1;\n    return data;\n  }\n  const data = 2;\n  const run = () => data;\n  return run();\n}\n');
+  await call('put_elements', { elements: [{ id: 'sc', kind: 'module', name: 'Scoped', anchors: [{ path: 'src/scoped.js', symbol: 'f.data' }, { path: 'src/scoped.js', symbol: 'f.run' }] }] });
+  await call('put_view', { view: { id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['sc'] } });
+  const anchors = (await call('check')).views[0].anchors;
+  assert.deepEqual(anchors.map((a) => [a.ref, a.status]), [['src/scoped.js#f.data', 'missing'], ['src/scoped.js#f.run', 'unverified']]);
+  assert.equal(anchors[0].reason, 'no definition named f.data');
 });

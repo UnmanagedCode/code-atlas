@@ -32,6 +32,24 @@ describe('App', () => {
     expect(within(views).getByRole('button', { name: /Checkout/ })).toBeTruthy();
   });
 
+  it('the drift tab shows the reason of a changed anchor even though it resolves (and so has an editor link)', async () => {
+    const user = userEvent.setup();
+    render(<App store={new AtlasStore()} />);
+    await user.click(await within(await screen.findByRole('tree')).findByRole('button', { name: /^shop/ }));
+    await user.click(await screen.findByRole('tab', { name: /Drift/ }));
+    expect(await screen.findByText(/\+1 −0 of 37 lines, in listItems/)).toBeTruthy();
+  });
+
+  it('the view page header says when the stamp was over uncommitted changes and its commit is not on this branch', async () => {
+    history.replaceState(null, '', '/?project=shop&view=flow');
+    render(<App store={new AtlasStore()} />);
+    const verified = await screen.findByText(/Verified/);
+    expect(verified.textContent).toContain('53d601e');
+    expect(verified.textContent).toContain('+ uncommitted');
+    expect(verified.textContent).toContain('(not on this branch)');
+    expect(verified.getAttribute('title')).toContain('not reachable from HEAD');
+  });
+
   it('a project without an atlas shows its empty state', async () => {
     history.replaceState(null, '', '/?project=billing');
     render(<App store={new AtlasStore()} />);

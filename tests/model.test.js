@@ -132,3 +132,35 @@ test('a ref to an element whose file does not parse is not dangling', () => {
   const ps = problems({ 'elements/db.json': '{nope' });
   assert.deepEqual(codes(ps), ['PARSE_ERROR elements/db.json $']);
 });
+
+test('HASH_RE accepts v2 and legacy hashes only', () => {
+  const bad = (hash) => problems({ 'elements/api.json': el('api', { anchors: [{ path: 'a.js', hash }] }) });
+  for (const ok of ['0123456789abcdef', 'v2:0123456789abcdef']) assert.deepEqual(bad(ok), [], ok);
+  for (const no of ['0123456789ABCDEF', 'v3:0123456789abcdef', 'v2:0123', 'v2:', '0123456789abcdef0', 'V2:0123456789abcdef']) {
+    assert.ok(problems({ 'elements/api.json': el('api', { anchors: [{ path: 'a.js', hash: no }] }) }).some((p) => p.code === 'FIELD_INVALID' && p.path === '$.anchors[0].hash'), no);
+  }
+});
+
+test('blob and anchorBlobs validate against BLOB_RE', () => {
+  const blob = 'a'.repeat(40);
+  assert.deepEqual(problems({ 'elements/api.json': el('api', { anchors: [{ path: 'a.js', hash: 'v2:0123456789abcdef', blob }] }) }), []);
+  for (const bad of ['a'.repeat(39), 'A'.repeat(40), 'a'.repeat(41), 7]) {
+    expect({ 'elements/api.json': el('api', { anchors: [{ path: 'a.js', blob: bad }] }) }, 'FIELD_INVALID', 'elements/api.json', '$.anchors[0].blob');
+  }
+  const canvas = (anchorBlobs) => ({ 'views/cv.json': { id: 'cv', title: 'Canvas', tier: 'canvas', anchorBlobs } });
+  assert.deepEqual(problems(canvas({ 'src/api.js#Store.get': blob })), []);
+  expect(canvas({ 'src/api.js#Store.get': 'nope' }), 'FIELD_INVALID', 'views/cv.json', '$.anchorBlobs["src/api.js#Store.get"]');
+  expect(canvas({ '': blob }), 'ANCHOR_STRING_INVALID', 'views/cv.json', '$.anchorBlobs[""]');
+  expect(canvas([]), 'FIELD_INVALID', 'views/cv.json', '$.anchorBlobs');
+  expect({ 'views/map.json': { ...BASE['views/map.json'], anchorBlobs: {} } }, 'KEY_UNKNOWN', 'views/map.json', '$.anchorBlobs');
+});
+
+test('verifiedAt.dirty accepts only true, through cleanVerifiedAt', async () => {
+  const { cleanVerifiedAt } = await import('../src/model/schema.js');
+  const base = { commit: 'abc', at: '2026-01-01T00:00:00Z' };
+  assert.deepEqual(cleanVerifiedAt({ ...base, dirty: true }), { ...base, dirty: true });
+  assert.deepEqual(cleanVerifiedAt(base), base);
+  for (const dirty of [false, 'true', 1, null]) assert.equal(cleanVerifiedAt({ ...base, dirty }), null, String(dirty));
+  expect({ 'views/map.json': { ...BASE['views/map.json'], verifiedAt: { ...base, dirty: false } } }, 'FIELD_INVALID', 'views/map.json', '$.verifiedAt');
+  assert.deepEqual(problems({ 'views/map.json': { ...BASE['views/map.json'], verifiedAt: { ...base, dirty: true } } }), []);
+});

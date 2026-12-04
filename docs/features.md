@@ -43,7 +43,7 @@ A badge on an element or view means the description may no longer match the code
 
 | Badge | Meaning |
 |---|---|
-| changed | the anchored code changed since someone last stamped the view |
+| changed | the anchored code changed since someone last stamped the view. Comment and blank-line edits inside a symbol are not changes (whitespace inside a string is content). The anchor says how much and where (`+1 −0 of 3941 lines, in Store.get`) |
 | missing | the file or symbol no longer exists |
 | ambiguous | the name now matches more than one definition |
 
@@ -59,10 +59,10 @@ Other statuses are not stale: `unverified` (an anchor with no stored hash, or a 
 | Views tab | the atlas's views by tier (maps, flows, sketches, canvases), each with its status dot; the tooltip says when it was last verified |
 | Elements tab | the elements by kind, filterable, each with its worst status over the views that show it |
 | Problems tab | schema problems: severity, code, file (a view file links to the view), message |
-| Drift tab | the views whose description no longer matches the code (or that break the schema), worst first, each with its stale anchors and an **Open** link into the code |
+| Drift tab | the views whose description no longer matches the code (or that break the schema), worst first, each with its stale anchors (a changed one with the size of its change) and an **Open** link into the code |
 | Atlas overview | counts by tier, kind and severity, how many views drifted, and a card per view |
-| View | the picture, its status, when and at which commit it was verified, and a docked legend; a view that breaks the schema shows its problems in a strip above the picture and still draws what it can |
-| Inspector | the selected element: kind, technology, description, tags, each anchor with its status, lines and an **Open in editor** link (or why it can't be found), its drill view, and the other views showing it |
+| View | the picture, its status, when and at which commit it was verified (`+ uncommitted` when a stamped file had uncommitted changes then; the commit muted with `(not on this branch)` when a rebase orphaned it), and a docked legend; a view that breaks the schema shows its problems in a strip above the picture and still draws what it can |
+| Inspector | the selected element: kind, technology, description, tags, each anchor with its status, lines and an **Open in editor** link (or why it can't be found); a changed anchor also shows the size of its change and a **Show diff** toggle, its drill view, and the other views showing it |
 
 - **Pictures:**
   - **map**: element boxes shaped by kind, laid out top-down, with boundary and layer groups and labelled edges; pan and zoom; hovering or selecting a node highlights its edges;

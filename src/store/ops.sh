@@ -4,7 +4,9 @@
 #   read-files <max> <rel>...   R <root> / then per argument, in order: F <size>\n<bytes>\n | M | X | B <size> | N
 #   write <rel>                 stdin = the bytes; atomic; creates .atlas, elements/, views/
 #   delete <rel>...             missing files are skipped
-#   head                        the checkout's HEAD sha, or nothing
+#   head [<rel>...]             line 1: HEAD sha, then per argument D (uncommitted changes: staged, unstaged or untracked) | C; nothing outside git or without HEAD
+#   commits <sha>...            per argument: A (ancestor of HEAD) | U (exists, not an ancestor) | M (malformed or unknown) | N (no git)
+#   read-blobs <max> <blob>...  R <root> / then per argument, in order: F <size>\n<bytes>\n | B <size> | M (malformed, absent or not a blob) | N (no git)
 set -u
 
 E_NOTDIR=65 E_OUTSIDE=66 E_REFUSED=67 E_DENIED=68 E_NOTOOL=69
@@ -74,6 +76,12 @@ check_rel() {
     *) exit "$E_REFUSED" ;;
   esac
   safe_base "$_b" || exit "$E_REFUSED"
+}
+
+# True when $1 is a full git object id: 40 or 64 lowercase hex characters.
+is_object_id() {
+  case $1 in *[!0-9a-f]*) return 1 ;; esac
+  [ "${#1}" -eq 40 ] || [ "${#1}" -eq 64 ]
 }
 
 safe_base() {
@@ -187,7 +195,40 @@ case $op in
     ;;
 
   head)
-    if command -v git >/dev/null 2>&1; then git rev-parse --verify -q HEAD 2>/dev/null || true; fi
+    command -v git >/dev/null 2>&1 || exit 0
+    _h=$(git rev-parse --verify -q HEAD 2>/dev/null) || exit 0
+    printf '%s\n' "$_h"
+    GIT_LITERAL_PATHSPECS=1
+    export GIT_LITERAL_PATHSPECS
+    for _p; do
+      if [ -n "$(git status --porcelain --untracked-files=all -- "$_p" 2>/dev/null)" ]; then printf 'D\n'; else printf 'C\n'; fi
+    done
+    ;;
+
+  commits)
+    if ! command -v git >/dev/null 2>&1; then for _s; do printf 'N\n'; done; exit 0; fi
+    for _s; do
+      if ! is_object_id "$_s" || ! git cat-file -e "$_s^{commit}" 2>/dev/null; then printf 'M\n'
+      elif git merge-base --is-ancestor "$_s" HEAD 2>/dev/null; then printf 'A\n'
+      else printf 'U\n'
+      fi
+    done
+    ;;
+
+  read-blobs)
+    [ $# -ge 1 ] || exit 64
+    max=$1
+    shift
+    printf 'R %s\n' "$ROOT"
+    if ! command -v git >/dev/null 2>&1; then for _b; do printf 'N\n'; done; exit 0; fi
+    TMP=$(mktemp -d) || exit 64
+    for _b; do
+      if ! is_object_id "$_b" || [ "$(git cat-file -t "$_b" 2>/dev/null)" != blob ]; then printf 'M\n'; continue; fi
+      size=$(git cat-file -s "$_b" 2>/dev/null) || { printf 'M\n'; continue; }
+      if [ "$size" -gt "$max" ]; then printf 'B %s\n' "$size"; continue; fi
+      git cat-file blob "$_b" > "$TMP/b" 2>/dev/null || { printf 'M\n'; continue; }
+      frame "$TMP/b" ''
+    done
     ;;
 
   *) exit 64 ;;

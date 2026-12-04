@@ -1,13 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AnchorStatus, ElementDoc } from '@/lib/types';
+import { CHANGED_ANCHOR } from '@/test/fixtures';
 import { InspectorBody, anchorRows } from './Inspector';
 
 const doc: ElementDoc = { id: 'api', kind: 'service', name: 'Order API', anchors: [{ path: 'api/server.js', symbol: 'createServer' }, { path: 'api/gone.js', symbol: 'old' }] };
 const LINK = 'http://cc.internal/#plugin/code-editor/?ccPath=/srv/shop/api/server.js&ccLine=1&ccEndLine=3';
 const statuses: AnchorStatus[] = [
-  { ref: 'api/server.js#createServer', owner: { element: 'api' }, status: 'ok', line: 1, endLine: 3, editorLink: LINK, reason: null },
-  { ref: 'api/gone.js#old', owner: { element: 'api' }, status: 'missing', line: null, endLine: null, editorLink: null, reason: 'the file does not exist' },
+  { ref: 'api/server.js#createServer', owner: { element: 'api' }, status: 'ok', line: 1, endLine: 3, editorLink: LINK, reason: null, change: null },
+  { ref: 'api/gone.js#old', owner: { element: 'api' }, status: 'missing', line: null, endLine: null, editorLink: null, reason: 'the file does not exist', change: null },
 ];
 
 describe('Inspector', () => {
@@ -16,6 +17,24 @@ describe('Inspector', () => {
     const links = screen.getAllByRole('link');
     expect(links.map((a) => a.getAttribute('href'))).toEqual([LINK]);
     expect(screen.getByText('the file does not exist')).toBeTruthy();
+  });
+
+  it('a changed anchor shows its size summary beside its editor link, and a diff toggle that reveals the hunk', () => {
+    const changed: ElementDoc = { id: 'api', kind: 'service', name: 'Order API', anchors: [{ path: 'src/api.js', symbol: 'listItems' }] };
+    render(<InspectorBody data={{ ref: 'api', doc: changed, status: 'changed', anchors: anchorRows('api', changed, [CHANGED_ANCHOR]), drill: null, drillTitle: null, shownIn: [] }} onDrill={() => {}} onView={() => {}} />);
+    expect(screen.getByRole('link', { name: /Open in editor/ }).getAttribute('href')).toBe(CHANGED_ANCHOR.editorLink);
+    expect(screen.getByText('+1 −0 of 37 lines, in listItems')).toBeTruthy();
+    const toggle = screen.getByText('Show diff');
+    const details = toggle.closest('details') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    fireEvent.click(toggle);
+    expect(details.open).toBe(true);
+    expect(details.querySelector('pre')?.textContent).toContain('+  audit();');
+  });
+
+  it('an anchor without a change has no diff toggle', () => {
+    render(<InspectorBody data={{ ref: 'api', doc, status: 'ok', anchors: anchorRows('api', doc, statuses), drill: null, drillTitle: null, shownIn: [] }} onDrill={() => {}} onView={() => {}} />);
+    expect(screen.queryByText('Show diff')).toBeNull();
   });
 
   it('an element with a drill offers it', () => {
