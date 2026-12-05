@@ -155,7 +155,7 @@ What a view shows, as a stamp records it: `arrangementHash(view, source)` (`src/
 http://cc.internal/#open/file/?project=<p>[&worktree=<w>]&path=<rel>&line=<n>[&endLine=<m>]
 ```
 
-- `project`/`worktree`: the checkout the anchor was resolved in. This atlas's own anchors use the atlas's project and worktree (none for the main checkout). Anchors of another project (cross atlas, `<project>:<id>` elements, `@project/` anchors) use that project's main checkout.
+- `project`/`worktree`: the checkout the anchor was resolved in. This atlas's own anchors use the atlas's project and worktree (none for the main checkout). Anchors of another project (cross atlas, `<project>:<id>` elements, `@<other>/` anchors naming another project) use that project's main checkout; an `@<own>/` anchor is the atlas's own.
 - `path`: the anchor path, relative to that checkout's root. Never absolute: cc matches absolute paths only against local projects, so a remote-System project needs the project form.
 - The query is built with `URLSearchParams` (form-urlencoded: `/` → `%2F`, space → `+`, `+` → `%2B`); `endLine` only when greater than `line`; no `col`/`endCol`.
 - Click behaviour is cc's: one willing file handler opens it, several show a picker, none shows a toast and copies `<path>:<line>[-<endLine>]`, and the atlas view stays.

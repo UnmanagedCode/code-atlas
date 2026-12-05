@@ -1,6 +1,6 @@
 # code-atlas
 
-A code-conductor (cc) plugin where agents describe a codebase as architecture views: an element catalogue with map (logical structure) and flow (functional steps) views, Mermaid sketches, and free-HTML canvases on a shared toolkit. Every view gets one consistent look, every element is anchored to real code (file + symbol), clickable into the code editor, and checked for drift.
+A code-conductor (cc) plugin where agents describe a codebase as architecture views: an element catalogue with map (logical structure) and flow (functional steps) views, Mermaid sketches, and free-HTML canvases on a shared toolkit. Every view gets one consistent look, every element is anchored to real code (file + symbol), with links into the code, and checked for drift.
 
 **Status:** the backend, the MCP tools, the viewer page and the project convention are built; nothing further is planned ([docs/roadmap.md](docs/roadmap.md)).
 

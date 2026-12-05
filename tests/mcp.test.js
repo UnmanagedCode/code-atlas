@@ -294,6 +294,23 @@ test('a worker in a worktree writes the worktree’s .atlas, not the main checko
   assert.ok(api.editorLink.includes('project=app&worktree=feat&path=src%2Fapi.js'), `a worktree atlas's file links name the worktree: ${api.editorLink}`);
 });
 
+test('a worktree atlas links another project\'s anchors to that project\'s main checkout, never the caller\'s worktree', async (t) => {
+  const base = mkTmp(t);
+  const repo = makeRepo(t, { base });
+  const lib = makeRepo(t, { name: 'lib', base });
+  const wt = addWorktree(repo, path.join(base, 'wt-feat'), 'code-conductor/feat');
+  const app = await startApp(t, { projects: { app: { dir: repo, worktrees: { feat: wt } }, lib: { dir: lib } } });
+  app.fake.state.instances = [{ sessionId: 'w1', project: 'app', worktree: { worktreeName: 'feat' }, status: 'busy' }];
+  const el = { id: 'mix', kind: 'module', name: 'Mix', anchors: [{ path: 'src/api.js', symbol: 'listItems' }, { project: 'lib', path: 'app/service.py', symbol: 'Service.run' }] };
+  const r = (await app.call('put_elements', { elements: [el] }, { caller: { sessionId: 'w1', project: 'app' } })).structured;
+  assert.equal(r.atlas.worktree, 'feat');
+  const own = r.anchors.find((a) => a.ref === 'src/api.js#listItems');
+  const other = r.anchors.find((a) => a.ref === '@lib/app/service.py#Service.run');
+  assert.ok(own.editorLink.includes('project=app&worktree=feat&'), own.editorLink);
+  assert.ok(other.editorLink.startsWith('http://cc.internal/#open/file/?project=lib&path=app%2Fservice.py&line='), other.editorLink);
+  assert.ok(!other.editorLink.includes('worktree='), `another project's anchor names its main checkout: ${other.editorLink}`);
+});
+
 test('the cross atlas refers to project elements by project:id and loads them from that project', async (t) => {
   const data = mkTmp(t);
   const other = makeRepo(t, { name: 'lib' });
