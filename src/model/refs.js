@@ -85,7 +85,7 @@ export function shownRefs(view, source) {
 }
 
 /**
- * The anchors a view carries itself (not its elements'): flow step anchors, sketch `{anchor}` nodes and canvas
+ * The anchors a view carries itself (not its elements'): flow step anchors, sketch `{anchor}` nodes, sketch edge anchors and canvas
  * `data-atlas-anchor` values. Each is `{anchor, owner, path, hash, blob}`: `anchor` is `{project?, path, symbol?}` or null
  * when the canvas string does not parse (`error` says why), `hash` and `blob` the stored ones (canvas: `anchorHashes` and
  * `anchorBlobs` under the value's normalised string form).
@@ -101,6 +101,9 @@ export function viewAnchors(view, source) {
     for (const [node, m] of Object.entries(obj(view.nodes))) {
       if (m && typeof m === 'object' && m.anchor && typeof m.anchor === 'object') out.push({ anchor: m.anchor, owner: { view: view.id, node }, path: `$.nodes.${node}.anchor`, hash: m.anchor.hash, blob: m.anchor.blob });
     }
+    arr(view.edges).forEach((e, i) => {
+      if (e?.anchor && typeof e.anchor === 'object') out.push({ anchor: e.anchor, owner: { view: view.id, edge: i }, path: `$.edges[${i}].anchor`, hash: e.anchor.hash, blob: e.anchor.blob });
+    });
   } else if (view.tier === 'canvas') {
     const hashes = obj(view.anchorHashes);
     const blobs = obj(view.anchorBlobs);
@@ -112,10 +115,11 @@ export function viewAnchors(view, source) {
   return out;
 }
 
-/** An anchor owner (`{element}`, or `{view, step}` / `{view, node}` / `{view}`) in words. */
+/** An anchor owner (`{element}`, or `{view, step}` / `{view, node}` / `{view, edge}` / `{view}`) in words. */
 export function ownerLabel(owner) {
   if (owner.element !== undefined) return `element ${owner.element}`;
   if (owner.step !== undefined) return `step ${owner.step} of ${owner.view}`;
+  if (owner.edge !== undefined) return `edge ${owner.edge} of ${owner.view}`;
   if (owner.node !== undefined) return `node ${owner.node} of ${owner.view}`;
   return `view ${owner.view}`;
 }

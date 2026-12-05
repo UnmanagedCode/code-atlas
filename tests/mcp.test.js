@@ -19,7 +19,10 @@ const FLOW = {
   id: 'req', title: 'Request', tier: 'schema', type: 'flow', participants: ['api', 'svc'],
   steps: [{ from: 'api', to: 'svc', label: 'run', anchor: { path: 'app/service.py', symbol: 'helper' } }, { from: 'svc', to: 'api', label: 'done', kind: 'reply' }],
 };
-const SKETCH = { id: 'sk', title: 'Sketch', tier: 'sketch', nodes: { A: { element: 'api' }, T: { anchor: { path: 'src/types.ts', symbol: 'Item' } } } };
+const SKETCH = {
+  id: 'sk', title: 'Sketch', tier: 'sketch', nodes: { A: { element: 'api' }, T: { anchor: { path: 'src/types.ts', symbol: 'Item' } } },
+  edges: [{ from: 'A', to: 'T', anchor: { path: 'src/types.ts', symbol: 'Id' } }],
+};
 const SKETCH_SRC = 'flowchart LR\n  A[API] --> T[Types]\n';
 const CANVAS = { id: 'cv', title: 'Canvas', tier: 'canvas' };
 const CANVAS_SRC = '<div data-atlas-el="svc">svc</div><a data-atlas-anchor="src/App.tsx#App">app</a>';
@@ -99,8 +102,8 @@ test('stamp writes hashes and verifiedAt; a body edit is changed; an edit elsewh
   await populate(call);
   const head = git(repo, 'rev-parse', 'HEAD');
   const s = await call('check', { stamp: true });
-  // Three element anchors (each element once, however many views show it) and three the views own.
-  assert.deepEqual(s.stamped, { views: ['cv', 'main', 'req', 'sk'], anchors: 6, commit: head, at: '2026-01-02T03:04:05.000Z', notice: null });
+  // Three element anchors (each element once, however many views show it) and four the views own.
+  assert.deepEqual(s.stamped, { views: ['cv', 'main', 'req', 'sk'], anchors: 7, commit: head, at: '2026-01-02T03:04:05.000Z', notice: null });
   assert.ok(s.views.every((v) => v.status === 'ok'), JSON.stringify(s.views.map((v) => v.status)));
   const stored = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/elements/api.json'), 'utf8'));
   assert.ok(stored.anchors.every((a) => /^v2:[0-9a-f]{16}$/.test(a.hash)));
@@ -108,6 +111,9 @@ test('stamp writes hashes and verifiedAt; a body edit is changed; an edit elsewh
   assert.deepEqual(Object.keys(cv.anchorHashes), ['src/App.tsx#App']);
   assert.deepEqual({ ...cv.verifiedAt, arrangement: undefined }, { commit: head, at: '2026-01-02T03:04:05.000Z', arrangement: undefined });
   assert.match(cv.verifiedAt.arrangement, ARRANGEMENT_RE);
+  const sk = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/views/sk.json'), 'utf8'));
+  assert.match(sk.edges[0].anchor.hash, /^v2:[0-9a-f]{16}$/, 'a stamp writes the edge anchor’s hash');
+  assert.match(sk.edges[0].anchor.blob, /^[0-9a-f]{40}$/, 'and its blob');
 
   const src = path.join(repo, 'src/api.js');
   fs.writeFileSync(src, fs.readFileSync(src, 'utf8').replace('put(id, v) { return v; }', 'put(id, v) { return id; }'));
@@ -168,7 +174,7 @@ const stampedPuts = () => [
   ['put_elements', { elements: [{ ...API, anchors: API.anchors.map((a) => ({ ...a, hash: FAKE_HASH, blob: FAKE_BLOB })) }] }],
   ['put_view', { view: { ...MAP, verifiedAt: { commit: null, at: '2026-01-01T00:00:00Z' } } }],
   ['put_view', { view: { ...FLOW, steps: [{ ...FLOW.steps[0], anchor: { ...FLOW.steps[0].anchor, hash: FAKE_HASH, blob: FAKE_BLOB } }, FLOW.steps[1]] } }],
-  ['put_view', { view: { ...SKETCH, nodes: { ...SKETCH.nodes, T: { anchor: { ...SKETCH.nodes.T.anchor, hash: FAKE_HASH, blob: FAKE_BLOB } } } }, source: SKETCH_SRC }],
+  ['put_view', { view: { ...SKETCH, nodes: { ...SKETCH.nodes, T: { anchor: { ...SKETCH.nodes.T.anchor, hash: FAKE_HASH, blob: FAKE_BLOB } } }, edges: [{ ...SKETCH.edges[0], anchor: { ...SKETCH.edges[0].anchor, hash: FAKE_HASH, blob: FAKE_BLOB } }] }, source: SKETCH_SRC }],
   ['put_view', { view: { ...CANVAS, anchorHashes: { 'src/App.tsx#App': FAKE_HASH }, anchorBlobs: { 'src/App.tsx#App': FAKE_BLOB } }, source: CANVAS_SRC }],
 ];
 
@@ -467,6 +473,10 @@ test('a view’s own anchors drive its status: flow step, sketch node, canvas at
     assert.ok(s.elements.every((e) => e.status === 'ok'), `${view}: its elements are untouched`);
     assert.deepEqual(s.anchors.filter((a) => a.status === 'changed').map((a) => a.ref), [ref]);
   }
+  // The sketch's edge anchor is its own: it joins the node's, owned by the edge's index.
+  edit('src/types.ts', 'export type Id = string;', 'export type Id = number;');
+  const sk = (await call('check', { views: ['sk'] })).views[0];
+  assert.deepEqual(sk.anchors.filter((a) => a.status === 'changed').map((a) => [a.ref, a.owner.edge ?? a.owner.node]), [['src/types.ts#Item', 'T'], ['src/types.ts#Id', 0]]);
 });
 
 test('cross atlas: an external project that is down makes its elements and the view unreachable; a cross stamp never writes into it', async (t) => {
@@ -686,7 +696,7 @@ test('put_elements and put_view reply with each written anchor’s resolution', 
   assert.deepEqual(again.anchors.map((a) => a.status), ['ok', 'ok'], 'a re-put of unchanged anchors keeps their stamp');
 
   const view = await call('put_view', { view: SKETCH, source: SKETCH_SRC });
-  assert.deepEqual(view.anchors.map((a) => [a.ref, a.owner]), [['src/types.ts#Item', { view: 'sk', node: 'T' }]], 'only the view’s own anchors, not its elements’');
+  assert.deepEqual(view.anchors.map((a) => [a.ref, a.owner]), [['src/types.ts#Item', { view: 'sk', node: 'T' }], ['src/types.ts#Id', { view: 'sk', edge: 0 }]], 'only the view’s own anchors, not its elements’');
   const flow = await call('put_view', { view: FLOW });
   assert.deepEqual(flow.anchors.map((a) => [a.ref, a.status, a.owner.step]), [['app/service.py#helper', 'unverified', 0]]);
   const canvas = await call('put_view', { view: CANVAS, source: CANVAS_SRC });
@@ -1120,4 +1130,65 @@ test('changing only a stamped flow\'s fragments reads rearranged', async (t) => 
   await call('put_view', { view: { ...FRAG_FLOW, fragments: [{ ...FRAG_FLOW.fragments[0], label: 'fine' }, FRAG_FLOW.fragments[1]] } });
   const c = (await call('check', { views: ['req'] })).views[0];
   assert.deepEqual([c.status, c.rearranged], ['unverified', true]);
+});
+
+const EDGE_STATE_SRC = 'stateDiagram-v2\n  [*] --> Idle\n  Idle --> Busy : start work\n  Idle --> Busy : resume\n  Busy --> Idle\n';
+const STATE = { id: 'st', title: 'States', tier: 'sketch', nodes: {}, edges: [
+  { from: 'Idle', to: 'Busy', label: 'start work', anchor: { path: 'src/api.js', symbol: 'listItems' } },
+  { from: 'Busy', to: 'Idle', anchor: { path: 'src/api.js', symbol: 'Store.get' } },
+] };
+
+test('put_view stores sketch edges and resolves their anchors with owner.edge', async (t) => {
+  const { repo, call } = await setup(t);
+  const r = await call('put_view', { view: STATE, source: EDGE_STATE_SRC });
+  assert.equal(r.view, 'st', JSON.stringify(r));
+  assert.deepEqual(r.anchors.map((a) => [a.ref, a.owner]), [['src/api.js#listItems', { view: 'st', edge: 0 }], ['src/api.js#Store.get', { view: 'st', edge: 1 }]]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(repo, '.atlas/views/st.json'), 'utf8')).edges.map((e) => e.from), ['Idle', 'Busy']);
+  assert.deepEqual((await call('get_view', { view: 'st' })).view.edges, STATE.edges);
+});
+
+test('put_view refuses ATLAS_INVALID for an absent, an ambiguous and a duplicate edge mapping, writing nothing', async (t) => {
+  const { repo, call } = await setup(t);
+  const anchor = STATE.edges[0].anchor;
+  const cases = [
+    ['SKETCH_EDGE_ABSENT', [{ from: 'Busy', to: 'Idle', label: 'nope', anchor }]],
+    ['SKETCH_EDGE_AMBIGUOUS', [{ from: 'Idle', to: 'Busy', anchor }]],
+    ['REF_DUPLICATE', [{ from: 'Busy', to: 'Idle', anchor }, { from: 'Busy', to: 'Idle', anchor }]],
+  ];
+  for (const [code, edges] of cases) {
+    const r = await call('put_view', { view: { ...STATE, edges }, source: EDGE_STATE_SRC });
+    assert.equal(r.code, 'ATLAS_INVALID', code);
+    assert.ok(r.details.problems.some((p) => p.code === code && p.file === 'views/st.json'), `${code}: ${JSON.stringify(r.details.problems)}`);
+  }
+  assert.ok(!fs.existsSync(path.join(repo, '.atlas/views/st.json')) && !fs.existsSync(path.join(repo, '.atlas/views/st.mmd')), 'nothing was written');
+});
+
+test('put_view refuses edges on a sequence diagram with SKETCH_EDGE_UNSUPPORTED', async (t) => {
+  const { call } = await setup(t);
+  const r = await call('put_view', { view: { ...STATE, edges: [{ from: 'Alice', to: 'Bob', anchor: STATE.edges[0].anchor }] }, source: 'sequenceDiagram\n  Alice->>Bob: Hi\n' });
+  assert.equal(r.code, 'ATLAS_INVALID');
+  assert.deepEqual(r.details.problems.map((p) => p.code), ['SKETCH_EDGE_UNSUPPORTED']);
+});
+
+test('check reports a stored sketch whose edge no longer matches as invalid', async (t) => {
+  const { repo, call } = await setup(t);
+  await call('put_view', { view: STATE, source: EDGE_STATE_SRC });
+  assert.equal((await call('check', { views: ['st'] })).views[0].status, 'unverified');
+  write(repo, '.atlas/views/st.mmd', 'stateDiagram-v2\n  Idle --> Busy : start work\n  Busy --> Done\n');
+  const c = await call('check');
+  const v = c.views.find((x) => x.id === 'st');
+  assert.equal(v.status, 'invalid');
+  assert.ok(v.problems.some((p) => p.code === 'SKETCH_EDGE_ABSENT' && p.path === '$.edges[1]'));
+  assert.equal(c.valid, false);
+  assert.equal((await call('check', { views: ['st'], stamp: true })).code, 'STAMP_REFUSED');
+});
+
+test('a missing edge anchor refuses the stamp, its cause naming "edge <i> of <view>"', async (t) => {
+  const { repo, call } = await setup(t);
+  const gone = { ...STATE, edges: [STATE.edges[0], { ...STATE.edges[1], anchor: { path: 'src/api.js', symbol: 'Gone' } }] };
+  await call('put_view', { view: gone, source: EDGE_STATE_SRC });
+  const r = await call('check', { stamp: true });
+  assert.equal(r.code, 'STAMP_REFUSED');
+  assert.ok(r.details.causes.some((c) => c.view === 'st' && c.anchors.some((a) => /\(edge 1 of st\)$/.test(a))), JSON.stringify(r.details.causes));
+  assert.ok(!fs.readFileSync(path.join(repo, '.atlas/views/st.json'), 'utf8').includes('verifiedAt'));
 });

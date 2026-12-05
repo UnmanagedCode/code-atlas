@@ -11,13 +11,14 @@ test('unstampElement drops hash and blob from every anchor', () => {
   assert.deepEqual(doc.anchors, [{ path: 'x.js', symbol: 'f' }, { path: 'y.js' }]);
 });
 
-test('unstampView drops stamps by position, never a sketch node named hash or blob', () => {
+test('unstampView drops stamps by position (an edge anchor\'s too), never a sketch node named hash or blob', () => {
   const sketch = {
     id: 'sk', tier: 'sketch', verifiedAt: { commit: null, at: '2026-01-01T00:00:00Z' },
     nodes: { A: { anchor: { path: 'x.js', hash: H, blob: B } }, hash: { element: 'e' }, blob: { anchor: { path: 'y.js', hash: H } } },
+    edges: [{ from: 'A', to: 'hash', anchor: { path: 'z.js', hash: H, blob: B } }],
   };
   unstampView(sketch, 'flowchart LR\n A --> hash --> blob\n');
-  assert.deepEqual(sketch, { id: 'sk', tier: 'sketch', nodes: { A: { anchor: { path: 'x.js' } }, hash: { element: 'e' }, blob: { anchor: { path: 'y.js' } } } });
+  assert.deepEqual(sketch, { id: 'sk', tier: 'sketch', nodes: { A: { anchor: { path: 'x.js' } }, hash: { element: 'e' }, blob: { anchor: { path: 'y.js' } } }, edges: [{ from: 'A', to: 'hash', anchor: { path: 'z.js' } }] });
 
   const flow = { id: 'f', tier: 'schema', type: 'flow', participants: ['a'], steps: [{ from: 'a', to: 'a', label: 's', anchor: { path: 'x.js', hash: H } }] };
   unstampView(flow, undefined);

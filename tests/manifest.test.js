@@ -6,6 +6,7 @@ import { STATUS_ORDER, VIEW_STATUSES } from '../src/anchors/drift.js';
 import { createTools } from '../src/mcp/tools.js';
 import { formatAnchor } from '../src/model/anchorString.js';
 import { parseRef } from '../src/model/refs.js';
+import { EDGE_FAMILIES } from '../src/sketch/families.js';
 import { ATLAS_SCOPES, CANONICAL_KEYS, FLOW_STYLES, FRAGMENT_KINDS, GROUP_KINDS, KINDS, MODES, PROJECT_RE, STEP_KINDS, TIERS, VIEW_TYPES } from '../src/model/schema.js';
 import { checkSchema } from './_jsonSchemaSubset.js';
 
@@ -244,7 +245,7 @@ test('put_view carries every tier, type and the shape of each view key', () => {
   for (const v of [...TIERS, ...VIEW_TYPES]) assert.ok(t.description.includes(`\`${v}\``), v);
   const d = t.inputSchema.properties.view.description;
   const w = words(d);
-  for (const k of [...CANONICAL_KEYS.group, ...CANONICAL_KEYS.edge, ...CANONICAL_KEYS.step, ...CANONICAL_KEYS.fragment, ...CANONICAL_KEYS.fragmentElse, ...CANONICAL_KEYS.sketchNode]) assert.ok(w.has(k), k);
+  for (const k of [...CANONICAL_KEYS.group, ...CANONICAL_KEYS.edge, ...CANONICAL_KEYS.step, ...CANONICAL_KEYS.fragment, ...CANONICAL_KEYS.fragmentElse, ...CANONICAL_KEYS.sketchNode, ...CANONICAL_KEYS.sketchEdge]) assert.ok(w.has(k), k);
   for (const list of [GROUP_KINDS, STEP_KINDS, FLOW_STYLES]) assert.match(d, new RegExp(joined(list)), list.join('|'));
   for (const k of FRAGMENT_KINDS) assert.ok(d.includes(`\`${k}\``), `fragment kind ${k}`);
 });
@@ -261,9 +262,14 @@ test('put_view\'s source names real toolkit classes and every click-through fami
   assert.deepEqual(families, ['flowchart', 'state', 'class', 'er']);
   for (const kw of ['flowchart', 'stateDiagram', 'classDiagram', 'erDiagram']) assert.ok(d.includes(kw), kw);
   // The forms familyOf accepts for flowcharts are named too: `graph` is as common as `flowchart`.
-  const flowForms = /familyOf[\s\S]*?test\(diagramType\)\) return 'flowchart'/.exec(ids)[0].match(/\^\(([\w|]+)\)/)[1].split('|');
+  const shared = fs.readFileSync(path.join(ROOT, 'src/sketch/families.js'), 'utf8');
+  const flowForms = /familyOf[\s\S]*?test\(diagramType\)\) return 'flowchart'/.exec(shared)[0].match(/\^\(([\w|]+)\)/)[1].split('|');
   assert.deepEqual(flowForms, ['flowchart', 'graph']);
   for (const form of flowForms) assert.match(d, new RegExp(`\\b${form}\\b`), form);
+  // The edges sentence names the families that link edges.
+  assert.deepEqual(EDGE_FAMILIES, ['flowchart', 'state']);
+  const edges = /Anchor its edges.*?sources\./s.exec(d)[0];
+  for (const kw of ['flowchart', 'graph', 'stateDiagram']) assert.ok(edges.includes(kw), `edges sentence names ${kw}`);
   assert.match(d, /stateDiagram \(either version\)/);
 });
 
@@ -276,4 +282,20 @@ test('the cross-atlas ref and anchor forms the descriptions give are the ones th
   assert.ok(source.includes('`@<project>/<path>#<symbol>`'));
   assert.equal(formatAnchor({ project: 'p', path: 'a.js', symbol: 's' }), '@p/a.js#s');
   assert.ok(!/element id/.test(view.replace(/an element ref is an element id,/, '')), 'element ref is the one term for a reference');
+});
+
+test('every owner schema has the same properties, including edge', () => {
+  const owners = [];
+  const walk = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.properties?.owner) owners.push(node.properties.owner);
+    for (const v of Object.values(node)) walk(v);
+  };
+  for (const name of ['get_view', 'put_elements', 'put_view', 'check']) walk(tool(name).outputSchema);
+  assert.ok(owners.length >= 4, 'an owner in each of the four outputs');
+  for (const o of owners) {
+    assert.deepEqual(Object.keys(o.properties).sort(), ['edge', 'element', 'node', 'step', 'view']);
+    assert.equal(o.properties.edge.type, 'integer');
+    assert.equal(o.description, owners[0].description);
+  }
 });

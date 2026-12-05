@@ -534,7 +534,7 @@
                       "owner": {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Where the anchor is written: an element, or a view (with its flow step index or sketch node id).",
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
                         "properties": {
                           "element": {
                             "type": "string"
@@ -547,6 +547,9 @@
                           },
                           "node": {
                             "type": "string"
+                          },
+                          "edge": {
+                            "type": "integer"
                           }
                         }
                       },
@@ -849,7 +852,7 @@
                   "owner": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Where the anchor is written: an element, or a view (with its flow step index or sketch node id).",
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
                     "properties": {
                       "element": {
                         "type": "string"
@@ -862,6 +865,9 @@
                       },
                       "node": {
                         "type": "string"
+                      },
+                      "edge": {
+                        "type": "integer"
                       }
                     }
                   },
@@ -950,17 +956,17 @@
       },
       {
         "name": "put_view",
-        "description": "Create or replace one view, a whole document (shapes under `view`, sketch and canvas markup under `source`). Tiers: `schema` with type `map` (logical structure: components and how they connect) or `flow` (ordered steps across components); `sketch` (Mermaid); `canvas` (an HTML fragment on the viewer's toolkit). The reply resolves the view's own anchors (flow steps, sketch nodes, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems. Stamp fields in the input (verifiedAt, anchorHashes, anchorBlobs, and an anchor's hash and blob) are ignored, so a view from get_view can be edited and put back as it is: stored hashes, blob ids and the stamp carry over, but a view whose arrangement changed (anything but its title, description or a flow's style) reads unverified until stamped again.",
+        "description": "Create or replace one view, a whole document (shapes under `view`, sketch and canvas markup under `source`). Tiers: `schema` with type `map` (logical structure: components and how they connect) or `flow` (ordered steps across components); `sketch` (Mermaid); `canvas` (an HTML fragment on the viewer's toolkit). The reply resolves the view's own anchors (flow steps, sketch nodes and edges, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems. Stamp fields in the input (verifiedAt, anchorHashes, anchorBlobs, and an anchor's hash and blob) are ignored, so a view from get_view can be edited and put back as it is: stored hashes, blob ids and the stamp carry over, but a view whose arrangement changed (anything but its title, description or a flow's style) reads unverified until stamped again.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "view": {
               "type": "object",
-              "description": "The view document: {id, title, description?, tier} plus its tier's keys; ids are lowercase kebab; an element ref is an element id, or `project:id` for another project's element in the cross atlas. Map (tier `schema`, type `map`): nodes: [element ref]; groups?: [{id, label, kind, members: [node id], groups?: [group]}], group kind one of `boundary`|`layer`, each node in at most one group; edges?: [{from, to, label?, technology?}] between nodes. Flow (tier `schema`, type `flow`): style?: `sequence`|`swimlane` (default sequence); participants: [element ref], in lane order; steps: [{from, to, label, kind?, note?, anchor?}] in order, from and to participants (the same one for a self-step), step kind one of `sync`|`async`|`reply`, anchor shaped as in put_elements, at the code that performs the step; fragments?: [{kind, label, first, last, else?: [{at, label}]}] box steps first through last (indexes into steps, from 0), kind one of `alt` (alternatives: label is the first branch's condition, and each else starts another branch at step at, with its own condition), `opt` (runs only when label holds) or `loop` (repeats while label holds); fragments nest but never partly overlap, and one nested in an alt stays inside one branch. Sketch (tier `sketch`): nodes: {<Mermaid node id>: {element: ref} or {anchor: {project?, path, symbol?}}}, required, may be {}. Canvas (tier `canvas`): the common keys only."
+              "description": "The view document: {id, title, description?, tier} plus its tier's keys; ids are lowercase kebab; an element ref is an element id, or `project:id` for another project's element in the cross atlas. Map (tier `schema`, type `map`): nodes: [element ref]; groups?: [{id, label, kind, members: [node id], groups?: [group]}], group kind one of `boundary`|`layer`, each node in at most one group; edges?: [{from, to, label?, technology?}] between nodes. Flow (tier `schema`, type `flow`): style?: `sequence`|`swimlane` (default sequence); participants: [element ref], in lane order; steps: [{from, to, label, kind?, note?, anchor?}] in order, from and to participants (the same one for a self-step), step kind one of `sync`|`async`|`reply`, anchor shaped as in put_elements, at the code that performs the step; fragments?: [{kind, label, first, last, else?: [{at, label}]}] box steps first through last (indexes into steps, from 0), kind one of `alt` (alternatives: label is the first branch's condition, and each else starts another branch at step at, with its own condition), `opt` (runs only when label holds) or `loop` (repeats while label holds); fragments nest but never partly overlap, and one nested in an alt stays inside one branch. Sketch (tier `sketch`): nodes: {<Mermaid node id>: {element: ref} or {anchor: {project?, path, symbol?}}}, required, may be {}. edges?: [{from, to, label?, anchor}] anchor a flowchart's arrows or a stateDiagram's transitions at the code that performs them: from and to are Mermaid node ids (an edge from or to [*] can't be anchored), and label, the edge's text in plain words (no markup), picks one of several edges between the same two nodes. Canvas (tier `canvas`): the common keys only."
             },
             "source": {
               "type": "string",
-              "description": "The Mermaid source of a sketch, or the HTML body fragment of a canvas; refused for a schema view. Sketch: map its node ids in view.nodes; they link only in flowchart or graph, stateDiagram (either version), classDiagram and erDiagram sources. Canvas: markup, <style> and <script> on the toolkit's classes, which give it the map's look in both themes; your own styles only lay them out, with grids of repeat(auto-fit, minmax(…, 1fr)), since nodes shrink with their column. `.atlas-node` with data-kind (an element kind), holding `.atlas-node-name` and `.atlas-node-meta` (a muted second line); data-size=\"sm\" for a compact box. `.atlas-group` with data-kind `boundary` or `layer`: its first child a `.atlas-group-label` (a line of its own; give it a title), then one element that lays out its nodes. `.atlas-edge` for a connector label, `.atlas-edge-tech` its second line. Colour tokens --atlas-kind-<kind> and --atlas-status-<status>; fonts --atlas-font and --atlas-mono. data-atlas-el=\"<element ref>\" makes an element link and data-atlas-anchor=\"<path>#<symbol>\" (`@<project>/<path>#<symbol>` in the cross atlas) a code link, each with a stale badge."
+              "description": "The Mermaid source of a sketch, or the HTML body fragment of a canvas; refused for a schema view. Sketch: map its node ids in view.nodes; they link only in flowchart or graph, stateDiagram (either version), classDiagram and erDiagram sources. Anchor its edges in view.edges; they link only in flowchart or graph and stateDiagram sources. Canvas: markup, <style> and <script> on the toolkit's classes, which give it the map's look in both themes; your own styles only lay them out, with grids of repeat(auto-fit, minmax(…, 1fr)), since nodes shrink with their column. `.atlas-node` with data-kind (an element kind), holding `.atlas-node-name` and `.atlas-node-meta` (a muted second line); data-size=\"sm\" for a compact box. `.atlas-group` with data-kind `boundary` or `layer`: its first child a `.atlas-group-label` (a line of its own; give it a title), then one element that lays out its nodes. `.atlas-edge` for a connector label, `.atlas-edge-tech` its second line. Colour tokens --atlas-kind-<kind> and --atlas-status-<status>; fonts --atlas-font and --atlas-mono. data-atlas-el=\"<element ref>\" makes an element link and data-atlas-anchor=\"<path>#<symbol>\" (`@<project>/<path>#<symbol>` in the cross atlas) a code link, each with a stale badge."
             },
             "atlas": {
               "type": "string",
@@ -1091,7 +1097,7 @@
             },
             "anchors": {
               "type": "array",
-              "description": "The view's own anchors (flow steps, sketch nodes, canvas attributes), resolved against the code now.",
+              "description": "The view's own anchors (flow steps, sketch nodes and edges, canvas attributes), resolved against the code now.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -1113,7 +1119,7 @@
                   "owner": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Where the anchor is written: an element, or a view (with its flow step index or sketch node id).",
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
                     "properties": {
                       "element": {
                         "type": "string"
@@ -1126,6 +1132,9 @@
                       },
                       "node": {
                         "type": "string"
+                      },
+                      "edge": {
+                        "type": "integer"
                       }
                     }
                   },
@@ -1673,7 +1682,7 @@
                         "owner": {
                           "type": "object",
                           "additionalProperties": false,
-                          "description": "Where the anchor is written: an element, or a view (with its flow step index or sketch node id).",
+                          "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
                           "properties": {
                             "element": {
                               "type": "string"
@@ -1686,6 +1695,9 @@
                             },
                             "node": {
                               "type": "string"
+                            },
+                            "edge": {
+                              "type": "integer"
                             }
                           }
                         },

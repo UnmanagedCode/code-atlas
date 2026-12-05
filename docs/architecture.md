@@ -36,8 +36,10 @@ src/anchors/lineDiff.js   diffLines, unifiedHunks
 src/anchors/drift.js      STATUS_ORDER, worst, anchorStatus, STAMP_CAUSE
 src/anchors/suggest.js    nearDefinitions: did-you-mean for a missing symbol
 src/sketch/config.js     MERMAID_CONFIG, shared with the viewer
-src/sketch/worker.js     worker thread: happy-dom window, then Mermaid parse
-src/sketch/parse.js      createSketchParser, parseSketch, sketchProblems (SKETCH_PARSE_BUDGET_MS in limits)
+src/sketch/families.js   familyOf, EDGE_FAMILIES, shared with the viewer
+src/sketch/edges.js      diagramEdges (Mermaid's edge list), matchEdge, edgeText, shared with the viewer
+src/sketch/worker.js     worker thread: happy-dom window, then Mermaid parse and, when asked, the edge list
+src/sketch/parse.js      createSketchParser, parseSketch, sketchProblems, sketchEdgeProblems (SKETCH_PARSE_BUDGET_MS in limits)
 src/links.js              encodeCcPath, editorLink
 src/linkRemedy.js         shQuote, linkInfo (atlas.link), linkRemedy (the hint's remedy sentences), SCAFFOLD_FILE
 conventions/atlas.md      project convention fragment and its skill part (`cc-project-code-atlas:atlas`)
@@ -48,7 +50,7 @@ src/refusals.js           CODES, Refusal
 
 ## The viewer (`frontend/`)
 
-A React page (Vite, Tailwind 4, radix-ui, lucide), built into `frontend/dist` and served by the backend. It imports the backend's pure model modules through the `@shared` alias (`src/model/schema.js`, `src/model/anchorString.js`, `src/anchors/drift.js`, `src/sketch/config.js`), so kinds, statuses and the anchor string form have one source.
+A React page (Vite, Tailwind 4, radix-ui, lucide), built into `frontend/dist` and served by the backend. It imports the backend's pure model modules through the `@shared` alias (`src/model/schema.js`, `src/model/anchorString.js`, `src/anchors/drift.js`, `src/sketch/config.js`, `src/sketch/families.js`, `src/sketch/edges.js`), so kinds, statuses and the anchor string form have one source.
 
 ```
 frontend/
@@ -125,7 +127,8 @@ Two read-time exceptions, for the same reason (stamps travel with branches, so n
 - **Fake cc** (`tests/_fakeCc.js`, from the code-editor plugin): serves `GET /api/projects`, `/api/projects/:name/worktrees`, `/api/instances` and form-A `POST /api/exec`, running argv for real in temp checkouts. A project with `system` other than `local` is emulated as remote: the path `GET /api/projects` reports does not exist locally, its environment is replaced, and stdin is staged through a file. Exec still runs in the real local directory, and `ops.sh` echoes it as the root, so the fake cannot catch a backend reading that root with `node:fs`: **`tests/no-local-fs.test.js` is the real guard** against local file access.
 - **Fixtures** (`tests/_fixtures.js`): temp git repos with JS/TS/TSX/Python sources (`makeRepo`, `addWorktree`), and `startApp`, which builds the app with an explicit `ccUrl`, `dataDir` and a fixed clock.
 - **No test** spawns `server.js`, reads `PROJECTS_ROOT`, or uses the real data dir; `tests/config.test.js` pins `process.env` to `src/config.js`.
-- **Sketch parser** (`tests/sketch-parse.test.js`): the real worker, plus fake workers (`tests/_sketchWorkerHang.js`, `tests/_sketchWorkerCrash.js`) for the budget and crash paths.
+- **Sketch edges** (`tests/sketch-edges.test.js`): `matchEdge` over canned edge lists, no Mermaid.
+- **Sketch parser** (`tests/sketch-parse.test.js`): the real worker, which also pins Mermaid's edge list (ids, labels, `[*]` nodes, the state counter reset), plus fake workers (`tests/_sketchWorkerHang.js`, `tests/_sketchWorkerCrash.js`) for the budget and crash paths.
 - **Store contract** (`tests/store.test.js`): one suite over execStore (local and emulated-remote) and fsStore, including `head(paths)`, `commitStates` and `readBlobs`.
 - **Change description** (`tests/change.test.js`): `lineDiff` and `describeChanges` over in-memory sources, the stamped bytes served by blob id. `tests/ops-script.test.js` runs `head`, `commits` and `read-blobs` against real temp repos, and with a `PATH` that has no git.
 - **Convention text** (`tests/convention.test.js`): pins that the skill carries no stamp-stripping helper, and pins the convention fragment, skill part and scaffold to the manifest tools, cc's skill-marker grammar, the status lists, the `atlas.shared` field the shared-write rule keys on, the worktree-hooks sample labels, the scaffold's hook wrapper run under `bash`, and every `cc.code_atlas.<tool>` the skill calls; `tests/mcp.test.js` pins the read-then-put round trip against the real app (every tier, including a sketch whose node ids are stamp-field names); `tests/manifest.test.js` pins the description vocabularies and toolkit CSS classes of `put_elements` and `put_view`, that no description names a repo path, the `conventions` entry to cc's rules and the mode, `ignored`, `shared` and `link` fields of every output schema, `verifiedAt.worktree` and `verifiedAt.arrangement`, `ViewStatus.rearranged` and the required `stamped.notice`.
