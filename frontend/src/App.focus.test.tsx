@@ -101,4 +101,39 @@ describe('map focus, rendered', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Focus on neighbours' })).toBeTruthy());
     expect(nodes()).toEqual(['api', 'db', 'queue']);
   });
+
+  it('a 0×0 stage (cc hiding the frame) never drops focus, and showing it again keeps the neighbourhood', async () => {
+    history.replaceState(null, '', '/?project=shop&view=map&el=api&focus=1');
+    render(<App store={new AtlasStore()} />);
+    await waitFor(() => expect(nodes()).toEqual(['api', 'db']));
+    await resizeTo(0, 0);
+    expect(location.search).toContain('focus=1');
+    expect(nodes()).toEqual(['api', 'db']);
+    expect(screen.getByRole('status')).toBeTruthy();
+    await resizeTo(ROOMY.width, ROOMY.height);
+    expect(location.search).toContain('focus=1');
+    expect(nodes()).toEqual(['api', 'db']);
+    expect(screen.getByRole('status')).toBeTruthy();
+  });
+
+  it('a focus link opened in a hidden frame keeps focus=1 and focuses once shown', async () => {
+    stage = { width: 0, height: 0 };
+    history.replaceState(null, '', '/?project=shop&view=map&el=api&focus=1');
+    render(<App store={new AtlasStore()} />);
+    await waitFor(() => expect(nodes().length).toBeGreaterThan(0));
+    expect(location.search).toContain('focus=1');
+    await resizeTo(ROOMY.width, ROOMY.height);
+    await waitFor(() => expect(nodes()).toEqual(['api', 'db']));
+  });
+
+  it('a hide followed by a show at a size too small for focus still exits focus', async () => {
+    history.replaceState(null, '', '/?project=shop&view=map&el=api&focus=1');
+    render(<App store={new AtlasStore()} />);
+    await waitFor(() => expect(nodes()).toEqual(['api', 'db']));
+    await resizeTo(0, 0);
+    await resizeTo(CRAMPED.width, CRAMPED.height);
+    await waitFor(() => expect(nodes()).toEqual(['api', 'db', 'queue']));
+    expect(location.search).not.toContain('focus');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });

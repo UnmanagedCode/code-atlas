@@ -38,13 +38,18 @@ function DockedLegend({ tier }: { tier: 'map' | 'flow' | null }) {
   );
 }
 
-/** The size of the element `ref` names, once measured, and on every resize. */
+/** The size of the element `ref` names, once measured, and on every resize. A 0×0 measurement is a hidden frame
+ *  (cc hides a keep-alive plugin with display:none), not a resize: it keeps the last size, or none before the first. */
 function useSize(ref: React.RefObject<HTMLElement | null>) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    const measure = () => {
+      const { clientWidth: width, clientHeight: height } = el;
+      if (width === 0 && height === 0) return;
+      setSize({ width, height });
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
