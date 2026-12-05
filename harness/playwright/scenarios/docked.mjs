@@ -249,7 +249,7 @@ export default async function docked(ctx) {
     const bootedWidths = await flowWidths();
     metric('boot-hidden-flow', { never: flowBefore, booted: flowBooted, neverWidths: neverHiddenWidths, bootedWidths });
     await shot('boot-hidden-flow-shown');
-    expect(Math.abs(flowBooted.scale - flowBefore.scale) <= 0.001 && flowBooted.outsideX === flowBefore.outsideX, `boot hidden flow: the fit is a never-hidden open's (${JSON.stringify(flowBefore)} vs ${JSON.stringify(flowBooted)})`);
+    expect(Math.abs(flowBooted.scale - flowBefore.scale) <= 0.001 && flowBooted.outsideX === flowBefore.outsideX && flowBooted.picture.every((v, i) => Math.abs(v - flowBefore.picture[i]) <= 0.5), `boot hidden flow: the fit and the picture's size (its laid-out height included) are a never-hidden open's (${JSON.stringify(flowBefore)} vs ${JSON.stringify(flowBooted)})`);
     expect(bootedWidths.length === neverHiddenWidths.length && bootedWidths.every((w, i) => Math.abs(w - neverHiddenWidths[i]) <= 0.5), 'boot hidden flow: every step label has the width of a never-hidden open', JSON.stringify({ never: neverHiddenWidths, booted: bootedWidths }));
     flowChecks(await flowMetrics(app()), 'booted hidden');
 
