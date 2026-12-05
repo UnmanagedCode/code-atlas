@@ -80,7 +80,7 @@ Owned by `CODES` (`src/refusals.js`).
 
 | Code | When |
 |---|---|
-| `INVALID_ARGUMENT` | bad arguments; hash, blob or verifiedAt input; `project`/`worktree` with `atlas: "cross"`; `worktree: "@main"` on `put_elements`, `put_view` or `delete` (refused before any read) |
+| `INVALID_ARGUMENT` | bad arguments; `project`/`worktree` with `atlas: "cross"`; `worktree: "@main"` on `put_elements`, `put_view` or `delete` (refused before any read) |
 | `PROJECT_REQUIRED` | no project could be resolved (a conductor must name one) |
 | `PROJECT_UNKNOWN`, `WORKTREE_UNKNOWN` | cc does not know the project or worktree; `WORKTREE_UNKNOWN` adds that `worktree: "@main"` names the main checkout |
 | `SYSTEM_UNREACHABLE` | the project's System cannot be asked |

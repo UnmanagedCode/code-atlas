@@ -1,6 +1,6 @@
 // A flow's fragments (docs/schema.md → Flow): index ranges over its steps. One analysis serves both the validator and the
 // viewer's layout, so what is refused and what is drawn cannot drift apart.
-import { LABEL_MAX } from '../limits.js';
+import { LABEL_MAX, VIEW_ITEMS_MAX } from '../limits.js';
 import { CANONICAL_KEYS, FRAGMENT_KINDS } from './schema.js';
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -39,6 +39,7 @@ export function analyzeFragments(list, n) {
       if (f.kind !== 'alt') { add('FIELD_INVALID', `${p}.else`, "'else' is only for an alt fragment"); ok = false; }
       else if (!Array.isArray(f.else)) { add('FIELD_INVALID', `${p}.else`, "'else' must be an array"); ok = false; }
       else {
+        if (f.else.length > VIEW_ITEMS_MAX) add('COUNT_EXCEEDED', `${p}.else`, `'else' has ${f.else.length} entries; at most ${VIEW_ITEMS_MAX}`);
         let prev = rangeOk ? f.first : -1;
         f.else.forEach((e, j) => {
           const ep = `${p}.else[${j}]`;

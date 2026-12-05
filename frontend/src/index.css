@@ -130,14 +130,14 @@
   .atlas-flow-fragment-tab,
   .atlas-flow-fragment-guard {
     position: absolute;
-    display: flex;
-    gap: 6px;
-    align-items: flex-start;
     color: var(--foreground);
     font-size: 12px;
     font-weight: 500;
     line-height: 16px;
+    /* Over the box's pointer-events:none, so a cut label's title shows on hover; they cover only the header band and else rows. */
+    pointer-events: auto;
   }
+  .atlas-flow-fragment-tab { display: flex; gap: 6px; align-items: flex-start; }
   .atlas-flow-fragment-kind {
     flex: none;
     box-sizing: border-box;

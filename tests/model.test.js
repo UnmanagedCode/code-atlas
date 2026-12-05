@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { analyzeFragments } from '../src/model/fragments.js';
 import { PROBLEM_CODES, validateAtlas } from '../src/model/validate.js';
 import { fromFiles } from '../src/store/files.js';
 
@@ -239,4 +240,10 @@ test('fragments on a map view is KEY_UNKNOWN; an unknown fragment key is KEY_UNK
   expect(flowWith([{ kind: 'opt', first: 0, last: 1 }]), 'FIELD_REQUIRED', 'views/flow.json', '$.fragments[0].label');
   expect(flowWith([{ kind: 'par', label: 'x', first: 0, last: 1 }]), 'FIELD_INVALID', 'views/flow.json', '$.fragments[0].kind');
   expect(flowWith([null]), 'FIELD_INVALID', 'views/flow.json', '$.fragments[0]');
+});
+
+test('an alt with more else entries than VIEW_ITEMS_MAX is COUNT_EXCEEDED', () => {
+  const els = Array.from({ length: 1001 }, (_, i) => ({ at: i + 1, label: 'x' }));
+  const ps = analyzeFragments([{ kind: 'alt', label: 'a', first: 0, last: 1001, else: els }], 1002).problems;
+  assert.ok(ps.some((p) => p.code === 'COUNT_EXCEEDED' && p.path === '$.fragments[0].else'));
 });

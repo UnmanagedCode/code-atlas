@@ -27,6 +27,7 @@ export default async function fragments(ctx) {
     check(seq.fragments === FRAGMENTS, `${tag} sequence: ${FRAGMENTS} fragment boxes`);
     check(seq.stepsOutside === 0 && seq.foreignInside === 0, `${tag} sequence: each box encloses exactly its steps`);
     check(seq.labelOverlaps === 0 && seq.notNested === 0, `${tag} sequence: tabs and guards overlap nothing, nested boxes sit inside their outer box`);
+    check(seq.wrappedGuards >= 1 && seq.unstackedGuards === 0, `${tag} sequence: at least one guard wraps, and wrapped guards stack their lines`);
     await shot(`sequence-${tag}`);
 
     await ctx.open('?project=shop&view=checkout-retry-lanes');
@@ -37,6 +38,7 @@ export default async function fragments(ctx) {
     check(lanes.fragments === FRAGMENTS, `${tag} swimlane: ${FRAGMENTS} fragment boxes`);
     check(lanes.stepsOutside === 0 && lanes.foreignInside === 0, `${tag} swimlane: each box contains its cards and no other`);
     check(lanes.labelOverlaps === 0 && lanes.notNested === 0, `${tag} swimlane: tabs and guards overlap nothing, nested boxes sit inside their outer box`);
+    check(lanes.unstackedGuards === 0, `${tag} swimlane: no guard's lines sit side by side`);
     await shot(`swimlane-${tag}`);
   }
 }

@@ -5,9 +5,10 @@ import type { Fragment, ViewDoc, ViewReply } from '@/lib/types';
 import type { RendererProps } from '../types';
 import { FlowView } from './FlowView';
 
+const ELSE_LABEL = 'declined by the issuer, or the processor did not answer before the request timed out, so try again';
 const FRAGMENTS: Fragment[] = [
   { kind: 'loop', label: 'until done', first: 0, last: 2 },
-  { kind: 'alt', label: 'ok', first: 1, last: 2, else: [{ at: 2, label: 'declined' }] },
+  { kind: 'alt', label: 'ok', first: 1, last: 2, else: [{ at: 2, label: ELSE_LABEL }] },
 ];
 
 function props(style: 'sequence' | 'swimlane'): RendererProps {
@@ -24,6 +25,13 @@ function props(style: 'sequence' | 'swimlane'): RendererProps {
 }
 
 describe('FlowView fragments', () => {
+  it('sequence: a long else guard is one line element per wrapped line, in order, rejoining to the label', () => {
+    render(<FlowView {...props('sequence')} />);
+    const lines = [...screen.getByTitle(ELSE_LABEL).children].map((e) => e.textContent ?? '');
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.join(' ')).toBe(`[${ELSE_LABEL}]`);
+  });
+
   for (const style of ['sequence', 'swimlane'] as const) {
     it(`${style}: each fragment renders a group named "<kind> fragment: <label>, steps a–b"`, () => {
       render(<FlowView {...props(style)} />);

@@ -154,17 +154,18 @@ function sequence(doc: FlowDoc, measure: FlowTextWidth): SequenceLayout {
   const startsAt = (i: number) => boxes.filter((g) => g.rows[0].index === i).sort((a, b) => a.depth - b.depth);
   const endsAt = (i: number) => boxes.filter((g) => g.rows[g.rows.length - 1].index === i).sort((a, b) => b.depth - a.depth);
   prep.forEach((p) => {
-    for (const g of startsAt(p.index)) {
-      const box = placed.get(g.index)!;
-      box.y = top;
-      top += Math.max(FRAG.HEAD, g.lines.length * FRAG.LINE + 8);
-    }
+    // An else row comes first: a fragment starting at this step opens inside the new branch, below the divider.
     for (const g of boxes) {
       for (const e of g.elses) {
         if (e.at !== p.index) continue;
         placed.get(g.index)!.elses.push({ at: e.at, y: top, label: e.label, lines: e.lines });
         top += Math.max(FRAG.ELSE, e.lines.length * FRAG.LINE + 8);
       }
+    }
+    for (const g of startsAt(p.index)) {
+      const box = placed.get(g.index)!;
+      box.y = top;
+      top += Math.max(FRAG.HEAD, g.lines.length * FRAG.LINE + 8);
     }
     if (p.self) {
       const y = top + 6;
@@ -212,18 +213,22 @@ function swimlane(doc: FlowDoc): SwimlaneLayout {
   const lanesH = Math.max(1, parts.length) * LANE.H;
   // A box runs from its band row to the lanes' bottom, half a gutter (less a gap) past its first and last card.
   const edge = (LANE.PITCH - LANE.CARD_W) / 2 - 2;
+  // Deeper boxes step in by less, so the deepest still clears its cards and the lane's padding.
+  const steps = Math.max(1, nested - 1);
+  const inset = Math.min(FRAG.INSET, (edge - 1) / steps);
+  const insetY = Math.min(3, ((LANE.H - LANE.CARD_H) / 2 - 2) / steps);
   const fragments: LaneFragment[] = [];
   for (const { index, f, depth } of kept) {
     const inside = cards.filter((c) => c.index >= f.first && c.index <= f.last);
     if (!inside.length) continue;
-    const x = inside[0].x - edge + depth * FRAG.INSET;
-    const right = inside[inside.length - 1].x + LANE.CARD_W + edge - depth * FRAG.INSET;
+    const x = inside[0].x - edge + depth * inset;
+    const right = inside[inside.length - 1].x + LANE.CARD_W + edge - depth * inset;
     const y = depth * FRAG.ROW;
     const elses = (f.kind === 'alt' ? f.else ?? [] : []).flatMap((e) => {
       const next = cards.findIndex((c) => c.index === e.at);
       return next > 0 ? [{ at: e.at, x: (cards[next - 1].x + LANE.CARD_W + cards[next].x) / 2, label: e.label }] : [];
     });
-    fragments.push({ index, kind: f.kind, depth, first: f.first, last: f.last, x, y, w: right - x, h: lanesTop + lanesH - Math.min(depth * 3, 9) - y, label: f.label, elses });
+    fragments.push({ index, kind: f.kind, depth, first: f.first, last: f.last, x, y, w: right - x, h: lanesTop + lanesH - depth * insetY - y, label: f.label, elses });
   }
   return { style: 'swimlane', width: x0 + Math.max(1, n) * LANE.PITCH - (LANE.PITCH - LANE.CARD_W) + LANE.PAD_RIGHT, height: lanesTop + lanesH, lanesTop, fragments, lanes, cards, connectors };
 }

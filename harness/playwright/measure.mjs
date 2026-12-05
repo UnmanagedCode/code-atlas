@@ -181,7 +181,7 @@ export function flowFit(frame) {
  * A flow's fragments as drawn. Each `[role="group"][aria-label*=" fragment: "]` names its steps (`steps a–b`, 1-based, as the
  * circles are numbered). Counts: `stepsOutside` (steps of a group's range whose circle, label or card is not wholly in its
  * box), `foreignInside` (steps outside the range that touch the box), `labelOverlaps` (header tabs and else guards over a
- * step label, a card or each other) and `notNested` (a group whose range lies in another's, but whose box does not).
+ * step label, a card or each other) and `notNested` (a group whose range lies in another's, but whose box does not), and `wrappedGuards` / `unstackedGuards` (guards of two or more lines, and those whose lines do not stack).
  */
 export function fragmentMetrics(frame) {
   return frame.evaluate(() => {
@@ -223,6 +223,16 @@ export function fragmentMetrics(frame) {
         if (!within(y.rect, x.rect) && !(equal && within(x.rect, y.rect))) notNested++;
       }
     }
-    return { fragments: groups.length, stepsOutside, foreignInside, labelOverlaps, notNested };
+    // Wrapped guards (two or more lines) must stack: each line below the one before.
+    let wrappedGuards = 0;
+    let unstackedGuards = 0;
+    for (const t of document.querySelectorAll('.atlas-flow-fragment-tab, .atlas-flow-fragment-guard')) {
+      const holder = t.classList.contains('atlas-flow-fragment-guard') ? t : t.lastElementChild;
+      const lines = holder && holder.tagName === 'DIV' ? [...holder.children].map(rectOf) : [];
+      if (lines.length < 2) continue;
+      wrappedGuards++;
+      if (lines.some((r, i) => i && r.top < lines[i - 1].bottom - 1)) unstackedGuards++;
+    }
+    return { fragments: groups.length, stepsOutside, foreignInside, labelOverlaps, notNested, wrappedGuards, unstackedGuards };
   });
 }

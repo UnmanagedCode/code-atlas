@@ -13,8 +13,8 @@ import { FRAG, LANE, SEQ, layoutFlow, type FlowTextWidth, type LaneFragment, typ
 
 const LINE = 'color-mix(in oklab, var(--foreground) 55%, var(--background))';
 const LIFE = 'color-mix(in oklab, var(--muted-foreground) 40%, transparent)';
-const FRAME = 'color-mix(in oklab, var(--muted-foreground) 55%, transparent)';
-const FRAME_FILL = 'color-mix(in oklab, var(--muted) 30%, transparent)';
+const FRAME = 'color-mix(in oklab, var(--muted-foreground) 88%, transparent)';
+const FRAME_FILL = 'color-mix(in oklab, var(--muted) 70%, transparent)';
 
 type Boxed = SeqFragment | LaneFragment;
 const fragmentName = (f: Boxed, label: string) => `${f.kind} fragment: ${label}, steps ${f.first + 1}–${f.last + 1}`;

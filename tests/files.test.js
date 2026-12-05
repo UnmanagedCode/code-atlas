@@ -52,3 +52,11 @@ test('a file over its cap is a problem and is not parsed', () => {
   assert.equal(m.elements.get('big').doc, null);
   assert.equal(m.problems[0].code, 'TOO_LARGE');
 });
+
+test('a flow\'s fragments and their else entries are written in schema key order', () => {
+  const flow = { ...VIEW, fragments: [{ else: [{ label: 'no', at: 1 }], last: 1, first: 0, label: 'ok', kind: 'alt' }] };
+  const out = JSON.parse(serialize.view(shuffle(flow)));
+  assert.deepEqual(Object.keys(out.fragments[0]), ['kind', 'label', 'first', 'last', 'else']);
+  assert.deepEqual(Object.keys(out.fragments[0].else[0]), ['at', 'label']);
+  assert.equal(serialize.view(shuffle(flow)), serialize.view(flow));
+});

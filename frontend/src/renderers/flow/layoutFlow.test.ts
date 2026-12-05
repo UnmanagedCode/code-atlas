@@ -107,6 +107,41 @@ describe('layoutFlow fragments', () => {
     expect(e.x).toBeLessThan(l.cards[4].x);
   });
 
+  it('sequence: a fragment starting at an enclosing alt\'s else step opens below the divider, inside the new branch', () => {
+    const l = seqOf([{ kind: 'alt', label: 'a', first: 0, last: 5, else: [{ at: 3, label: 'b' }] }, { kind: 'opt', label: 'c', first: 3, last: 4 }]);
+    const [alt, inner] = l.fragments;
+    expect(inner.y).toBeGreaterThan(alt.elses[0].y);
+    expect(inner.y + inner.h).toBeLessThan(alt.y + alt.h);
+  });
+
+  it('swimlane: a fragment starting at an enclosing alt\'s else step lies right of the divider', () => {
+    const l = laneOf([{ kind: 'alt', label: 'a', first: 0, last: 5, else: [{ at: 3, label: 'b' }] }, { kind: 'opt', label: 'c', first: 3, last: 4 }]);
+    expect(l.fragments[1].x).toBeGreaterThan(l.fragments[0].elses[0].x);
+  });
+
+  it('swimlane: boxes at any depth stay clear of their cards and inside their outer box', () => {
+    const l = laneOf([
+      { kind: 'alt', label: 'a', first: 0, last: 2, else: [{ at: 2, label: 'b' }] },
+      { kind: 'loop', label: 'c', first: 1, last: 1 },
+      { kind: 'opt', label: 'd', first: 1, last: 1 },
+    ]);
+    expect(l.fragments.map((f) => f.depth)).toEqual([0, 1, 2]);
+    for (const f of l.fragments) {
+      for (const c of l.cards.filter((x) => x.index >= f.first && x.index <= f.last)) {
+        expect(c.x).toBeGreaterThan(f.x);
+        expect(c.x + c.w).toBeLessThan(f.x + f.w);
+        expect(c.y + c.h).toBeLessThan(f.y + f.h);
+      }
+    }
+    for (let i = 1; i < 3; i++) {
+      const [o, n] = [l.fragments[i - 1], l.fragments[i]];
+      expect(n.x).toBeGreaterThan(o.x);
+      expect(n.x + n.w).toBeLessThan(o.x + o.w);
+      expect(n.y).toBeGreaterThan(o.y);
+      expect(n.y + n.h).toBeLessThan(o.y + o.h);
+    }
+  });
+
   it('malformed fragments (out of range, partial overlap, else on loop) are skipped, never thrown', () => {
     const bad = [
       { kind: 'opt', label: 'ok', first: 1, last: 2 },

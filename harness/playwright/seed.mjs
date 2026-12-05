@@ -86,7 +86,7 @@ const CHECKOUT_RETRY = {
   steps: [
     { from: 'web', to: 'api', label: 'POST /orders', anchor: a('api/server.js', 'OrderController.create') },
     { from: 'api', to: 'orders', label: 'validateOrder()', anchor: a('api/orders.js', 'validateOrder') },
-    { from: 'orders', to: 'payments', label: 'charge()', anchor: a('api/payments.js', 'charge') },
+    { from: 'orders', to: 'payments', label: 'charge()' },
     { from: 'payments', to: 'stripe', label: 'create PaymentIntent' },
     { from: 'stripe', to: 'payments', label: 'succeeded', kind: 'reply' },
     { from: 'payments', to: 'orders', label: 'receipt', kind: 'reply' },
@@ -98,7 +98,7 @@ const CHECKOUT_RETRY = {
   ],
   fragments: [
     { kind: 'loop', label: 'until the charge succeeds or three tries have failed', first: 2, last: 7 },
-    { kind: 'alt', label: 'charge succeeded', first: 4, last: 7, else: [{ at: 6, label: 'card declined' }] },
+    { kind: 'alt', label: 'charge succeeded', first: 4, last: 7, else: [{ at: 6, label: 'card declined by the issuer, or Stripe did not answer before the request timed out, so the charge is tried again after a pause' }] },
     { kind: 'opt', label: 'the shopper asked for a receipt mail', first: 9, last: 9 },
   ],
 };

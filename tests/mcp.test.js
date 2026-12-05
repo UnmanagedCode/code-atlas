@@ -9,8 +9,6 @@ import { ARRANGEMENT_RE, HASH_RE } from '../src/model/schema.js';
 
 // The tools end to end: the backend app against a fake cc whose exec runs on real temp checkouts.
 
-const skill = fs.readFileSync(path.join(import.meta.dirname, '..', 'conventions/atlas.md'), 'utf8');
-
 const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'conductor.plugin.json'), 'utf8'));
 const OUTPUT = Object.fromEntries(manifest.mcp.tools.map((t) => [t.name, t.outputSchema]));
 
