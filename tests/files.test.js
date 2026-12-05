@@ -60,3 +60,16 @@ test('a flow\'s fragments and their else entries are written in schema key order
   assert.deepEqual(Object.keys(out.fragments[0].else[0]), ['at', 'label']);
   assert.equal(serialize.view(shuffle(flow)), serialize.view(flow));
 });
+
+test('a sketch edge is written in sketchEdge order with its anchor canonical, whatever the input key order', () => {
+  const edge = { anchor: { symbol: 'f', hash: '0123456789abcdef', path: 'a.js' }, label: 'go', to: 'B', from: 'A' };
+  const sketch = { id: 's', title: 'S', tier: 'sketch', nodes: {}, edges: [edge] };
+  const written = JSON.parse(serialize.view(sketch)).edges[0];
+  assert.deepEqual(Object.keys(written), ['from', 'to', 'label', 'anchor']);
+  assert.deepEqual(Object.keys(written.anchor), ['path', 'symbol', 'hash']);
+  const reordered = { edges: [{ from: 'A', label: 'go', to: 'B', anchor: { hash: '0123456789abcdef', path: 'a.js', symbol: 'f' } }], nodes: {}, tier: 'sketch', title: 'S', id: 's' };
+  assert.equal(serialize.view(reordered), serialize.view(sketch));
+  // A map's edges keep their own shape.
+  const map = { id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['a', 'b'], edges: [{ technology: 't', to: 'b', from: 'a', label: 'l' }] };
+  assert.deepEqual(Object.keys(JSON.parse(serialize.view(map)).edges[0]), ['from', 'to', 'label', 'technology']);
+});

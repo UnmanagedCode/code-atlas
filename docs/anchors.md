@@ -83,7 +83,7 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 
 - **Stale** (`STALE`) = `missing`, `ambiguous`, `changed`: the description no longer matches the code.
 - An **element**'s status is the worst of its anchors; an element without anchors is `ok` (nothing can drift). An element a view shows that does not exist is `missing`; one in a project whose atlas could not be read is `unreachable`.
-- A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes, canvas `data-atlas-anchor`), and at best `unverified` while the view has no `verifiedAt` (its own arrangement was never reviewed, even if its elements were stamped through another view) or is `rearranged` ([Arrangement](#arrangement)). Drift still shows over `unverified`. A view is `invalid` (`VIEW_STATUSES`) when its own files (a sketch source Mermaid cannot parse included), or the file of an element of this atlas it shows, have an error problem (a conflicted or unparsable element file included).
+- A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes and edge anchors, canvas `data-atlas-anchor`), and at best `unverified` while the view has no `verifiedAt` (its own arrangement was never reviewed, even if its elements were stamped through another view) or is `rearranged` ([Arrangement](#arrangement)). Drift still shows over `unverified`. A view is `invalid` (`VIEW_STATUSES`) when its own files (a sketch source Mermaid cannot parse included), or the file of an element of this atlas it shows, have an error problem (a conflicted or unparsable element file included).
 
 ## What changed
 
@@ -123,7 +123,7 @@ Limits:
 - **Refused** `STAMP_REFUSED` (details: `causes[]` with `view`, `reason`, and the offending `problems` or `anchors`; one cause per view and `UNSTAMPABLE` status, worded by `STAMP_CAUSE` in `src/anchors/drift.js`, each anchor entry carrying the resolver's reason and its owner) if any targeted view is `invalid` or reaches a `missing`/`ambiguous` anchor (`UNSTAMPABLE`). Nothing is written.
 - **Refused** `ATLAS_INVALID` (details: `TOO_LARGE` problems) if a stamped file would exceed its byte cap; every stamped file is serialised and checked before any is written.
 - **Otherwise writes:**
-  - the current hash into every resolved anchor the views reach: the anchors of their elements in this atlas, flow step anchors, sketch anchor nodes;
+  - the current hash into every resolved anchor the views reach: the anchors of their elements in this atlas, flow step anchors, sketch anchor nodes and edge anchors;
   - the file's git blob id beside each hash: `blob` on the anchor;
   - canvas `anchorHashes` and `anchorBlobs`, rebuilt together from the current `data-atlas-anchor` values (stale keys dropped from both);
   - each targeted view's `verifiedAt` = `{commit: HEAD of the target checkout or null, at: now}`, plus `dirty: true` when one of the checkout's files the view's resolved anchors point at (its elements' included) has uncommitted changes (staged, unstaged or untracked). One `ops.sh head <rel>...` call reads HEAD and the dirtiness of every such file; outside git there is no flag. `verifiedAt.arrangement` = the view's arrangement hash ([Arrangement](#arrangement)).
@@ -137,7 +137,7 @@ Limits:
 
 What a view shows, as a stamp records it: `arrangementHash(view, source)` (`src/model/arrangement.js`) = `v1:` + the first 16 hex characters of the sha256 of the view's material document and normalised source (`ARRANGEMENT_RE`). A stamp writes it as `verifiedAt.arrangement`. `ViewStatus.rearranged` is true when a stored `arrangement` differs from the current one: the view reads at best `unverified` until it is stamped again, and the text reply says `rearranged since verified <at>`.
 
-- **Material:** every key of the view document except `IMMATERIAL_VIEW_KEYS` (`id`, `title`, `description`, a flow's `style`, and the keys only a stamp writes: `verifiedAt`, `anchorHashes`, `anchorBlobs`), and except `hash` and `blob` at any depth below the top level (the anchors of steps and sketch nodes).
+- **Material:** every key of the view document except `IMMATERIAL_VIEW_KEYS` (`id`, `title`, `description`, a flow's `style`, and the keys only a stamp writes: `verifiedAt`, `anchorHashes`, `anchorBlobs`), and except `hash` and `blob` at any depth below the top level (the anchors of steps, sketch nodes and sketch edges).
 - **Source:** a sketch's or canvas's source counts, normalised as a file without a grammar ([Hash](#hash) steps 2–3: CRLF, trailing whitespace and blank lines are ignored, every other edit counts). A schema view's source is ignored.
 - **Order:** object key order is not material; array order is (a reordered `nodes`, `participants` or `steps` is a rearrangement).
 - **No stored positions:** maps and flows are laid out when drawn, so a flow's `style` is the only layout-only field of a schema view. Layout written inside a sketch or canvas source counts, since text cannot be split into layout and content.

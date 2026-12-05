@@ -83,6 +83,7 @@ export const CANONICAL_KEYS = {
   fragment: ['kind', 'label', 'first', 'last', 'else'],
   fragmentElse: ['at', 'label'],
   sketchNode: ['element', 'anchor'],
+  sketchEdge: ['from', 'to', 'label', 'anchor'],
 };
 
 // The view keys each tier (and schema type) may carry beyond the common ones.
@@ -90,7 +91,7 @@ export const VIEW_COMMON_KEYS = ['id', 'title', 'description', 'tier', 'verified
 export const VIEW_TIER_KEYS = {
   map: ['type', 'nodes', 'groups', 'edges'],
   flow: ['type', 'style', 'participants', 'steps', 'fragments'],
-  sketch: ['nodes'],
+  sketch: ['nodes', 'edges'],
   canvas: ['anchorHashes', 'anchorBlobs'],
 };
 

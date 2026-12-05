@@ -119,8 +119,11 @@ Fragment: `{kind, label, first, last, else?}` (`CANONICAL_KEYS.fragment`), check
 - The Mermaid source lives in the sibling file `views/<id>.mmd` (`SOURCE_MISSING` when absent; capped at `SKETCH_SOURCE_BYTES_MAX`).
 - `nodes` (required, may be `{}`): an object from Mermaid node id to exactly one of `{element: ElementRef}` or `{anchor: Anchor}`.
 - A mapped node id matches `MERMAID_ID_RE` (letters, digits, `_`) and must appear in the source as a whole token (`SKETCH_NODE_ABSENT`). Unmapped Mermaid nodes are allowed.
+- `edges` (optional): `[{from, to, label?, anchor}]` (`CANONICAL_KEYS.sketchEdge`), anchoring a flowchart's arrows or a state diagram's transitions at the code that performs them. `from` and `to` are Mermaid node ids (`MERMAID_ID_RE`, whole tokens in the source: `ID_INVALID`, `SKETCH_NODE_ABSENT`); `anchor` is required. `label` is the edge's text: non-empty plain words, at most `LABEL_MAX`, no `<` (`FIELD_INVALID`); it picks one of several edges between the same two nodes.
+- An `edges` mapping picks the edge of the source from `from` to `to` (with `label`, compared after collapsing whitespace; without one, the only such edge). Edges are listed from Mermaid's own edge list for the families in `EDGE_FAMILIES` (`src/sketch/families.js`: flowchart, state). The mapping is checked against the parsed source (`SKETCH_EDGE_*`, below). Edge anchors are material to the view's arrangement; their `hash` and `blob` are not.
+- Limitation: an edge from or to `[*]` can't be anchored (Mermaid reports those edges under synthetic nodes the source does not contain). Edges in other diagram types, an edge whose label holds `<` or a Mermaid entity code (it can be anchored only as the sole edge between its nodes), and two edges with the same nodes and text can't be anchored either.
 - The source must parse with the viewer's Mermaid (`SKETCH_PARSE_ERROR`); `put_view` refuses one that does not, with Mermaid's message.
-- A source line starting with `click` is refused (`SKETCH_CLICK_DIRECTIVE`): the `nodes` table is the only source of click-through.
+- A source line starting with `click` is refused (`SKETCH_CLICK_DIRECTIVE`): the `nodes` and `edges` tables are the only source of click-through.
 
 ### Canvas tier — free HTML
 
@@ -152,6 +155,9 @@ Project names cannot contain `:`, so `<project>:<id>` parses unambiguously (`par
 | Code | Severity | Meaning |
 |---|---|---|
 | `PARSE_ERROR` | error | the file is not a JSON object; its id still counts as present |
+| `SKETCH_EDGE_ABSENT` | error | an `edges` mapping that picks no edge of the source (the message lists the labels of the edges between its two nodes); added by `src/sketch/parse.js`, not by `validateAtlas` |
+| `SKETCH_EDGE_AMBIGUOUS` | error | an `edges` mapping that picks several edges (no `label` with several edges between the nodes, or equal labels); added by `src/sketch/parse.js`, not by `validateAtlas` |
+| `SKETCH_EDGE_UNSUPPORTED` | error | `edges` on a diagram type outside `EDGE_FAMILIES` (`path` is `$.edges`); added by `src/sketch/parse.js`, not by `validateAtlas` |
 | `SKETCH_PARSE_ERROR` | error | the sketch source does not parse with the viewer's Mermaid (`message` is Mermaid's; `path` is `$`); added by `src/sketch/parse.js`, not by `validateAtlas` |
 | `FORMAT_UNSUPPORTED` | error | `atlas.json` names another format version |
 | `META_MISSING` | warning | the atlas has files but no `atlas.json` |
@@ -170,7 +176,7 @@ Project names cannot contain `:`, so `<project>:<id>` parses unambiguously (`par
 | `ANCHOR_STRING_INVALID` | error | a canvas anchor string (or `anchorHashes` key) that does not parse |
 | `REF_DANGLING` | error | an element ref to no element (for `project:id`, checked only when that project's atlas was read) |
 | `REF_SCOPE` | error | a `project:id` ref in a project atlas |
-| `REF_DUPLICATE` | error | a node or participant listed twice |
+| `REF_DUPLICATE` | error | a node or participant listed twice, or two sketch edges picking one Mermaid edge |
 | `NOT_IN_VIEW` | error | an edge endpoint, step endpoint or group member that is not a node/participant of the view |
 | `GROUP_OVERLAP` | error | a node in more than one group |
 | `GROUP_DUPLICATE` | error | a group id used twice in a view |

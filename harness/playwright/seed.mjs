@@ -127,9 +127,15 @@ const ORDER_STATES_SRC = `stateDiagram-v2
   Delivered --> [*]
   Cancelled --> [*]
 `;
-const ORDER_STATES = {
+export const ORDER_STATES = {
   id: 'order-states', title: 'Order states', tier: 'sketch', description: 'The life of one order.',
   nodes: { Pending: { anchor: a('api/orders.js', 'validateOrder') }, Paid: { element: 'payments' }, Shipped: { element: 'notifier' } },
+  // After the drift below: the first transition's code is gone (missing), the third's changed, the second's is intact.
+  edges: [
+    { from: 'Pending', to: 'Paid', label: 'charge ok', anchor: a('api/payments.js', 'charge') },
+    { from: 'Paid', to: 'Shipped', label: 'picked and packed', anchor: a('worker/notify.py', 'Notifier.send') },
+    { from: 'Shipped', to: 'Delivered', anchor: a('api/orders.js', 'priceOrder') },
+  ],
 };
 
 const REQUEST_PATH_SRC = `flowchart LR
@@ -139,9 +145,14 @@ const REQUEST_PATH_SRC = `flowchart LR
   Validate -->|no| Reject[400 Bad Request]
   Store --> Events>Order events]
 `;
-const REQUEST_PATH = {
+export const REQUEST_PATH = {
   id: 'request-path', title: 'Request path', tier: 'sketch', description: 'One POST /orders, from the browser to the database.',
   nodes: { Browser: { element: 'web' }, Api: { element: 'api' }, Validate: { element: 'orders' }, Store: { element: 'orders-db' }, Events: { element: 'events' }, Reject: { anchor: a('api/server.js', 'OrderController.create') } },
+  edges: [
+    { from: 'Api', to: 'Validate', anchor: a('api/server.js', 'OrderController.create') },
+    { from: 'Validate', to: 'Store', label: 'yes', anchor: a('api/orders.js', 'OrderRepo') },
+    { from: 'Validate', to: 'Reject', label: 'no', anchor: a('api/orders.js', 'validateOrder') },
+  ],
 };
 
 const RELEASE_BOARD_SRC = `<style>
@@ -175,11 +186,13 @@ const RELEASE_BOARD_SRC = `<style>
 `;
 const RELEASE_BOARD = { id: 'release-board', title: 'Release 2.4 board', tier: 'canvas', description: 'A hand-made board of what ships next.' };
 
-// One sketch per supported Mermaid diagram type, each with a nodes table, plus one unsupported type (sequence): the
+// One sketch per supported Mermaid diagram type, each with a nodes table (the flowchart and state samples also map edges), plus one unsupported type (sequence): the
 // sketch-ids scenario checks every mapped id binds to exactly one rendered node.
 export const SAMPLE_SKETCHES = [
-  { id: 'sample-flowchart', title: 'Flowchart sample', src: 'flowchart TD\n  Web[Storefront] --> Api(Order API)\n  Api --> Db[(Orders DB)]\n  Api --> Web\n', nodes: { Web: { element: 'web' }, Api: { element: 'api' }, Db: { anchor: a('api/orders.js', 'OrderRepo') } } },
-  { id: 'sample-state', title: 'State sample', src: 'stateDiagram-v2\n  [*] --> Draft\n  Draft --> Placed: submit\n  Placed --> Paid\n  Paid --> [*]\n', nodes: { Draft: { element: 'web' }, Placed: { element: 'api' }, Paid: { anchor: a('api/orders.js', 'priceOrder') } } },
+  { id: 'sample-flowchart', title: 'Flowchart sample', src: 'flowchart TD\n  Web[Storefront] --> Api(Order API)\n  Api -->|write| Db[(Orders DB)]\n  Api -->|read| Db\n  Api --> Web\n', nodes: { Web: { element: 'web' }, Api: { element: 'api' }, Db: { anchor: a('api/orders.js', 'OrderRepo') } },
+    edges: [{ from: 'Api', to: 'Db', label: 'write', anchor: a('api/orders.js', 'OrderRepo') }, { from: 'Api', to: 'Db', label: 'read', anchor: a('api/orders.js', 'validateOrder') }, { from: 'Api', to: 'Web', anchor: a('api/server.js', 'OrderController.list') }] },
+  { id: 'sample-state', title: 'State sample', src: 'stateDiagram-v2\n  [*] --> Draft\n  Draft --> Placed: submit\n  Placed --> Paid\n  Paid --> [*]\n', nodes: { Draft: { element: 'web' }, Placed: { element: 'api' }, Paid: { anchor: a('api/orders.js', 'priceOrder') } },
+    edges: [{ from: 'Draft', to: 'Placed', label: 'submit', anchor: a('api/server.js', 'OrderController.create') }, { from: 'Placed', to: 'Paid', anchor: a('api/orders.js', 'priceOrder') }] },
   { id: 'sample-class', title: 'Class sample', src: 'classDiagram\n  class Order {\n    +items\n    +total()\n  }\n  class Repo\n  Repo --> Order\n', nodes: { Order: { element: 'api' }, Repo: { anchor: a('api/orders.js', 'OrderRepo') } } },
   { id: 'sample-er', title: 'ER sample', src: 'erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER ||--|{ LINE : contains\n', nodes: { CUSTOMER: { element: 'web' }, ORDER: { element: 'api' }, LINE: { anchor: a('db/schema.sql') } } },
   { id: 'sample-sequence', title: 'Sequence sample (no links)', src: 'sequenceDiagram\n  Web->>Api: POST /orders\n  Api-->>Web: 201\n', nodes: { Web: { element: 'web' } } },
@@ -267,7 +280,7 @@ export async function seedWorld(dir) {
 
   const sp = { project: 'samples' };
   await ops.putElements({ ...sp, elements: SHOP_ELEMENTS.filter((e) => ['web', 'api'].includes(e.id)).map(({ drill, ...e }) => e) }, {});
-  for (const v of SAMPLE_SKETCHES) await ops.putView({ ...sp, view: { id: v.id, title: v.title, tier: 'sketch', nodes: v.nodes }, source: v.src }, {});
+  for (const v of SAMPLE_SKETCHES) await ops.putView({ ...sp, view: { id: v.id, title: v.title, tier: 'sketch', nodes: v.nodes, ...(v.edges ? { edges: v.edges } : {}) }, source: v.src }, {});
 
   // samples is an out-of-tree project: git ignores its real .atlas and the wip worktree links to it. After the writes
   // above, which a checkout without its link would refuse.

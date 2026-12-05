@@ -109,6 +109,41 @@ test('sketch: a mapped node absent from the source, and click directives', () =>
   expect({ 'views/sk.mmd': 'flowchart LR\n  AB --> B\n' }, 'SKETCH_NODE_ABSENT', 'views/sk.json', '$.nodes.A');
 });
 
+const SK_EDGES = (edges) => ({ 'views/sk.json': { ...BASE['views/sk.json'], edges } });
+const EDGE_ANCHOR = { path: 'src/x.js', symbol: 'run' };
+
+test('a sketch edge mapping {from, to, label, anchor} is valid', () => {
+  assert.deepEqual(problems(SK_EDGES([{ from: 'A', to: 'B', label: 'go on', anchor: EDGE_ANCHOR }, { from: 'C', to: 'A', anchor: EDGE_ANCHOR }])), []);
+});
+
+test('sketch edges: non-array is FIELD_INVALID, an unknown key KEY_UNKNOWN, a missing from, to or anchor FIELD_REQUIRED', () => {
+  expect(SK_EDGES({}), 'FIELD_INVALID', 'views/sk.json', '$.edges');
+  expect(SK_EDGES(['x']), 'FIELD_INVALID', 'views/sk.json', '$.edges[0]');
+  expect(SK_EDGES([{ from: 'A', to: 'B', anchor: EDGE_ANCHOR, tech: 'x' }]), 'KEY_UNKNOWN', 'views/sk.json', '$.edges[0].tech');
+  for (const key of ['from', 'to', 'anchor']) {
+    const e = { from: 'A', to: 'B', anchor: EDGE_ANCHOR };
+    delete e[key];
+    expect(SK_EDGES([e]), 'FIELD_REQUIRED', 'views/sk.json', `$.edges[0].${key}`);
+  }
+  expect(SK_EDGES([{ from: 'A', to: 'B', anchor: { symbol: 'x' } }]), 'FIELD_REQUIRED', 'views/sk.json', '$.edges[0].anchor.path');
+});
+
+test('an edge from or to [*] is ID_INVALID; a node id not in the source is SKETCH_NODE_ABSENT', () => {
+  expect(SK_EDGES([{ from: '[*]', to: 'A', anchor: EDGE_ANCHOR }]), 'ID_INVALID', 'views/sk.json', '$.edges[0].from');
+  expect(SK_EDGES([{ from: 'A', to: '[*]', anchor: EDGE_ANCHOR }]), 'ID_INVALID', 'views/sk.json', '$.edges[0].to');
+  // Mermaid's synthetic names for [*] are not in the source.
+  expect(SK_EDGES([{ from: 'root_start', to: 'A', anchor: EDGE_ANCHOR }]), 'SKETCH_NODE_ABSENT', 'views/sk.json', '$.edges[0].from');
+});
+
+test('an edge label that is empty or holds \'<\' is FIELD_INVALID', () => {
+  for (const label of ['', '  ', 'a < b', 'x<br>y', 7]) expect(SK_EDGES([{ from: 'A', to: 'B', label, anchor: EDGE_ANCHOR }]), 'FIELD_INVALID', 'views/sk.json', '$.edges[0].label');
+});
+
+test('a map edge stays {from, to, label?, technology?}: an anchor on it is KEY_UNKNOWN', () => {
+  expect({ 'views/map.json': { ...BASE['views/map.json'], edges: [{ from: 'web', to: 'api', anchor: EDGE_ANCHOR }] } }, 'KEY_UNKNOWN', 'views/map.json', '$.edges[0].anchor');
+  expect(SK_EDGES([{ from: 'A', to: 'B', anchor: EDGE_ANCHOR, technology: 'HTTP' }]), 'KEY_UNKNOWN', 'views/sk.json', '$.edges[0].technology');
+});
+
 test('canvas: an unknown data-atlas-el and a bad data-atlas-anchor', () => {
   expect({ 'views/cv.html': '<div data-atlas-el="ghost"></div>' }, 'REF_DANGLING', 'views/cv.html', 'data-atlas-el[0]');
   expect({ 'views/cv.html': '<div data-atlas-anchor="../x.js"></div>' }, 'ANCHOR_PATH_INVALID', 'views/cv.html', 'data-atlas-anchor[0].path');

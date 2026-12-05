@@ -1,5 +1,5 @@
 // Sketch views: Mermaid at securityLevel 'loose', theme 'base', themed from cc's tokens; click-through only from the
-// view's `nodes` table. The rendered SVG is the viewer's one innerHTML (trusted, docs/security.md).
+// view's `nodes` and `edges` tables. The rendered SVG is the viewer's one innerHTML (trusted, docs/security.md).
 import { Info, OctagonAlert } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ZoomStage } from '@/components/ZoomStage';
@@ -7,23 +7,29 @@ import { openLink } from '@/lib/activate';
 import { useTheme } from '@/lib/theme';
 import type { SketchDoc } from '@/lib/types';
 import { MERMAID_CONFIG } from '@shared/sketch/config.js';
+import { diagramEdges } from '@shared/sketch/edges.js';
+import { EDGE_FAMILIES } from '@shared/sketch/families.js';
 import { resolveToken, themeVariables } from '@/theme/mermaidTheme';
 import type { RendererProps } from '../types';
+import { bindEdges } from './bindEdges';
 import { bindNodes } from './bindNodes';
 import { familyOf, type Family } from './nodeIds';
 
 let renderCount = 0;
 
-type Rendered = { svg: string; width: number; height: number; family: Family | null; diagramType: string };
+type Rendered = { svg: string; width: number; height: number; family: Family | null; diagramType: string; edges: { id: string; from: string; to: string; label: string }[] };
 
-async function renderSketch(source: string, dark: boolean): Promise<Rendered> {
+async function renderSketch(source: string, dark: boolean, withEdges: boolean): Promise<Rendered> {
   const mermaid = (await import('mermaid')).default;
   mermaid.initialize({ ...MERMAID_CONFIG, theme: 'base', themeVariables: themeVariables(resolveToken, dark), fontFamily: "'Geist Variable', ui-sans-serif, system-ui, sans-serif", flowchart: { ...MERMAID_CONFIG.flowchart, curve: 'basis' } });
   const parsed = await mermaid.parse(source);
   const diagramType = parsed ? parsed.diagramType : 'unknown';
+  const family = familyOf(diagramType);
+  // Edge ids come from Mermaid's edge list, never from the rendered strings (docs/canvas.md → Sketches).
+  const edges = withEdges && family && (EDGE_FAMILIES as string[]).includes(family) ? (await diagramEdges(mermaid, source)).edges : [];
   const { svg } = await mermaid.render(`atlas-sketch-${++renderCount}`, source);
   const vb = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
-  return { svg, width: vb ? Math.ceil(Number(vb[3])) : 800, height: vb ? Math.ceil(Number(vb[4])) : 600, family: familyOf(diagramType), diagramType };
+  return { svg, width: vb ? Math.ceil(Number(vb[3])) : 800, height: vb ? Math.ceil(Number(vb[4])) : 600, family, diagramType, edges };
 }
 
 export function SketchView(props: RendererProps) {
@@ -35,14 +41,15 @@ export function SketchView(props: RendererProps) {
   const latest = useRef(props);
   latest.current = props;
 
+  const withEdges = (doc.edges?.length ?? 0) > 0;
   useEffect(() => {
     let live = true;
-    renderSketch(source, dark).then(
+    renderSketch(source, dark, withEdges).then(
       (rendered) => live && setState({ rendered }),
       (e: unknown) => live && setState({ error: String((e as Error)?.message ?? e) }),
     );
     return () => { live = false; };
-  }, [source, dark]);
+  }, [source, dark, withEdges]);
 
   const rendered = state.rendered;
   useLayoutEffect(() => {
@@ -52,6 +59,7 @@ export function SketchView(props: RendererProps) {
     if (!rendered.family) return;
     const p = latest.current;
     bindNodes(el, { family: rendered.family, nodes: doc.nodes ?? {}, ctx: p.ctx, docs: p.docs, onElement: (ref) => latest.current.onActivate(ref), onAnchor: openLink });
+    bindEdges(el, { edges: rendered.edges, mappings: doc.edges ?? [], ctx: p.ctx, onAnchor: openLink });
   }, [rendered, doc, props.ctx, props.docs]);
 
   if (state.error) {
@@ -66,7 +74,7 @@ export function SketchView(props: RendererProps) {
     );
   }
   if (!rendered) return <div className="atlas-stage flex h-full items-center justify-center text-sm text-muted-foreground">Drawing…</div>;
-  const unsupported = !rendered.family && Object.keys(doc.nodes ?? {}).length > 0;
+  const unsupported = !rendered.family && (Object.keys(doc.nodes ?? {}).length > 0 || (doc.edges?.length ?? 0) > 0);
   return (
     <div className="relative h-full">
       {unsupported && (

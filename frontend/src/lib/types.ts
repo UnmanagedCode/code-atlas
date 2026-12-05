@@ -20,11 +20,12 @@ export interface MapDoc extends ViewBase { tier: 'schema'; type: 'map'; nodes: s
 export interface FragmentElse { at: number; label: string }
 export interface Fragment { kind: 'alt' | 'opt' | 'loop'; label: string; first: number; last: number; else?: FragmentElse[] }
 export interface FlowDoc extends ViewBase { tier: 'schema'; type: 'flow'; style?: 'sequence' | 'swimlane'; participants: string[]; steps: Step[]; fragments?: Fragment[] }
-export interface SketchDoc extends ViewBase { tier: 'sketch'; nodes: Record<string, { element?: string; anchor?: Anchor }> }
+export interface SketchEdge { from: string; to: string; label?: string; anchor: Anchor }
+export interface SketchDoc extends ViewBase { tier: 'sketch'; nodes: Record<string, { element?: string; anchor?: Anchor }>; edges?: SketchEdge[] }
 export interface CanvasDoc extends ViewBase { tier: 'canvas' }
 export type ViewDoc = MapDoc | FlowDoc | SketchDoc | CanvasDoc;
 
-export interface AnchorOwner { element?: string; view?: string; step?: number; node?: string }
+export interface AnchorOwner { element?: string; view?: string; step?: number; node?: string; edge?: number }
 /** What changed in a `changed` anchor since its stamp (docs/protocol.md → Shapes). */
 export interface AnchorChange { added: number; removed: number; lines: number; in: string[]; diff: string; truncated: boolean }
 export interface AnchorStatus { ref: string; owner: AnchorOwner; status: Status; line: number | null; endLine: number | null; editorLink: string | null; reason: string | null; change: AnchorChange | null }

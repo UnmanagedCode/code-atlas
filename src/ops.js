@@ -13,7 +13,7 @@ import path from 'node:path';
 import { ATLAS_SCOPES, FORMAT_VERSION, BLOB_RE, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
 import { isError, problem, problemKey, validateAtlas, viewProblems } from './model/validate.js';
 import { Refusal } from './refusals.js';
-import { parseSketch, sketchProblems } from './sketch/parse.js';
+import { mapsEdges, parseSketch, sketchEdgeProblems, sketchProblems } from './sketch/parse.js';
 import { execStore } from './store/execStore.js';
 import { capFor, elementFile, fromFiles, serialize, sourceFile, viewFile } from './store/files.js';
 import { fsStore } from './store/fsStore.js';
@@ -413,8 +413,10 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const ext = SOURCE_EXT[view.tier];
     if (ext && typeof args.source !== 'string') throw invalid(`a ${view.tier} view needs its source (${view.tier === 'sketch' ? 'Mermaid' : 'HTML'}) in source`);
     if (!ext && args.source !== undefined) throw invalid(TIERS.includes(view.tier) ? 'a schema view takes no source' : 'source is only for sketch and canvas views');
+    let parsed = null;
     if (view.tier === 'sketch') {
-      const r = await parseSketch(args.source);
+      const r = await parseSketch(args.source, { edges: mapsEdges(view) });
+      parsed = r;
       if (!r.ok) throw new Refusal('SKETCH_PARSE_ERROR', `sketch '${view.id}': Mermaid cannot parse the source: ${r.message}`);
     }
     const ctx = await open(args, caller);
@@ -449,6 +451,8 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const srcRel = sourceFile(id, doc.tier);
     next.problems.push(...tooLarge(viewFile(id), jsonText), ...(srcRel ? tooLarge(srcRel, args.source) : []));
     next.views.set(id, { file: viewFile(id), doc, source: srcRel ? args.source : null, sourceFile: srcRel });
+    // validateAtlas never holds the edge problems (they need the parse), so a put always refuses them, as it does a source that does not parse.
+    if (parsed) next.problems.push(...sketchEdgeProblems(viewFile(id), doc, args.source, parsed));
     await refuseNewErrors(ctx, next);
     const anchors = anchorResolver(ctx);
     for (const va of viewAnchors(doc, args.source)) if (va.anchor) anchors.addUse(va.anchor, va.owner, va.hash, va.blob);

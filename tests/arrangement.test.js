@@ -73,3 +73,12 @@ test('a sketch node named hash or blob is material: remapping it changes the has
     assert.notEqual(h(sketch('b'), SRC), h(sketch('a'), SRC), id);
   }
 });
+
+test('sketch edges are material; an edge anchor\'s hash and blob are not', () => {
+  const edge = (a) => ({ ...SKETCH, edges: [{ from: 'A', to: 'B', anchor: a }] });
+  const base = edge({ path: 'src/b.js', symbol: 'go' });
+  assert.notEqual(h(base, SRC), h(SKETCH, SRC), 'mapping an edge changes the arrangement');
+  assert.equal(h(edge({ path: 'src/b.js', symbol: 'go', hash: HASH, blob: BLOB }), SRC), h(base, SRC));
+  assert.notEqual(h(edge({ path: 'src/b.js', symbol: 'other' }), SRC), h(base, SRC));
+  assert.notEqual(h({ ...base, edges: [{ ...base.edges[0], label: 'x' }] }, SRC), h(base, SRC));
+});

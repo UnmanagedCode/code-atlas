@@ -40,6 +40,9 @@ export const PROBLEM_CODES = {
   SOURCE_MISSING: 'error',
   SOURCE_UNEXPECTED: 'warning',
   SKETCH_NODE_ABSENT: 'error',
+  SKETCH_EDGE_ABSENT: 'error',
+  SKETCH_EDGE_AMBIGUOUS: 'error',
+  SKETCH_EDGE_UNSUPPORTED: 'error',
   SKETCH_CLICK_DIRECTIVE: 'error',
 };
 
@@ -223,6 +226,35 @@ function checkFlow(c, v, ctx) {
 
 const tokenIn = (source, id) => new RegExp(`(^|[^A-Za-z0-9_])${id}(?![A-Za-z0-9_])`, 'm').test(source);
 
+// An edge mapping's label: the edge's text as plain words. A '<' reads differently in the backend's DOM and the browser's.
+const labelOk = (l) => typeof l === 'string' && l.trim() !== '' && l.length <= LABEL_MAX && !l.includes('<');
+
+/** Whether an `edges` entry passes the from, to and label checks, so the source-matching check can run on it. */
+export function edgeMappingOk(e, source) {
+  if (!isObj(e)) return false;
+  for (const end of [e.from, e.to]) {
+    if (typeof end !== 'string' || !MERMAID_ID_RE.test(end) || (typeof source === 'string' && !tokenIn(source, end))) return false;
+  }
+  return e.label === undefined || labelOk(e.label);
+}
+
+function checkSketchEdges(c, v, source, ctx) {
+  c.list(v, 'edges', '$').forEach((e, i) => {
+    const ep = `$.edges[${i}]`;
+    if (!isObj(e)) { c.add('FIELD_INVALID', ep, 'an edge mapping must be {from, to, label?, anchor}'); return; }
+    c.keys(e, CANONICAL_KEYS.sketchEdge, ep);
+    for (const end of ['from', 'to']) {
+      const id = e[end];
+      if (id === undefined) { c.add('FIELD_REQUIRED', `${ep}.${end}`, `'${end}' is required`); continue; }
+      if (typeof id !== 'string' || !MERMAID_ID_RE.test(id)) c.add('ID_INVALID', `${ep}.${end}`, `'${id}' is not a mappable Mermaid node id (letters, digits, _); an edge from or to [*] can't be anchored`);
+      else if (typeof source === 'string' && !tokenIn(source, id)) c.add('SKETCH_NODE_ABSENT', `${ep}.${end}`, `node '${id}' does not appear in the Mermaid source`);
+    }
+    if (e.label !== undefined && !labelOk(e.label)) c.add('FIELD_INVALID', `${ep}.label`, "'label' must be the edge's text: non-empty plain words, no '<' (leave it out when this is the only edge between the two nodes)");
+    if (e.anchor === undefined) c.add('FIELD_REQUIRED', `${ep}.anchor`, "'anchor' is required");
+    else checkAnchor(c, e.anchor, `${ep}.anchor`, ctx.scope);
+  });
+}
+
 function checkSketch(c, v, source, ctx, sc) {
   const nodes = v.nodes;
   if (nodes === undefined) c.add('FIELD_REQUIRED', '$.nodes', "'nodes' is required (an object; may be empty)");
@@ -242,6 +274,7 @@ function checkSketch(c, v, source, ctx, sc) {
       else checkAnchor(c, m.anchor, `${np}.anchor`, ctx.scope);
     }
   }
+  checkSketchEdges(c, v, source, ctx);
   if (typeof source === 'string') {
     source.split('\n').forEach((line, i) => {
       if (/^\s*click\s/.test(line)) sc.add('SKETCH_CLICK_DIRECTIVE', `line ${i + 1}`, 'click directives are not allowed: map the node in the view instead');

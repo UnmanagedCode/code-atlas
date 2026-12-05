@@ -100,7 +100,8 @@ const canonView = (v) => order(v, CANONICAL_KEYS.view, {
   verifiedAt: (va) => order(va, CANONICAL_KEYS.verifiedAt),
   nodes: (n) => (Array.isArray(n) ? n : sortedMap((m) => order(m, CANONICAL_KEYS.sketchNode, { anchor }))(n)),
   groups: each(group),
-  edges: each((e) => order(e, CANONICAL_KEYS.edge)),
+  // A sketch's edges map anchors; a map's are plain.
+  edges: each((e) => (v.tier === 'sketch' ? order(e, CANONICAL_KEYS.sketchEdge, { anchor }) : order(e, CANONICAL_KEYS.edge))),
   steps: each((s) => order(s, CANONICAL_KEYS.step, { anchor })),
   fragments: each((f) => order(f, CANONICAL_KEYS.fragment, { else: each((e) => order(e, CANONICAL_KEYS.fragmentElse)) })),
   anchorHashes: sortedMap((h) => h),
