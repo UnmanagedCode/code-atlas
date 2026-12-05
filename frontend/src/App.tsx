@@ -12,7 +12,8 @@ import type { Nav } from '@/lib/activate';
 import { viewContext } from '@/lib/context';
 import { atlasName, staleCount, tierKey } from '@/lib/derive';
 import { installHost } from '@/lib/host';
-import { navigate, parseRoute, routeOf, targetKey, targetOf, useRoute } from '@/lib/route';
+import { buildSearch, navigate, parseRoute, parseTargetKey, routeOf, targetKey, targetOf, useRoute } from '@/lib/route';
+import { crumbsFor } from '@/lib/trail';
 import type { Target } from '@/lib/types';
 import { AtlasOverview } from '@/pages/AtlasOverview';
 import { ElementPage } from '@/pages/ElementPage';
@@ -51,6 +52,14 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
     nav,
     subscribe: store.onUpdate,
   }), [store]);
+  // Crumb titles of the trail's other atlases come from their reads.
+  const trailAtlases = [...new Set((route.trail ?? []).map((s) => s.atlas))].filter((k) => k !== tk).join('\n');
+  useEffect(() => {
+    for (const k of trailAtlases.split('\n')) {
+      const t = k && parseTargetKey(k);
+      if (t) store.probe(t);
+    }
+  }, [trailAtlases, store]);
   // A worktree target opens its project's row.
   useEffect(() => {
     if (target?.scope === 'project' && target.worktree && !state.expanded[target.project] && state.atlases.data) store.setExpanded(target.project, true);
@@ -59,7 +68,6 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
   const read = tk ? state.reads[tk] : undefined;
   const check = tk ? state.checks[tk]?.data : undefined;
   const viewSummary = route.view ? read?.data?.views.find((v) => v.id === route.view) : undefined;
-  const viewReply = target && route.view ? state.views[viewKey(target, route.view)]?.data : undefined;
 
   const recheck = async () => {
     if (!target) return;
@@ -67,16 +75,15 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
     try { await store.recheck(target, route.view); } finally { setRechecking(false); }
   };
 
-  const crumbs: Crumb[] = [];
-  if (target) {
-    if (target.scope === 'project' && target.worktree) crumbs.push({ label: target.project, onClick: () => nav.go({ project: target.project }) });
-    crumbs.push({ label: atlasName(target), onClick: () => nav.go(routeOf(target)) });
-    if (route.view) crumbs.push({ label: viewReply?.view?.title ?? viewSummary?.title ?? route.view });
-    else if (route.el) crumbs.push({ label: read?.data?.elements.find((e) => e.id === route.el)?.name ?? route.el });
-  }
+  const crumbs: Crumb[] = crumbsFor(route, {
+    atlas: atlasName,
+    view: (t, v) => state.views[viewKey(t, v)]?.data?.view?.title ?? state.reads[targetKey(t)]?.data?.views.find((x) => x.id === v)?.title ?? v,
+    element: (ref) => read?.data?.elements.find((e) => e.id === ref)?.name ?? ref,
+  }).map((c) => ({ label: c.label, lead: c.lead, onClick: c.to && (() => nav.go(c.to!)) }));
   const tier = viewSummary ? tierKey(viewSummary) : null;
 
-  const ctx: AppCtx = useMemo(() => ({ route, target, nav, state, store }), [route.atlas, route.project, route.worktree, route.view, route.el, route.focus, state, store]); // eslint-disable-line react-hooks/exhaustive-deps
+  const search = buildSearch(route);
+  const ctx: AppCtx = useMemo(() => ({ route, target, nav, state, store }), [search, state, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectTarget = (t: Target) => {
     nav.go(routeOf(t));

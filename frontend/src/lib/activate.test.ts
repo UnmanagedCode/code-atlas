@@ -25,13 +25,19 @@ describe('activateElement', () => {
   it('drills within the atlas', () => {
     const { nav: n, go } = nav({ project: 'shop', worktree: 'wt', view: 'top' });
     activateElement('inner', ctx, n);
-    expect(go).toHaveBeenCalledWith({ project: 'shop', worktree: 'wt', view: 'deep' });
+    expect(go).toHaveBeenCalledWith({ project: 'shop', worktree: 'wt', view: 'deep', trail: [{ atlas: 'p:shop/wt', view: 'top' }] });
+  });
+
+  it('a drill does not carry the selection or focus into the drilled route, and extends an existing trail', () => {
+    const { nav: n, go } = nav({ project: 'shop', view: 'top', el: 'inner', focus: true, trail: [{ atlas: 'p:shop', view: 'root' }] });
+    activateElement('inner', ctx, n);
+    expect(go).toHaveBeenCalledWith({ project: 'shop', view: 'deep', trail: [{ atlas: 'p:shop', view: 'root' }, { atlas: 'p:shop', view: 'top' }] });
   });
 
   it('drills into a project:id element\'s own project', () => {
     const { nav: n, go } = nav({ atlas: 'cross', view: 'land' });
     activateElement('far', ctx, n);
-    expect(go).toHaveBeenCalledWith({ project: 'shop', view: 'deep' });
+    expect(go).toHaveBeenCalledWith({ project: 'shop', view: 'deep', trail: [{ atlas: 'cross', view: 'land' }] });
   });
 
   it('opens the primary anchor through a transient link, then selects the element', () => {
@@ -54,6 +60,18 @@ describe('activateElement', () => {
     activateElement('bare', ctx, n);
     expect(go).toHaveBeenCalledTimes(1);
     expect(go).toHaveBeenCalledWith({ project: 'shop', view: 'top', el: 'bare' });
+  });
+});
+
+describe('the trail follows the route', () => {
+  it('selecting and toggling focus keep the trail', () => {
+    const trail = [{ atlas: 'p:shop', view: 'root' }];
+    const { nav: n, go } = nav({ project: 'shop', view: 'top', trail });
+    select('code', n);
+    expect(go).toHaveBeenLastCalledWith({ project: 'shop', view: 'top', trail, el: 'code', focus: undefined });
+    const f = nav({ project: 'shop', view: 'top', el: 'code', trail });
+    setFocus(true, f.nav);
+    expect(f.go).toHaveBeenLastCalledWith({ project: 'shop', view: 'top', el: 'code', trail, focus: true });
   });
 });
 

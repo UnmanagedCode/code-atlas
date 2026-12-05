@@ -87,6 +87,14 @@ describe('map focus, rendered', () => {
     expect(location.search).toContain('el=api');
   });
 
+  it('dropping focus on a cramped stage keeps the drill trail', async () => {
+    stage = CRAMPED;
+    history.replaceState(null, '', '/?project=shop&view=map&trail=flow&el=api&focus=1');
+    render(<App store={new AtlasStore()} />);
+    await waitFor(() => expect(location.search).not.toContain('focus'));
+    expect(location.search).toBe('?project=shop&view=map&trail=flow&el=api');
+  });
+
   it('shrinking the stage below the minimum while focus is on exits focus cleanly, and growing it back does not re-enter', async () => {
     history.replaceState(null, '', '/?project=shop&view=map&el=api&focus=1');
     render(<App store={new AtlasStore()} />);

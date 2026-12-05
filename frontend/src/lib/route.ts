@@ -1,16 +1,40 @@
 // The viewer's state is its own query string (docs/protocol.md → Deep links): `atlas=cross` | `project` [+ `worktree`],
-// then `view`, then `el`. Written with pushState (cc's bridge demotes it to replaceState); read on load and on popstate,
+// then `view`, then the drill `trail` (one param per ancestor), then `el`, then `focus`. Written with pushState (cc's bridge demotes it to replaceState); read on load and on popstate,
 // which is how cc's `navigate` arrives. The hash is never touched.
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Target } from './types';
 
-/** `focus`: the map shows only `el` and its neighbours; it is meaningful (and kept) only with `el`. */
-export interface Route { atlas?: 'cross'; project?: string; worktree?: string; view?: string; el?: string; focus?: true }
+/** A view in an atlas (`atlas` is a `targetKey`): one level of the drill trail. */
+export interface Step { atlas: string; view: string }
+
+/**
+ * `focus`: the map shows only `el` and its neighbours; it is meaningful (and kept) only with `el`.
+ * `trail`: the drill ancestors of `view`, root first; unique, never containing the current view, kept only with `view`.
+ */
+export interface Route { atlas?: 'cross'; project?: string; worktree?: string; view?: string; trail?: Step[]; el?: string; focus?: true }
 
 const val = (p: URLSearchParams, k: string) => {
   const v = p.get(k);
   return v === null || v === '' ? undefined : v;
 };
+
+/** `path` with `s` visited: a step already on the path cuts the path back to it, else `s` is appended. */
+export function visit(path: Step[], s: Step): Step[] {
+  const i = path.findIndex((x) => x.atlas === s.atlas && x.view === s.view);
+  return i < 0 ? [...path, s] : path.slice(0, i + 1);
+}
+
+/** The inverse of `targetKey`; null for anything it does not produce. */
+export function parseTargetKey(key: string): Target | null {
+  if (key === 'cross') return { scope: 'cross' };
+  if (!key.startsWith('p:')) return null;
+  const rest = key.slice(2);
+  const slash = rest.indexOf('/');
+  const project = slash < 0 ? rest : rest.slice(0, slash);
+  const worktree = slash < 0 ? null : rest.slice(slash + 1);
+  if (!project || worktree === '') return null;
+  return { scope: 'project', project, worktree };
+}
 
 /** The route a query string names; unknown keys and an `atlas` other than `cross` are ignored. */
 export function parseRoute(search: string): Route {
@@ -26,7 +50,19 @@ export function parseRoute(search: string): Route {
     }
   }
   const view = val(p, 'view');
-  if (view && (r.atlas || r.project)) r.view = view;
+  if (view && (r.atlas || r.project)) {
+    r.view = view;
+    const own = targetKey(targetOf(r)!);
+    let path: Step[] = [];
+    for (const entry of p.getAll('trail')) {
+      const at = entry.indexOf('@');
+      const v = at < 0 ? entry : entry.slice(0, at);
+      const key = at < 0 ? own : entry.slice(at + 1);
+      if (v && parseTargetKey(key)) path = visit(path, { atlas: key, view: v });
+    }
+    const trail = visit(path, { atlas: own, view }).slice(0, -1);
+    if (trail.length) r.trail = trail;
+  }
   const el = val(p, 'el');
   if (el && (r.atlas || r.project)) r.el = el;
   if (r.el && p.get('focus') === '1') r.focus = true;
@@ -42,7 +78,11 @@ export function buildSearch(r: Route): string {
     if (r.worktree) p.set('worktree', r.worktree);
   }
   if (r.atlas || r.project) {
-    if (r.view) p.set('view', r.view);
+    if (r.view) {
+      p.set('view', r.view);
+      const own = targetKey(targetOf(r)!);
+      for (const t of r.trail ?? []) p.append('trail', t.atlas === own ? t.view : `${t.view}@${t.atlas}`);
+    }
     if (r.el) p.set('el', r.el);
     if (r.el && r.focus) p.set('focus', '1');
   }
@@ -85,6 +125,16 @@ export function routeOf(t: Target): Route {
 /** A stable key for an atlas: `cross`, `p:<project>` or `p:<project>/<worktree>`. */
 export function targetKey(t: Target): string {
   return t.scope === 'cross' ? 'cross' : `p:${t.project}${t.worktree ? `/${t.worktree}` : ''}`;
+}
+
+/** `to`, reached by drilling from `from`: its trail is `from`'s plus `from`'s own view, cut back if `to` is an ancestor. */
+export function drillTo(from: Route, to: Route): Route {
+  const f = targetOf(from);
+  const t = targetOf(to);
+  if (!f || !t || !from.view || !to.view) return to;
+  const path = [...(from.trail ?? []), { atlas: targetKey(f), view: from.view }];
+  const trail = visit(path, { atlas: targetKey(t), view: to.view }).slice(0, -1);
+  return trail.length ? { ...to, trail } : to;
 }
 
 const listeners = new Set<() => void>();
