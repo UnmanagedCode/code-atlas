@@ -160,7 +160,7 @@ The viewer's state is its **own location inside the plugin frame**: the query st
 | `atlas=cross` | the cross-project atlas (instead of `project`) |
 | `view` | the view shown |
 | `el` | the element ref selected in it |
-| `focus` | `1`: a map shows only `el` and its neighbours; ignored without `el` (and dropped when `el` is); also ignored, and removed from the URL in place, when the viewer's stage is smaller than `FOCUS_MIN_STAGE` (`renderers/map/focus.ts`) |
+| `focus` | `1`: a map shows only `el` and its neighbours; ignored without `el` (and dropped when `el` is); also ignored, and removed from the URL in place, when the viewer's stage is smaller than `FOCUS_MIN_STAGE` (`renderers/map/focus.ts`); a 0×0 stage measurement (cc hiding the keep-alive frame) does not count: `focus=1` survives a hide, and in a frame that boots hidden it is kept until the first visible measurement |
 
 - The viewer reads `location.search` on load and on `popstate`, and writes it with `history.pushState`, which cc's bridge demotes to `replaceState`; the bridge reports the route to cc.
 - Values are percent-encoded (`URLSearchParams`).

@@ -136,4 +136,14 @@ describe('map focus, rendered', () => {
     expect(location.search).not.toContain('focus');
     expect(screen.queryByRole('status')).toBeNull();
   });
+
+  it('a visible stage squeezed to zero height is a real resize, not a hide: focus exits', async () => {
+    history.replaceState(null, '', '/?project=shop&view=map&el=api&focus=1');
+    render(<App store={new AtlasStore()} />);
+    await waitFor(() => expect(nodes()).toEqual(['api', 'db']));
+    await resizeTo(ROOMY.width, 0);
+    await waitFor(() => expect(nodes()).toEqual(['api', 'db', 'queue']));
+    expect(location.search).not.toContain('focus');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });
