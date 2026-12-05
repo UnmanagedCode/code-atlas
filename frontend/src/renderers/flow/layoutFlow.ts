@@ -215,7 +215,7 @@ function swimlane(doc: FlowDoc): SwimlaneLayout {
   const edge = (LANE.PITCH - LANE.CARD_W) / 2 - 2;
   // Deeper boxes step in by less, so the deepest still clears its cards and the lane's padding.
   const steps = Math.max(1, nested - 1);
-  const inset = Math.min(FRAG.INSET, (edge - 1) / steps);
+  const inset = Math.min(FRAG.INSET, (edge - 2) / steps);
   const insetY = Math.min(3, ((LANE.H - LANE.CARD_H) / 2 - 2) / steps);
   const fragments: LaneFragment[] = [];
   for (const { index, f, depth } of kept) {

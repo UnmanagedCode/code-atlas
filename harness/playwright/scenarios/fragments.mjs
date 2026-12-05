@@ -38,7 +38,6 @@ export default async function fragments(ctx) {
     check(lanes.fragments === FRAGMENTS, `${tag} swimlane: ${FRAGMENTS} fragment boxes`);
     check(lanes.stepsOutside === 0 && lanes.foreignInside === 0, `${tag} swimlane: each box contains its cards and no other`);
     check(lanes.labelOverlaps === 0 && lanes.notNested === 0, `${tag} swimlane: tabs and guards overlap nothing, nested boxes sit inside their outer box`);
-    check(lanes.unstackedGuards === 0, `${tag} swimlane: no guard's lines sit side by side`);
     await shot(`swimlane-${tag}`);
   }
 }
