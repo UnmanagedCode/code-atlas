@@ -17,7 +17,9 @@ export interface Edge { from: string; to: string; label?: string; technology?: s
 export interface Step { from: string; to: string; label: string; kind?: 'sync' | 'async' | 'reply'; note?: string; anchor?: Anchor }
 interface ViewBase { id: string; title: string; description?: string; verifiedAt?: VerifiedAt }
 export interface MapDoc extends ViewBase { tier: 'schema'; type: 'map'; nodes: string[]; groups?: Group[]; edges?: Edge[] }
-export interface FlowDoc extends ViewBase { tier: 'schema'; type: 'flow'; style?: 'sequence' | 'swimlane'; participants: string[]; steps: Step[] }
+export interface FragmentElse { at: number; label: string }
+export interface Fragment { kind: 'alt' | 'opt' | 'loop'; label: string; first: number; last: number; else?: FragmentElse[] }
+export interface FlowDoc extends ViewBase { tier: 'schema'; type: 'flow'; style?: 'sequence' | 'swimlane'; participants: string[]; steps: Step[]; fragments?: Fragment[] }
 export interface SketchDoc extends ViewBase { tier: 'sketch'; nodes: Record<string, { element?: string; anchor?: Anchor }> }
 export interface CanvasDoc extends ViewBase { tier: 'canvas' }
 export type ViewDoc = MapDoc | FlowDoc | SketchDoc | CanvasDoc;

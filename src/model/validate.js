@@ -3,6 +3,7 @@ import {
   ANCHORS_MAX, DESCRIPTION_MAX, ELEMENTS_MAX, LABEL_MAX, NAME_MAX, TAG_MAX, TAGS_MAX, TITLE_MAX, VIEWS_MAX, VIEW_ITEMS_MAX,
 } from '../limits.js';
 import { parseAnchor } from './anchorString.js';
+import { analyzeFragments } from './fragments.js';
 import { parseRef, scanCanvas } from './refs.js';
 import {
   BLOB_RE, CANONICAL_KEYS, FLOW_STYLES, GROUP_KINDS, HASH_RE, KINDS, MERMAID_ID_RE, STEP_KINDS, TIERS, VIEW_COMMON_KEYS,
@@ -34,6 +35,7 @@ export const PROBLEM_CODES = {
   NOT_IN_VIEW: 'error',
   GROUP_OVERLAP: 'error',
   GROUP_DUPLICATE: 'error',
+  FRAGMENT_OVERLAP: 'error',
   DRILL_DANGLING: 'error',
   SOURCE_MISSING: 'error',
   SOURCE_UNEXPECTED: 'warning',
@@ -201,7 +203,8 @@ function checkMap(c, v, ctx) {
 function checkFlow(c, v, ctx) {
   c.oneOf(v, 'style', '$', FLOW_STYLES);
   const parts = checkShownList(c, c.list(v, 'participants', '$', { required: true }), '$.participants', ctx);
-  c.list(v, 'steps', '$', { required: true }).forEach((s, i) => {
+  const steps = c.list(v, 'steps', '$', { required: true });
+  steps.forEach((s, i) => {
     const sp = `$.steps[${i}]`;
     if (!isObj(s)) { c.add('FIELD_INVALID', sp, 'a step must be an object'); return; }
     c.keys(s, CANONICAL_KEYS.step, sp);
@@ -214,6 +217,8 @@ function checkFlow(c, v, ctx) {
     c.str(s, 'note', sp, { max: DESCRIPTION_MAX });
     if (s.anchor !== undefined) checkAnchor(c, s.anchor, `${sp}.anchor`, ctx.scope);
   });
+  const fragments = c.list(v, 'fragments', '$');
+  for (const p of analyzeFragments(fragments, steps.length).problems) c.add(p.code, p.path, p.message);
 }
 
 const tokenIn = (source, id) => new RegExp(`(^|[^A-Za-z0-9_])${id}(?![A-Za-z0-9_])`, 'm').test(source);

@@ -14,7 +14,7 @@ export const SYMBOL_MAX = 256;
 export const PROJECT_NAME_MAX = 100;
 export const ELEMENTS_MAX = 2000;
 export const VIEWS_MAX = 500;
-export const VIEW_ITEMS_MAX = 1000; // per list in a view: nodes, edges, group members, participants, steps, sketch nodes, canvas refs
+export const VIEW_ITEMS_MAX = 1000; // per list in a view: nodes, edges, group members, participants, steps, sketch nodes, fragments and a fragment's else entries, canvas refs
 
 // File sizes (bytes) a stored file may have; a larger one is a TOO_LARGE problem and is not parsed.
 export const ELEMENT_BYTES_MAX = 64 * 1024;

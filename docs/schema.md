@@ -49,8 +49,8 @@ An anchor names code by **path and symbol**, never by line.
 | `project` | string | a cc project name (`PROJECT_RE`, ≤ `PROJECT_NAME_MAX`). Absent = the atlas's own checkout. **Required in the cross-project atlas** (`ANCHOR_PROJECT_REQUIRED`) |
 | `path` | string | required; relative POSIX path (`anchorPathProblem`): no leading `/`, no `\`, no control characters, no empty, `.` or `..` segment, no `.git` segment in any letter case, ≤ `ANCHOR_PATH_MAX` |
 | `symbol` | string | dotted qualified name (`SYMBOL_RE`): each segment `#?[A-Za-z_$][\w$]*`, so a JS private member `Store.#cache` is allowed; ≤ `SYMBOL_MAX` |
-| `hash` | string | `HASH_RE`: a `v2:`-marked hash, or an unmarked old-scheme one ([anchors.md → Old-scheme hashes](anchors.md#old-scheme-hashes)). **Written only by `check {stamp: true}`**; tools refuse it as input |
-| `blob` | string | `BLOB_RE`: the git blob id of the stamped file, from which a later check recovers what changed ([anchors.md → What changed](anchors.md#what-changed)). Written only by stamp; tools refuse it as input |
+| `hash` | string | `HASH_RE`: a `v2:`-marked hash, or an unmarked old-scheme one ([anchors.md → Old-scheme hashes](anchors.md#old-scheme-hashes)). **Written only by `check {stamp: true}`**; the puts ignore it in their input |
+| `blob` | string | `BLOB_RE`: the git blob id of the stamped file, from which a later check recovers what changed ([anchors.md → What changed](anchors.md#what-changed)). Written only by stamp; the puts ignore it in their input |
 
 Qualified names per language: [anchors.md](anchors.md#qualified-names).
 
@@ -76,7 +76,7 @@ Common keys (`VIEW_COMMON_KEYS`):
 | `title` | string | required, non-empty, ≤ `TITLE_MAX` |
 | `description` | string | ≤ `DESCRIPTION_MAX` |
 | `tier` | string | required; one of `TIERS`: `schema`, `sketch`, `canvas` |
-| `verifiedAt` | `{commit: string\|null, at: string, dirty?: true, worktree?: string, arrangement?: string}` | exactly these keys; `arrangement` matches `ARRANGEMENT_RE`: the view's arrangement at the stamp ([anchors.md → Arrangement](anchors.md#arrangement)); `worktree` a non-empty string when present, naming the worktree that stamped a shared atlas; `at` an ISO 8601 date-time with seconds and a `Z` or `±hh:mm` offset (`ISO_TIME_RE`); `dirty` present only as `true`, when a stamped file had uncommitted changes at the stamp. Written by `check {stamp: true}`; the one other write is `arrangement`, which `put_view` records into a stamp that has none ([anchors.md → Arrangement](anchors.md#arrangement)); tools refuse it as input |
+| `verifiedAt` | `{commit: string\|null, at: string, dirty?: true, worktree?: string, arrangement?: string}` | exactly these keys; `arrangement` matches `ARRANGEMENT_RE`: the view's arrangement at the stamp ([anchors.md → Arrangement](anchors.md#arrangement)); `worktree` a non-empty string when present, naming the worktree that stamped a shared atlas; `at` an ISO 8601 date-time with seconds and a `Z` or `±hh:mm` offset (`ISO_TIME_RE`); `dirty` present only as `true`, when a stamped file had uncommitted changes at the stamp. Written by `check {stamp: true}`; the one other write is `arrangement`, which `put_view` records into a stamp that has none ([anchors.md → Arrangement](anchors.md#arrangement)); the puts ignore it in their input |
 
 Each tier (and schema `type`) adds its own keys (`VIEW_TIER_KEYS`); a key from another tier is `KEY_UNKNOWN`. Every list in a view is capped at `VIEW_ITEMS_MAX` (`COUNT_EXCEEDED`).
 
@@ -103,8 +103,16 @@ Edges are objects so that a provenance key (observed vs claimed) can be added la
 | `style` | string | one of `FLOW_STYLES` (`sequence`, the default, or `swimlane`) |
 | `participants` | ElementRef[] | required; lane order; known and listed once |
 | `steps` | Step[] | required; in order |
+| `fragments` | Fragment[] | optional; boxes steps that branch, repeat or run only sometimes (below) |
 
 Step: `{from, to, label, kind?, note?, anchor?}` (`CANONICAL_KEYS.step`). `from`/`to` are participants (`NOT_IN_VIEW`); `from == to` is a self-step. `label` is required. `kind` is one of `STEP_KINDS` (`sync`, `async`, `reply`). `anchor` is an Anchor: the code that performs the step.
+
+Fragment: `{kind, label, first, last, else?}` (`CANONICAL_KEYS.fragment`), checked by `analyzeFragments` (`src/model/fragments.js`), which the viewer's layout also uses to skip what cannot be drawn.
+- `kind` is one of `FRAGMENT_KINDS`: `alt` (alternatives), `opt` (runs only when `label` holds), `loop` (repeats while `label` holds). `label` is required: the condition.
+- `first` and `last` are 0-based indexes into `steps`, both inclusive, `0 ≤ first ≤ last < steps.length` (`FIELD_INVALID`). Inserting or removing a step shifts the ranges after it.
+- `else` (`[{at, label}]`, `CANONICAL_KEYS.fragmentElse`) is only for `alt`: each entry starts another branch at step `at`, with its own condition. Each `at` is after `first`, at most `last`, and after the one before.
+- Fragments nest or lie apart; a partial overlap is `FRAGMENT_OVERLAP` on the later one, as is a fragment crossing an enclosing alt's `else`. Of two equal ranges the earlier in the list is the outer.
+- Fragments are part of a flow's arrangement: changing them makes a stamped flow `rearranged`.
 
 ### Sketch tier — Mermaid
 
@@ -166,6 +174,7 @@ Project names cannot contain `:`, so `<project>:<id>` parses unambiguously (`par
 | `NOT_IN_VIEW` | error | an edge endpoint, step endpoint or group member that is not a node/participant of the view |
 | `GROUP_OVERLAP` | error | a node in more than one group |
 | `GROUP_DUPLICATE` | error | a group id used twice in a view |
+| `FRAGMENT_OVERLAP` | error | two fragments that partly overlap, or a fragment that crosses an enclosing alt's `else` |
 | `DRILL_DANGLING` | error | `drill` names no view |
 | `SOURCE_MISSING` | error | a sketch or canvas view without its source file |
 | `SOURCE_UNEXPECTED` | warning | a source file the view's tier does not use; ignored |

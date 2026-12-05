@@ -6,7 +6,7 @@ import { STATUS_ORDER, VIEW_STATUSES } from '../src/anchors/drift.js';
 import { createTools } from '../src/mcp/tools.js';
 import { formatAnchor } from '../src/model/anchorString.js';
 import { parseRef } from '../src/model/refs.js';
-import { ATLAS_SCOPES, CANONICAL_KEYS, FLOW_STYLES, GROUP_KINDS, KINDS, MODES, PROJECT_RE, STEP_KINDS, TIERS, VIEW_TYPES } from '../src/model/schema.js';
+import { ATLAS_SCOPES, CANONICAL_KEYS, FLOW_STYLES, FRAGMENT_KINDS, GROUP_KINDS, KINDS, MODES, PROJECT_RE, STEP_KINDS, TIERS, VIEW_TYPES } from '../src/model/schema.js';
 import { checkSchema } from './_jsonSchemaSubset.js';
 
 // cc loads the manifest only if it stays inside what src/plugins/manifest.ts accepts.
@@ -244,8 +244,9 @@ test('put_view carries every tier, type and the shape of each view key', () => {
   for (const v of [...TIERS, ...VIEW_TYPES]) assert.ok(t.description.includes(`\`${v}\``), v);
   const d = t.inputSchema.properties.view.description;
   const w = words(d);
-  for (const k of [...CANONICAL_KEYS.group, ...CANONICAL_KEYS.edge, ...CANONICAL_KEYS.step, ...CANONICAL_KEYS.sketchNode]) assert.ok(w.has(k), k);
+  for (const k of [...CANONICAL_KEYS.group, ...CANONICAL_KEYS.edge, ...CANONICAL_KEYS.step, ...CANONICAL_KEYS.fragment, ...CANONICAL_KEYS.fragmentElse, ...CANONICAL_KEYS.sketchNode]) assert.ok(w.has(k), k);
   for (const list of [GROUP_KINDS, STEP_KINDS, FLOW_STYLES]) assert.match(d, new RegExp(joined(list)), list.join('|'));
+  for (const k of FRAGMENT_KINDS) assert.ok(d.includes(`\`${k}\``), `fragment kind ${k}`);
 });
 
 test('put_view\'s source names real toolkit classes and every click-through family', () => {

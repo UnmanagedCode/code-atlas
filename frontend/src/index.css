@@ -127,6 +127,32 @@
     white-space: nowrap;
   }
   .atlas-flow-label .atlas-flow-note { display: block; color: var(--muted-foreground); font-style: italic; font-weight: 400; font-size: 11px; }
+  .atlas-flow-fragment-tab,
+  .atlas-flow-fragment-guard {
+    position: absolute;
+    color: var(--foreground);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    /* Over the box's pointer-events:none, so a cut label's title shows on hover; they cover only the header band and else rows. */
+    pointer-events: auto;
+  }
+  .atlas-flow-fragment-tab { display: flex; gap: 6px; align-items: flex-start; }
+  .atlas-flow-fragment-kind {
+    flex: none;
+    box-sizing: border-box;
+    padding: 0 4px;
+    border: 1px solid color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+    border-radius: 4px;
+    background: color-mix(in oklab, var(--muted) 70%, var(--background));
+    color: var(--muted-foreground);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    font-variant-caps: all-small-caps;
+    letter-spacing: 0.04em;
+    line-height: 14px;
+    text-align: center;
+  }
   .atlas-flow-card {
     position: absolute;
     box-sizing: border-box;

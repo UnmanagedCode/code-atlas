@@ -17,6 +17,14 @@ test('a hash matches ARRANGEMENT_RE', () => {
   for (const [v, s] of [[MAP], [FLOW], [SKETCH, SRC]]) assert.match(h(v, s), ARRANGEMENT_RE);
 });
 
+test('fragments are material: adding or changing one changes the hash', () => {
+  const frag = { kind: 'opt', label: 'x', first: 0, last: 0 };
+  const withFrag = { ...FLOW, fragments: [frag] };
+  assert.notEqual(h(withFrag), h(FLOW));
+  assert.notEqual(h({ ...FLOW, fragments: [{ ...frag, label: 'y' }] }), h(withFrag));
+  assert.notEqual(h({ ...FLOW, fragments: [{ ...frag, kind: 'loop' }] }), h(withFrag));
+});
+
 test('each IMMATERIAL_VIEW_KEYS key is ignored', () => {
   const extra = { id: 'other', title: 'T', description: 'D', style: 'swimlane', verifiedAt: { commit: null, at: '2026-01-01T00:00:00Z' }, anchorHashes: { 'x.js': HASH }, anchorBlobs: { 'x.js': BLOB } };
   assert.deepEqual([...IMMATERIAL_VIEW_KEYS].sort(), Object.keys(extra).sort());

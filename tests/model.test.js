@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { analyzeFragments } from '../src/model/fragments.js';
 import { PROBLEM_CODES, validateAtlas } from '../src/model/validate.js';
 import { fromFiles } from '../src/store/files.js';
 
@@ -182,4 +183,67 @@ test('cleanVerifiedAt keeps a v1 arrangement and rejects any other arrangement v
     expect({ 'views/map.json': { ...BASE['views/map.json'], verifiedAt: { ...base, arrangement: bad } } }, 'FIELD_INVALID', 'views/map.json', '$.verifiedAt');
   }
   assert.deepEqual(problems({ 'views/map.json': { ...BASE['views/map.json'], verifiedAt: { ...base, arrangement } } }), []);
+});
+
+// ── flow fragments ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+const STEPS = Array.from({ length: 8 }, (_, i) => ({ from: 'web', to: 'api', label: `s${i}` }));
+const flowWith = (fragments) => ({ 'views/flow.json': { ...BASE['views/flow.json'], steps: STEPS, fragments } });
+const fragProblems = (fragments) => problems(flowWith(fragments)).filter((p) => p.file === 'views/flow.json');
+
+test('flow fragments: a nested loop holding an alt with else is valid', () => {
+  assert.deepEqual(fragProblems([
+    { kind: 'loop', label: 'until done', first: 1, last: 6 },
+    { kind: 'alt', label: 'ok', first: 2, last: 5, else: [{ at: 4, label: 'declined' }, { at: 5, label: 'other' }] },
+    { kind: 'opt', label: 'receipt', first: 7, last: 7 },
+  ]), []);
+});
+
+test('a fragment range outside the steps, or first > last, is FIELD_INVALID at $.fragments[i].first', () => {
+  for (const f of [{ first: 3, last: 2 }, { first: -1, last: 2 }, { first: 0, last: 8 }, { first: 1.5, last: 2 }]) {
+    expect({ ...flowWith([{ kind: 'opt', label: 'x', ...f }]) }, 'FIELD_INVALID', 'views/flow.json', f.first >= 0 && f.first <= 7 && Number.isInteger(f.first) ? '$.fragments[0].last' : '$.fragments[0].first');
+  }
+  expect(flowWith([{ kind: 'opt', label: 'x', first: 3, last: 2 }]), 'FIELD_INVALID', 'views/flow.json', '$.fragments[0].last');
+});
+
+test('else on opt or loop is FIELD_INVALID', () => {
+  for (const kind of ['opt', 'loop']) expect(flowWith([{ kind, label: 'x', first: 0, last: 3, else: [{ at: 2, label: 'y' }] }]), 'FIELD_INVALID', 'views/flow.json', '$.fragments[0].else');
+});
+
+test('an else at outside (first, last], or not increasing, is FIELD_INVALID', () => {
+  const alt = (els) => flowWith([{ kind: 'alt', label: 'x', first: 2, last: 5, else: els }]);
+  expect(alt([{ at: 2, label: 'y' }]), 'FIELD_INVALID', 'views/flow.json', '$.fragments[0].else[0].at');
+  expect(alt([{ at: 6, label: 'y' }]), 'FIELD_INVALID', 'views/flow.json', '$.fragments[0].else[0].at');
+  expect(alt([{ at: 4, label: 'y' }, { at: 4, label: 'z' }]), 'FIELD_INVALID', 'views/flow.json', '$.fragments[0].else[1].at');
+  expect(alt([{ at: 4 }]), 'FIELD_REQUIRED', 'views/flow.json', '$.fragments[0].else[0].label');
+});
+
+test('partly overlapping fragments are FRAGMENT_OVERLAP on the later one', () => {
+  const ps = fragProblems([{ kind: 'opt', label: 'a', first: 1, last: 4 }, { kind: 'loop', label: 'b', first: 3, last: 6 }]);
+  assert.deepEqual(ps.map((p) => [p.code, p.path]), [['FRAGMENT_OVERLAP', '$.fragments[1]']]);
+  assert.equal(ps[0].severity, 'error');
+});
+
+test('a fragment crossing an enclosing alt\'s else is FRAGMENT_OVERLAP', () => {
+  const ps = fragProblems([{ kind: 'alt', label: 'a', first: 1, last: 6, else: [{ at: 4, label: 'b' }] }, { kind: 'opt', label: 'c', first: 3, last: 5 }]);
+  assert.deepEqual(ps.map((p) => [p.code, p.path]), [['FRAGMENT_OVERLAP', '$.fragments[1]']]);
+  assert.deepEqual(fragProblems([{ kind: 'alt', label: 'a', first: 1, last: 6, else: [{ at: 4, label: 'b' }] }, { kind: 'opt', label: 'c', first: 4, last: 5 }]), []);
+});
+
+test('equal ranges nest (list order is outer first)', () => {
+  assert.deepEqual(fragProblems([{ kind: 'loop', label: 'a', first: 2, last: 4 }, { kind: 'opt', label: 'b', first: 2, last: 4 }]), []);
+});
+
+test('fragments on a map view is KEY_UNKNOWN; an unknown fragment key is KEY_UNKNOWN; a missing label is FIELD_REQUIRED; an unknown kind is FIELD_INVALID', () => {
+  expect({ 'views/map.json': { ...BASE['views/map.json'], fragments: [] } }, 'KEY_UNKNOWN', 'views/map.json', '$.fragments');
+  expect(flowWith([{ kind: 'opt', label: 'x', first: 0, last: 1, colour: 'red' }]), 'KEY_UNKNOWN', 'views/flow.json', '$.fragments[0].colour');
+  expect(flowWith([{ kind: 'opt', first: 0, last: 1 }]), 'FIELD_REQUIRED', 'views/flow.json', '$.fragments[0].label');
+  expect(flowWith([{ kind: 'par', label: 'x', first: 0, last: 1 }]), 'FIELD_INVALID', 'views/flow.json', '$.fragments[0].kind');
+  expect(flowWith([null]), 'FIELD_INVALID', 'views/flow.json', '$.fragments[0]');
+});
+
+test('an alt with more else entries than VIEW_ITEMS_MAX is COUNT_EXCEEDED', () => {
+  const els = Array.from({ length: 1001 }, (_, i) => ({ at: i + 1, label: 'x' }));
+  const ps = analyzeFragments([{ kind: 'alt', label: 'a', first: 0, last: 1001, else: els }], 1002).problems;
+  assert.ok(ps.some((p) => p.code === 'COUNT_EXCEEDED' && p.path === '$.fragments[0].else'));
 });
