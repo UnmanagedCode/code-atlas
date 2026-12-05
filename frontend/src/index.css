@@ -113,7 +113,8 @@
   }
   .atlas-sketch-badge { overflow: visible; }
   /* Linked edges: a wide transparent hit stroke over the arrow; the visible path takes the hover and focus emphasis. */
-  .atlas-sketch .atlas-link .atlas-sketch-edge-hit { stroke: transparent !important; stroke-width: 12px !important; fill: none !important; pointer-events: stroke; }
+  /* Specific enough (0,4,1) to beat the link hover, focus and status stroke rules above, which would paint the hit path. */
+  .atlas-sketch .atlas-link.atlas-sketch-edge path.atlas-sketch-edge-hit { stroke: transparent !important; stroke-width: 12px !important; fill: none !important; pointer-events: stroke; }
   .atlas-sketch .atlas-sketch-edge:is(:hover, :focus-visible) path:not(.atlas-sketch-edge-hit) { stroke: var(--primary) !important; stroke-width: 2.5px !important; }
   .atlas-sketch .atlas-sketch-edge-label { cursor: pointer; }
   .atlas-sketch .atlas-sketch-edge-label:hover :is(span, p, text) { color: var(--primary); fill: var(--primary); }

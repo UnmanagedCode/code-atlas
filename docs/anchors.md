@@ -137,7 +137,7 @@ Limits:
 
 What a view shows, as a stamp records it: `arrangementHash(view, source)` (`src/model/arrangement.js`) = `v1:` + the first 16 hex characters of the sha256 of the view's material document and normalised source (`ARRANGEMENT_RE`). A stamp writes it as `verifiedAt.arrangement`. `ViewStatus.rearranged` is true when a stored `arrangement` differs from the current one: the view reads at best `unverified` until it is stamped again, and the text reply says `rearranged since verified <at>`.
 
-- **Material:** every key of the view document except `IMMATERIAL_VIEW_KEYS` (`id`, `title`, `description`, a flow's `style`, and the keys only a stamp writes: `verifiedAt`, `anchorHashes`, `anchorBlobs`), and except `hash` and `blob` at any depth below the top level (the anchors of steps and sketch nodes).
+- **Material:** every key of the view document except `IMMATERIAL_VIEW_KEYS` (`id`, `title`, `description`, a flow's `style`, and the keys only a stamp writes: `verifiedAt`, `anchorHashes`, `anchorBlobs`), and except `hash` and `blob` at any depth below the top level (the anchors of steps, sketch nodes and sketch edges).
 - **Source:** a sketch's or canvas's source counts, normalised as a file without a grammar ([Hash](#hash) steps 2–3: CRLF, trailing whitespace and blank lines are ignored, every other edit counts). A schema view's source is ignored.
 - **Order:** object key order is not material; array order is (a reordered `nodes`, `participants` or `steps` is a rearrangement).
 - **No stored positions:** maps and flows are laid out when drawn, so a flow's `style` is the only layout-only field of a schema view. Layout written inside a sketch or canvas source counts, since text cannot be split into layout and content.

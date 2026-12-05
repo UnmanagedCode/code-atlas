@@ -60,7 +60,8 @@ export default async function golden(ctx) {
 
   await app().getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Order states' }).click();
   await app().locator('.atlas-sketch svg').waitFor();
-  check(await app().locator('.atlas-sketch .atlas-link:not(.atlas-sketch-edge)').count() === 3, 'every mapped state is linked');
+  const stateLinks = await app().locator('.atlas-sketch .atlas-link:not(.atlas-sketch-edge)').count();
+  check(stateLinks === 3, `every mapped state is linked (${stateLinks})`);
   await shot('sketch-state');
 
   await app().getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Request path' }).click();

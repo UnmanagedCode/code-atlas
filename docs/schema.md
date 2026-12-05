@@ -123,7 +123,7 @@ Fragment: `{kind, label, first, last, else?}` (`CANONICAL_KEYS.fragment`), check
 - An `edges` mapping picks the edge of the source from `from` to `to` (with `label`, compared after collapsing whitespace; without one, the only such edge). Edges are listed from Mermaid's own edge list for the families in `EDGE_FAMILIES` (`src/sketch/families.js`: flowchart, state). The mapping is checked against the parsed source (`SKETCH_EDGE_*`, below). Edge anchors are material to the view's arrangement; their `hash` and `blob` are not.
 - Limitation: an edge from or to `[*]` can't be anchored (Mermaid reports those edges under synthetic nodes the source does not contain). Edges in other diagram types, an edge whose label holds `<` or a Mermaid entity code (it can be anchored only as the sole edge between its nodes), and two edges with the same nodes and text can't be anchored either.
 - The source must parse with the viewer's Mermaid (`SKETCH_PARSE_ERROR`); `put_view` refuses one that does not, with Mermaid's message.
-- A source line starting with `click` is refused (`SKETCH_CLICK_DIRECTIVE`): the `nodes` table is the only source of click-through.
+- A source line starting with `click` is refused (`SKETCH_CLICK_DIRECTIVE`): the `nodes` and `edges` tables are the only source of click-through.
 
 ### Canvas tier — free HTML
 

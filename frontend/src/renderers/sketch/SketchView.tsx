@@ -1,5 +1,5 @@
 // Sketch views: Mermaid at securityLevel 'loose', theme 'base', themed from cc's tokens; click-through only from the
-// view's `nodes` table. The rendered SVG is the viewer's one innerHTML (trusted, docs/security.md).
+// view's `nodes` and `edges` tables. The rendered SVG is the viewer's one innerHTML (trusted, docs/security.md).
 import { Info, OctagonAlert } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ZoomStage } from '@/components/ZoomStage';

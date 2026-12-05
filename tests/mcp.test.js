@@ -1192,3 +1192,22 @@ test('a missing edge anchor refuses the stamp, its cause naming "edge <i> of <vi
   assert.ok(r.details.causes.some((c) => c.view === 'st' && c.anchors.some((a) => /\(edge 1 of st\)$/.test(a))), JSON.stringify(r.details.causes));
   assert.ok(!fs.readFileSync(path.join(repo, '.atlas/views/st.json'), 'utf8').includes('verifiedAt'));
 });
+
+test('a sketch edge that fails the static checks yields exactly its static problem, never also SKETCH_EDGE_ABSENT', async (t) => {
+  const { repo, call } = await setup(t);
+  const anchor = STATE.edges[0].anchor;
+  const bad = [
+    [{ to: 'Busy', anchor }, 'FIELD_REQUIRED', '$.edges[0].from'],
+    [{ from: 'Idle', to: 'Busy', label: 'a < b', anchor }, 'FIELD_INVALID', '$.edges[0].label'],
+  ];
+  for (const [edge, code, at] of bad) {
+    const r = await call('put_view', { view: { ...STATE, edges: [edge] }, source: EDGE_STATE_SRC });
+    assert.equal(r.code, 'ATLAS_INVALID', code);
+    assert.deepEqual(r.details.problems.map((p) => [p.code, p.path]), [[code, at]], 'one mistake, one problem');
+  }
+  // The same through check, for a stored view.
+  write(repo, '.atlas/views/st.json', JSON.stringify({ ...STATE, edges: [bad[1][0]] }));
+  write(repo, '.atlas/views/st.mmd', EDGE_STATE_SRC);
+  const v = (await call('check', { views: ['st'] })).views[0];
+  assert.deepEqual(v.problems.map((p) => [p.code, p.path]), [['FIELD_INVALID', '$.edges[0].label']]);
+});
