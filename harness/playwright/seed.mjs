@@ -78,6 +78,32 @@ const CHECKOUT_FLOW = {
   ],
 };
 
+// A flow with fragments: a retry loop holding an alt with an else, and an opt on one step. A long guard exercises wrapping.
+const CHECKOUT_RETRY = {
+  id: 'checkout-retry', title: 'Checkout with retries', tier: 'schema', type: 'flow', style: 'sequence',
+  description: 'The charge is retried until it succeeds or three tries have failed.',
+  participants: ['web', 'api', 'orders', 'payments', 'stripe', 'orders-db', 'events'],
+  steps: [
+    { from: 'web', to: 'api', label: 'POST /orders', anchor: a('api/server.js', 'OrderController.create') },
+    { from: 'api', to: 'orders', label: 'validateOrder()', anchor: a('api/orders.js', 'validateOrder') },
+    { from: 'orders', to: 'payments', label: 'charge()', anchor: a('api/payments.js', 'charge') },
+    { from: 'payments', to: 'stripe', label: 'create PaymentIntent' },
+    { from: 'stripe', to: 'payments', label: 'succeeded', kind: 'reply' },
+    { from: 'payments', to: 'orders', label: 'receipt', kind: 'reply' },
+    { from: 'stripe', to: 'payments', label: 'card_declined', kind: 'reply' },
+    { from: 'payments', to: 'payments', label: 'wait and back off', note: 'doubles each try' },
+    { from: 'orders', to: 'orders-db', label: 'INSERT order', kind: 'async' },
+    { from: 'orders', to: 'events', label: 'publish OrderPlaced', kind: 'async' },
+    { from: 'api', to: 'web', label: '201 Created', kind: 'reply' },
+  ],
+  fragments: [
+    { kind: 'loop', label: 'until the charge succeeds or three tries have failed', first: 2, last: 7 },
+    { kind: 'alt', label: 'charge succeeded', first: 4, last: 7, else: [{ at: 6, label: 'card declined' }] },
+    { kind: 'opt', label: 'the shopper asked for a receipt mail', first: 9, last: 9 },
+  ],
+};
+const CHECKOUT_RETRY_LANES = { ...CHECKOUT_RETRY, id: 'checkout-retry-lanes', title: 'Checkout with retries (lanes)', style: 'swimlane' };
+
 const ORDER_SWIMLANE = {
   id: 'order-swimlane', title: 'Order fulfilment', tier: 'schema', type: 'flow', style: 'swimlane',
   description: 'Who does what once an order is placed.',
@@ -202,7 +228,7 @@ export async function seedWorld(dir) {
 
   // Elements first, then the views that show them, then the drill that needs its view.
   await ops.putElements({ ...shopArgs, elements: SHOP_ELEMENTS.map(({ drill, ...e }) => e) }, {});
-  for (const [view, source] of [[SYSTEM_MAP], [CHECKOUT_FLOW], [ORDER_SWIMLANE], [ORDER_STATES, ORDER_STATES_SRC], [REQUEST_PATH, REQUEST_PATH_SRC], [RELEASE_BOARD, RELEASE_BOARD_SRC]]) {
+  for (const [view, source] of [[SYSTEM_MAP], [CHECKOUT_FLOW], [CHECKOUT_RETRY], [CHECKOUT_RETRY_LANES], [ORDER_SWIMLANE], [ORDER_STATES, ORDER_STATES_SRC], [REQUEST_PATH, REQUEST_PATH_SRC], [RELEASE_BOARD, RELEASE_BOARD_SRC]]) {
     await ops.putView({ ...shopArgs, view, ...(source ? { source } : {}) }, {});
   }
   await ops.putElements({ ...shopArgs, elements: SHOP_ELEMENTS.filter((e) => e.drill) }, {});

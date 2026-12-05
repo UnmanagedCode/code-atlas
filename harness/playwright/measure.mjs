@@ -176,3 +176,53 @@ export function flowFit(frame) {
     };
   });
 }
+
+/**
+ * A flow's fragments as drawn. Each `[role="group"][aria-label*=" fragment: "]` names its steps (`steps a–b`, 1-based, as the
+ * circles are numbered). Counts: `stepsOutside` (steps of a group's range whose circle, label or card is not wholly in its
+ * box), `foreignInside` (steps outside the range that touch the box), `labelOverlaps` (header tabs and else guards over a
+ * step label, a card or each other) and `notNested` (a group whose range lies in another's, but whose box does not).
+ */
+export function fragmentMetrics(frame) {
+  return frame.evaluate(() => {
+    const rectOf = (e) => e.getBoundingClientRect();
+    const touches = (p, q) => p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1;
+    const within = (p, q) => p.left >= q.left - 1 && p.right <= q.right + 1 && p.top >= q.top - 1 && p.bottom <= q.bottom + 1;
+    const circles = [...document.querySelectorAll('svg circle[r="9"]')];
+    const stepBoxes = (k) => [
+      circles[k],
+      document.querySelector(`.atlas-flow-label[data-step="${k}"]`),
+      document.querySelector(`.atlas-flow-card[data-step="${k}"]`),
+    ].filter(Boolean).map(rectOf);
+    const total = Math.max(circles.length, ...[...document.querySelectorAll('[data-step]')].map((e) => Number(e.getAttribute('data-step')) + 1));
+    const groups = [...document.querySelectorAll('[role="group"][aria-label*=" fragment: "]')].map((e) => {
+      const m = /steps (\d+)–(\d+)$/.exec(e.getAttribute('aria-label') ?? '');
+      return { e, rect: rectOf(e), a: m ? Number(m[1]) - 1 : 0, b: m ? Number(m[2]) - 1 : 0 };
+    });
+    let stepsOutside = 0;
+    let foreignInside = 0;
+    for (const g of groups) {
+      for (let k = 0; k < total; k++) {
+        const boxes = stepBoxes(k);
+        if (k >= g.a && k <= g.b) stepsOutside += boxes.filter((r) => !within(r, g.rect)).length;
+        else foreignInside += boxes.filter((r) => touches(r, g.rect)).length;
+      }
+    }
+    const texts = [...document.querySelectorAll('.atlas-flow-fragment-tab, .atlas-flow-fragment-guard')].map(rectOf);
+    const others = [...document.querySelectorAll('.atlas-flow-label, .atlas-flow-card')].map(rectOf);
+    let labelOverlaps = 0;
+    texts.forEach((t, i) => {
+      labelOverlaps += others.filter((o) => touches(t, o)).length;
+      for (let j = i + 1; j < texts.length; j++) if (touches(t, texts[j])) labelOverlaps++;
+    });
+    let notNested = 0;
+    for (const x of groups) {
+      for (const y of groups) {
+        if (x === y || !(y.a >= x.a && y.b <= x.b)) continue;
+        const equal = x.a === y.a && x.b === y.b;
+        if (!within(y.rect, x.rect) && !(equal && within(x.rect, y.rect))) notNested++;
+      }
+    }
+    return { fragments: groups.length, stepsOutside, foreignInside, labelOverlaps, notNested };
+  });
+}

@@ -10,7 +10,7 @@ What code-atlas offers the agents who describe a codebase and the humans who rea
 | Tier | Use it for | The agent writes |
 |---|---|---|
 | schema, `map` | logical structure: what exists and what talks to what | nodes, groups (boundaries, layers), labelled edges |
-| schema, `flow` | a functional flow: who does what, in order | participants and ordered steps, each step optionally anchored |
+| schema, `flow` | a functional flow: who does what, in order | participants and ordered steps, each step optionally anchored; steps optionally boxed in alt/opt/loop fragments |
 | sketch | a picture Mermaid draws better (state machine, ER, timeline) | Mermaid source plus a table mapping its nodes to elements or anchors |
 | canvas | anything else | an HTML fragment using the toolkit's classes and `data-atlas-*` attributes |
 
@@ -68,7 +68,7 @@ Other statuses are not stale: `unverified` (an anchor with no stored hash, a vie
   - **map**: element boxes shaped by kind, laid out top-down, with boundary and layer groups and labelled edges; pan and zoom; hovering or selecting a node highlights its edges;
     - edge labels show only while zoomed in (`EDGE_LABEL_MIN_ZOOM`) or while one of the edge's nodes is hovered or selected, so a big map stays legible at fit;
     - **Focus on neighbours** (the stage controls' last button, enabled with an element selected; `focus=1` in the link) re-lays the map out as only the selected element, its neighbours and the edges to and from it, with wrapped labels, fitted beside the Inspector; a banner above the picture offers **Show whole map**, and selecting another element keeps the focus; the control is hidden, and a `focus=1` link shows the whole map, when the stage is smaller than `FOCUS_MIN_STAGE` (a window resized below it leaves focus);
-  - **flow**: a sequence diagram (lifelines, numbered arrows: solid filled = sync, solid open = async, dashed open = reply; notes; self-steps as loops; step labels wrap, never truncate, and their rows grow to fit) or swimlanes (a lane per participant, a card per step);
+  - **flow**: a sequence diagram (lifelines, numbered arrows: solid filled = sync, solid open = async, dashed open = reply; notes; self-steps as loops; step labels wrap, never truncate, and their rows grow to fit) or swimlanes (a lane per participant, a card per step). In both, fragments (`alt` with dashed `else` branches, `opt`, `loop`) are boxes with a header tab naming the kind and condition; nested ones stack. Swimlane fragment labels are one line, cut with the full text on hover;
   - **sketch**: the Mermaid diagram in cc's colours, mapped nodes clickable ([canvas.md → Sketches](canvas.md#sketches-mermaid));
   - **canvas**: the agent's HTML page, with the same boxes and badges.
 - **Loading:** a link to a view renders that view without waiting for the atlas list; the tree fills in once the shown atlas's read and view have loaded.

@@ -31,6 +31,13 @@ describe('schema-invalid views', () => {
     expect(screen.getByRole('link', { name: /Order API/ })).toBeTruthy();
   });
 
+  it('a flow with malformed fragments still renders its steps', () => {
+    const fragments = [null, { kind: 'opt', label: 'x', first: 4, last: 9 }, { kind: 'loop', first: 0, last: 0 }, { kind: 'alt', label: 'y', first: 0, last: 1, else: 'no' }];
+    render(<FlowView {...props({ id: 'v', title: 'Bad fragments', tier: 'schema', type: 'flow', participants: ['api'], steps: [{ from: 'api', to: 'api', label: 'still here' }], fragments }, [{ id: 'api', kind: 'service', name: 'Order API' }])} />);
+    expect(screen.getByText('still here')).toBeTruthy();
+    expect(screen.queryAllByRole('group', { name: /fragment/ })).toHaveLength(0);
+  });
+
   it('a flow with neither participants nor steps renders an empty stage', () => {
     render(<FlowView {...props({ id: 'v', title: 'Empty flow', tier: 'schema', type: 'flow' })} />);
     expect(screen.getByRole('region', { name: 'Empty flow: flow' })).toBeTruthy();

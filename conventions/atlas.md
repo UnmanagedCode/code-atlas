@@ -21,6 +21,7 @@ This project describes its architecture in a code atlas (`.atlas/`): elements an
 
 - Use the most structured tier that fits, and never bend content into one that doesn't. States as flow participants, or a sequence as map edges, are signs of a forced tier.
 - A `sketch` is for what Mermaid draws better than a map or flow: a state machine, an ER diagram, a timeline.
+- A flow whose steps branch, repeat or run only sometimes boxes them with `fragments` (`alt` with `else` branches, `opt`, `loop`); never write alternative branches as consecutive steps, which read as if all of them run. Fragments name steps by index: when you insert or remove a step, shift the fragments after it.
 - A `canvas` is only for what no other tier can express.
 - Keep a map to about 15 nodes and 25 edges. Show a larger subsystem as one element, write its inner structure as its own view, and set the element's `drill` to that view.
 

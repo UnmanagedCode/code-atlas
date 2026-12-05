@@ -49,6 +49,7 @@ export const TIERS = ['schema', 'sketch', 'canvas'];
 export const VIEW_TYPES = ['map', 'flow'];
 export const FLOW_STYLES = ['sequence', 'swimlane'];
 export const STEP_KINDS = ['sync', 'async', 'reply'];
+export const FRAGMENT_KINDS = ['alt', 'opt', 'loop'];
 export const GROUP_KINDS = ['boundary', 'layer'];
 export const ATLAS_SCOPES = ['project', 'cross'];
 export const MODES = ['in-tree', 'out-of-tree', 'absent'];
@@ -74,11 +75,13 @@ export const CANONICAL_KEYS = {
   meta: ['atlas', 'title'],
   element: ['id', 'kind', 'name', 'description', 'technology', 'tags', 'anchors', 'drill'],
   anchor: ['project', 'path', 'symbol', 'hash', 'blob'],
-  view: ['id', 'title', 'description', 'tier', 'type', 'style', 'verifiedAt', 'nodes', 'groups', 'edges', 'participants', 'steps', 'anchorHashes', 'anchorBlobs'],
+  view: ['id', 'title', 'description', 'tier', 'type', 'style', 'verifiedAt', 'nodes', 'groups', 'edges', 'participants', 'steps', 'fragments', 'anchorHashes', 'anchorBlobs'],
   verifiedAt: ['commit', 'at', 'dirty', 'worktree', 'arrangement'],
   group: ['id', 'label', 'kind', 'members', 'groups'],
   edge: ['from', 'to', 'label', 'technology'],
   step: ['from', 'to', 'label', 'kind', 'note', 'anchor'],
+  fragment: ['kind', 'label', 'first', 'last', 'else'],
+  fragmentElse: ['at', 'label'],
   sketchNode: ['element', 'anchor'],
 };
 
@@ -86,7 +89,7 @@ export const CANONICAL_KEYS = {
 export const VIEW_COMMON_KEYS = ['id', 'title', 'description', 'tier', 'verifiedAt'];
 export const VIEW_TIER_KEYS = {
   map: ['type', 'nodes', 'groups', 'edges'],
-  flow: ['type', 'style', 'participants', 'steps'],
+  flow: ['type', 'style', 'participants', 'steps', 'fragments'],
   sketch: ['nodes'],
   canvas: ['anchorHashes', 'anchorBlobs'],
 };

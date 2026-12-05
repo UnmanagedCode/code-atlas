@@ -1091,3 +1091,35 @@ test('remapping a sketch node named hash or blob reads rearranged', async (t) =>
     assert.deepEqual([c.status, c.rearranged], ['unverified', true], id);
   }
 });
+
+// ── flow fragments ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+const FRAG_FLOW = { ...FLOW, steps: [...FLOW.steps, { from: 'api', to: 'svc', label: 'again' }], fragments: [{ kind: 'alt', label: 'ok', first: 0, last: 2, else: [{ at: 1, label: 'not ok' }] }, { kind: 'opt', label: 'maybe', first: 2, last: 2 }] };
+
+test('put_view stores flow fragments and returns them from get_view', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  const r = await call('put_view', { view: FRAG_FLOW });
+  assert.equal(r.view, 'req', JSON.stringify(r));
+  assert.deepEqual((await call('get_view', { view: 'req' })).view.fragments, FRAG_FLOW.fragments);
+  assert.deepEqual(readJson(repo, '.atlas/views/req.json').fragments, FRAG_FLOW.fragments);
+});
+
+test('put_view refuses ATLAS_INVALID for a partly overlapping fragment (details.problems has FRAGMENT_OVERLAP)', async (t) => {
+  const { call } = await setup(t);
+  await populate(call);
+  const r = await call('put_view', { view: { ...FRAG_FLOW, fragments: [{ kind: 'opt', label: 'a', first: 0, last: 1 }, { kind: 'loop', label: 'b', first: 1, last: 2 }] } });
+  assert.equal(r.code, 'ATLAS_INVALID');
+  assert.ok(r.details.problems.some((p) => p.code === 'FRAGMENT_OVERLAP' && p.path === '$.fragments[1]'), JSON.stringify(r.details));
+});
+
+test('changing only a stamped flow\'s fragments reads rearranged', async (t) => {
+  const { call } = await setup(t);
+  await populate(call);
+  await call('put_view', { view: FRAG_FLOW });
+  await call('check', { stamp: true });
+  assert.equal((await call('check', { views: ['req'] })).views[0].rearranged, false);
+  await call('put_view', { view: { ...FRAG_FLOW, fragments: [{ ...FRAG_FLOW.fragments[0], label: 'fine' }, FRAG_FLOW.fragments[1]] } });
+  const c = (await call('check', { views: ['req'] })).views[0];
+  assert.deepEqual([c.status, c.rearranged], ['unverified', true]);
+});
