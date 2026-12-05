@@ -46,6 +46,9 @@ const ELEMENTS = [
   { id: 'scheduler', kind: 'module', name: 'Scheduler', description: 'Triages the board on a cadence.' },
 ];
 
+/** cc's longest edge label; in Geist it fits two lines only with a break inside a token. */
+export const CC_LONG_LABEL = 'materialize .conduct/CONVENTIONS.md before a conductor launch';
+
 const edge = (from, to, label, technology) => ({ from, to, label, ...(technology ? { technology } : {}) });
 
 export const SYSTEM_MAP = {
@@ -95,7 +98,7 @@ export const SYSTEM_MAP = {
     edge('http-api', 'rest-routes', 'dispatches API requests'),
     edge('agent-runner', 'transcript', 'replays the history a resumed turn needs'),
     edge('exec-runner', 'config-store', 'reads timeout and output limits'),
-    edge('config-store', 'prompt-builder', 'supplies the conventions text'),
+    edge('config-store', 'prompt-builder', CC_LONG_LABEL),
     edge('card-board', 'session-manager', 'launches a worker for a card'),
     edge('scheduler', 'card-board', 'triages the board on a cadence'),
     edge('event-bus', 'ws-hub', 'fans events out to open pages'),

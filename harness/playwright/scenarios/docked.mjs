@@ -25,7 +25,6 @@ const KNOWN = {
   'hide focus: focus is still on after a hide and show': 'a hide drops focus: ViewPage useSize measures the display:none stage as 0×0, focusFits turns false and replaceRoute removes focus=1, so the whole map shows on return',
   "hide focus: the neighbourhood's nodes render clear, names at least FOCUS_MIN_PX, after a hide and show": 'same cause as the lost focus',
   'hide focus: the zoom is unchanged by a hide and show': 'same cause as the lost focus',
-  "boot hidden: the fit is a never-hidden open's": 'a viewer booted in a display:none frame lays the map out to different extents than a never-hidden one in the same stage; cause unconfirmed (edge labels measured before Geist loaded?)',
   'docked min-width flow: D2 the whole flow lies inside the stage': 'ZoomStage clamps the fit at its MIN zoom (0.2): the flow is wider than the minimum-width dock stage can hold at that zoom',
 };
 
@@ -228,6 +227,8 @@ export default async function docked(ctx) {
     await app().locator('.atlas-flow-label').first().waitFor();
     await settle(page);
     const flowBefore = await flowFit(app());
+    const flowWidths = () => app().evaluate(() => [...document.querySelectorAll('.atlas-flow-label')].map((e) => Math.round(e.getBoundingClientRect().width * 10) / 10));
+    const neverHiddenWidths = await flowWidths();
     await setDock(page, 'hidden', W, dock.railWidth);
     await settle(page);
     await setDock(page, 'split', W, dock.railWidth);
@@ -237,6 +238,20 @@ export default async function docked(ctx) {
     await shot('hide-flow-shown');
     expect(Math.abs(flowAfter.scale - flowBefore.scale) <= 0.001 && flowAfter.outsideX === flowBefore.outsideX, `hide flow: the flow's fit is unchanged (${JSON.stringify(flowBefore)} → ${JSON.stringify(flowAfter)})`);
     flowChecks(await flowMetrics(app()), 'after a hide');
+
+    // B4b: a flow booted inside a hidden frame is measured in the same fonts: its fit and label widths are a never-hidden open's.
+    await openDocked(FLOW, { width: W, hidden: true });
+    await app().locator('.atlas-flow-label').first().waitFor({ state: 'attached' });
+    await settle(page);
+    await setDock(page, 'split', W, dock.railWidth);
+    await settle(page);
+    const flowBooted = await flowFit(app());
+    const bootedWidths = await flowWidths();
+    metric('boot-hidden-flow', { never: flowBefore, booted: flowBooted, neverWidths: neverHiddenWidths, bootedWidths });
+    await shot('boot-hidden-flow-shown');
+    expect(Math.abs(flowBooted.scale - flowBefore.scale) <= 0.001 && flowBooted.outsideX === flowBefore.outsideX && flowBooted.picture.every((v, i) => Math.abs(v - flowBefore.picture[i]) <= 0.5), `boot hidden flow: the fit and the picture's size (its laid-out height included) are a never-hidden open's (${JSON.stringify(flowBefore)} vs ${JSON.stringify(flowBooted)})`);
+    expect(bootedWidths.length === neverHiddenWidths.length && bootedWidths.every((w, i) => Math.abs(w - neverHiddenWidths[i]) <= 0.5), 'boot hidden flow: every step label has the width of a never-hidden open', JSON.stringify({ never: neverHiddenWidths, booted: bootedWidths }));
+    flowChecks(await flowMetrics(app()), 'booted hidden');
 
     // B5: a resize made while invisible (full view collapsing to the rail) is applied on show.
     await openDocked(MAP, { width: FULL_WIDTH });

@@ -3,7 +3,7 @@ import { textMeasurer } from '@/lib/measureText';
 import type { TextWidth } from './toElkGraph';
 
 /** Measures a label line or a technology line as `.atlas-map .atlas-edge` renders it. */
-export function edgeTextMeasurer(): { measure: TextWidth; key: string } {
-  const { measure, key } = textMeasurer([['atlas-map', 'atlas-edge', ''], ['atlas-map', 'atlas-edge', 'atlas-edge-tech']]);
-  return { measure: (text, line) => measure(text, line === 'label' ? 0 : 1), key };
+export function edgeTextMeasurer(): { measure: TextWidth; key: string; fonts: string[] } {
+  const { measure, key, fonts } = textMeasurer([['atlas-map', 'atlas-edge', ''], ['atlas-map', 'atlas-edge', 'atlas-edge-tech']]);
+  return { measure: (text, line) => measure(text, line === 'label' ? 0 : 1), key, fonts };
 }

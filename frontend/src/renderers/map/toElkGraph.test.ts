@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { ElkNode } from 'elkjs/lib/elk-api.js';
+import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api.js';
 import type { MapDoc } from '@/lib/types';
-import { FOCUS_LABEL_MAX_W, GROUP_PREFIX, LABEL_CHROME_W, LABEL_MAX_W, LAYOUT_OPTIONS, NODE_H, STORE_H, fromElk, labelSize, orthogonal, toElkGraph } from './toElkGraph';
+import { FOCUS_LABEL_MAX_W, FOCUS_LABEL_WRAP, GROUP_PREFIX, LABEL_CHROME_W, LABEL_LINE_H, LABEL_MAX_LINES, LABEL_MAX_W, LABEL_PAD_H, LAYOUT_OPTIONS, NODE_H, STORE_H, TECH_LINE_H, fromElk, labelSize, orthogonal, toElkGraph, type WrappedLabel } from './toElkGraph';
+
+const labelsOf = (g: ElkNode) => (g.edges as ElkExtendedEdge[]).map((e) => (e.labels as WrappedLabel[])[0]);
 
 const map: MapDoc = {
   id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['ui', 'api', 'db', 'ext'],
@@ -77,17 +79,72 @@ describe('toElkGraph', () => {
 
   it('sizes a label from the measured text plus the pill chrome, capped', () => {
     const measure = (t: string) => t.length * 10;
-    expect(labelSize('consumes', undefined, measure)).toEqual({ width: 80 + LABEL_CHROME_W, height: 22 });
+    expect(labelSize('consumes', undefined, measure)).toEqual({ width: 80 + LABEL_CHROME_W, height: 22, lines: ['consumes'] });
     expect(labelSize('a', 'HTTPS', measure).width).toBe(70 + LABEL_CHROME_W);
+    expect(labelSize('a', 'HTTPS', measure).height).toBe(36);
     expect(labelSize('x'.repeat(100), undefined, measure).width).toBe(LABEL_MAX_W);
+  });
+
+  it('wraps a whole-map label to at most LABEL_MAX_LINES lines and reserves their height', () => {
+    const measure = (t: string) => t.length * 7;
+    const two = labelSize('assembles the system prompt from project conventions', undefined, measure);
+    expect(two.lines).toHaveLength(LABEL_MAX_LINES);
+    expect(two.height).toBe(LABEL_PAD_H + 2 * LABEL_LINE_H);
+    expect(two.width).toBeLessThanOrEqual(LABEL_MAX_W);
+    const clamped = labelSize('word '.repeat(60).trim(), undefined, measure);
+    expect(clamped.lines).toHaveLength(LABEL_MAX_LINES);
+    expect(clamped.height).toBe(two.height);
+    expect(clamped.width).toBe(LABEL_MAX_W);
+  });
+
+  it('a technology-only label reserves one line, not zero', () => {
+    const measure = (t: string) => t.length * 7;
+    expect(labelSize(undefined, 'SQL', measure)).toMatchObject({ height: LABEL_PAD_H + LABEL_LINE_H, lines: [] });
+  });
+
+  it('a non-string label or technology from a schema-invalid view lays out as empty', () => {
+    const measure = (t: string) => t.length * 7;
+    expect(labelSize(7 as unknown as string, undefined, measure)).toEqual(labelSize(undefined, undefined, measure));
+    expect(labelSize('calls', 5 as unknown as string, measure)).toEqual(labelSize('calls', undefined, measure));
+    const doc = { ...map, edges: [{ from: 'ui', to: 'api', label: 7, technology: 3 }, { from: 'api', to: 'db', label: 'ok' }] } as unknown as MapDoc;
+    const edges = toElkGraph(doc, (r) => kinds[r]).edges as ElkExtendedEdge[];
+    expect(edges[0].labels).toBeUndefined();
+    expect(edges[1].labels).toHaveLength(1);
+  });
+
+  it('adds the technology line below the wrapped lines', () => {
+    const measure = (t: string) => t.length * 7;
+    const text = 'assembles the system prompt from project conventions';
+    expect(labelSize(text, 'HTTP', measure).height).toBe(labelSize(text, undefined, measure).height + TECH_LINE_H);
   });
 
   it('a label wrapped at a width never exceeds it and grows taller with every extra line', () => {
     const measure = (t: string) => t.length * 8;
-    const one = labelSize('consumes', undefined, measure, FOCUS_LABEL_MAX_W);
-    const many = labelSize('assembles the system prompt from project conventions', undefined, measure, FOCUS_LABEL_MAX_W);
+    const one = labelSize('consumes', undefined, measure, FOCUS_LABEL_WRAP);
+    const many = labelSize('assembles the system prompt from project conventions', undefined, measure, FOCUS_LABEL_WRAP);
     expect(one.width).toBeLessThanOrEqual(FOCUS_LABEL_MAX_W);
     expect(many.width).toBeLessThanOrEqual(FOCUS_LABEL_MAX_W);
     expect(many.height).toBeGreaterThan(one.height);
+  });
+
+  it('gives each ELK label the lines it was sized for', () => {
+    const doc: MapDoc = { ...map, edges: [{ from: 'ui', to: 'api', label: 'calls', technology: 'HTTPS' }, { from: 'api', to: 'db', technology: 'SQL' }] };
+    const [labelled, techOnly] = labelsOf(toElkGraph(doc, (r) => kinds[r]));
+    expect(labelled.lines).toEqual(['calls']);
+    expect(labelled.width).toBeGreaterThan(0);
+    expect(labelled.height).toBeGreaterThan(0);
+    expect(techOnly.text).toBe('SQL');
+    expect(techOnly.lines).toEqual([]);
+  });
+
+  it("keeps a label's lines through a real ELK layout", async () => {
+    const { default: ELK } = await import('elkjs/lib/elk.bundled.js');
+    const long = 'assembles the system prompt from project conventions';
+    const doc: MapDoc = { ...map, edges: [{ from: 'ui', to: 'api', label: long }, { from: 'api', to: 'db', label: 'calls', technology: 'SQL' }, { from: 'api', to: 'ext', technology: 'HTTP' }] };
+    const graph = toElkGraph(doc, (r) => kinds[r], (t) => t.length * 7);
+    const sent = labelsOf(graph).map((l) => l.lines);
+    const laid = fromElk(await new ELK().layout(graph), doc);
+    expect(sent[0]).toHaveLength(2);
+    expect(laid.edges.map((e) => e.label?.lines)).toEqual(sent);
   });
 });

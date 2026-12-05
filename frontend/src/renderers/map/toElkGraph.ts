@@ -1,6 +1,7 @@
 // A map view as an ELK graph, and ELK's answer as absolute boxes and polylines. Pure; the layout itself runs in a worker.
 import type { ElkExtendedEdge, ElkLabel, ElkNode } from 'elkjs/lib/elk-api.js';
-import { wrapLines } from '@/lib/measureText';
+import { str } from '@/lib/utils';
+import { wrapLabel } from './labelWrap';
 import type { Edge, Group, MapDoc } from '@/lib/types';
 
 export const NODE_W = 224;
@@ -47,23 +48,38 @@ export const LABEL_CHROME_W = 7 * 2 + 1 * 2 + 4;
 
 /** A focused neighbourhood wraps its edge labels at this width (px, chrome included): its few edges can afford the lines, and narrow label channels let the layout fit the stage. */
 export const FOCUS_LABEL_MAX_W = 120;
-const LABEL_LINE_H = 16;
-const TECH_LINE_H = 14;
-const LABEL_PAD_H = 6;
+/** The whole map's labels take at most this many lines; the last one ellipsizes. */
+export const LABEL_MAX_LINES = 2;
+/** Pixel heights of a label line and a technology line: `.atlas-edge` and `.atlas-edge-tech` set the same line-heights. */
+export const LABEL_LINE_H = 16;
+export const TECH_LINE_H = 14;
+export const LABEL_PAD_H = 6;
+
+/** How labels wrap: at `maxW` px (chrome included) into at most `maxLines` lines. */
+export interface LabelWrap { maxW: number; maxLines: number }
+export const LABEL_WRAP: LabelWrap = { maxW: LABEL_MAX_W, maxLines: LABEL_MAX_LINES };
+export const FOCUS_LABEL_WRAP: LabelWrap = { maxW: FOCUS_LABEL_MAX_W, maxLines: Infinity };
 
 /**
- * The size an edge label pill takes: one line for the label, a second for the technology; longer text ellipsizes. With
- * `wrapAt` the label wraps at that width (chrome included) into as many lines as it needs, and nothing ellipsizes.
+ * The size an edge label pill takes, and the lines it was sized for (`wrapLabel`): the label wraps to at most
+ * `wrap.maxLines` lines (the whole map: two, the last ellipsized), with a further line for the technology. The map
+ * draws exactly these lines, so what ELK reserves is what renders.
  */
-export function labelSize(label: string | undefined, technology: string | undefined, measure: TextWidth = estimateWidth, wrapAt?: number): { width: number; height: number } {
-  if (wrapAt !== undefined) {
-    const lines = label ? wrapLines(label, wrapAt - LABEL_CHROME_W, (s) => measure(s, 'label')) : [];
-    const text = Math.max(0, ...lines.map((l) => measure(l, 'label')), technology ? measure(`[${technology}]`, 'tech') : 0);
-    return { width: Math.min(wrapAt, Math.ceil(text + LABEL_CHROME_W)), height: LABEL_PAD_H + Math.max(1, lines.length) * LABEL_LINE_H + (label && technology ? TECH_LINE_H : 0) };
-  }
-  const text = Math.max(label ? measure(label, 'label') : 0, technology ? measure(`[${technology}]`, 'tech') : 0);
-  return { width: Math.min(LABEL_MAX_W, Math.ceil(text + LABEL_CHROME_W)), height: label && technology ? 36 : 22 };
+export function labelSize(label: string | undefined, technology: string | undefined, measure: TextWidth = estimateWidth, wrap: LabelWrap = LABEL_WRAP): { width: number; height: number; lines: string[] } {
+  // A schema-invalid view can hold a non-string label or technology: it lays out as none.
+  label = str(label);
+  technology = str(technology);
+  const { lines, clamped } = wrapLabel(label, wrap.maxW - LABEL_CHROME_W, (s) => measure(s, 'label'), wrap.maxLines);
+  const text = Math.max(0, ...lines.map((l) => measure(l, 'label')), technology ? measure(`[${technology}]`, 'tech') : 0);
+  return {
+    width: clamped ? wrap.maxW : Math.min(wrap.maxW, Math.ceil(text + LABEL_CHROME_W)),
+    height: LABEL_PAD_H + Math.max(1, lines.length) * LABEL_LINE_H + (label && technology ? TECH_LINE_H : 0),
+    lines,
+  };
 }
+
+/** An ELK label that also carries the lines it was sized for, which ELK passes through to the layout. */
+export type WrappedLabel = ElkLabel & { lines: string[] };
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const list = <T,>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []);
@@ -78,7 +94,7 @@ export const mapNodes = (doc: MapDoc): string[] => [...new Set(list(doc.nodes).f
 export const edgeIdOf = (index: number) => `e${index}`;
 export const edgeIndexOf = (id: string) => Number(id.slice(1));
 
-export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefined, measure: TextWidth = estimateWidth, options: Record<string, string> = LAYOUT_OPTIONS, wrapLabelsAt?: number): ElkNode {
+export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefined, measure: TextWidth = estimateWidth, options: Record<string, string> = LAYOUT_OPTIONS, wrap: LabelWrap = LABEL_WRAP): ElkNode {
   const nodes = mapNodes(doc);
   const leaf = (ref: string): ElkNode => ({ id: ref, width: NODE_W, height: kindOf(ref) === 'store' ? STORE_H : NODE_H });
   const grouped = new Set<string>();
@@ -104,7 +120,7 @@ export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefi
       sources: [e.from],
       targets: [e.to],
       // ELK skips a label with empty text, so a technology-only edge names its technology.
-      ...(e.label || e.technology ? { labels: [{ id: `${edgeIdOf(i)}-label`, text: e.label || e.technology || '', ...labelSize(e.label, e.technology, measure, wrapLabelsAt) }] } : {}),
+      ...(str(e.label) || str(e.technology) ? { labels: [{ id: `${edgeIdOf(i)}-label`, text: str(e.label) || str(e.technology), ...labelSize(e.label, e.technology, measure, wrap) } satisfies WrappedLabel] } : {}),
     }));
   return {
     id: 'root',
@@ -117,7 +133,7 @@ export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefi
 export interface LaidNode { id: string; x: number; y: number; width: number; height: number }
 export interface LaidGroup extends LaidNode { group: Group; depth: number }
 /** `edge` is the stored edge this one draws. */
-export interface LaidEdge { id: string; edge: Edge; points: [number, number][]; label: { x: number; y: number; width: number; height: number } | null }
+export interface LaidEdge { id: string; edge: Edge; points: [number, number][]; label: { x: number; y: number; width: number; height: number; lines: string[] } | null }
 export interface MapLayout { nodes: LaidNode[]; groups: LaidGroup[]; edges: LaidEdge[]; width: number; height: number }
 
 /** ELK's laid-out graph as absolute coordinates. Edge sections are relative to the edge's `container`. */
@@ -150,10 +166,10 @@ export function fromElk(root: ElkNode, doc: MapDoc): MapLayout {
       for (const b of s.bendPoints ?? []) points.push([ox + b.x, oy + b.y]);
       points.push([ox + s.endPoint.x, oy + s.endPoint.y]);
     }
-    const l = (e.labels as ElkLabel[] | undefined)?.[0];
+    const l = (e.labels as WrappedLabel[] | undefined)?.[0];
     return {
       id: e.id, edge, points: orthogonal(points),
-      label: l ? { x: ox + (l.x ?? 0), y: oy + (l.y ?? 0), width: l.width ?? 0, height: l.height ?? 0 } : null,
+      label: l ? { x: ox + (l.x ?? 0), y: oy + (l.y ?? 0), width: l.width ?? 0, height: l.height ?? 0, lines: l.lines ?? [] } : null,
     };
   });
   return { nodes, groups, edges, width: root.width ?? 0, height: root.height ?? 0 };
