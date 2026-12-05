@@ -1,6 +1,6 @@
 // Element activation: the one click rule map nodes, flow participants, sketch nodes and canvas elements share
-// (docs/canvas.md → Toolkit behaviour): drill if the element has a drill view, else open its primary anchor in the
-// code editor, else just select it.
+// (docs/canvas.md → Toolkit behaviour): drill if the element has a drill view, else open its primary anchor, else
+// just select it.
 import type { ViewContext } from './context';
 import { drillTo, type Route } from './route';
 
@@ -12,7 +12,7 @@ export interface Nav {
 }
 
 /**
- * Opens `href` (a `cc.internal` code-editor link) the way a link click does: cc's plugin bridge claims plain clicks on
+ * Opens `href` (a `cc.internal` file link (`#open/file/`)) the way a link click does: cc's plugin bridge claims plain clicks on
  * `cc.internal` links, whatever their target. `_blank` keeps the viewer when no bridge is there (standalone).
  */
 export function openLink(href: string): void {

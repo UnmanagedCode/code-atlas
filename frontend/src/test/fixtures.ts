@@ -20,7 +20,7 @@ export const SHOP: AtlasReply = {
 /** An anchor whose code changed since the stamp: it resolves (so it has an editor link) and carries the size of the change. */
 export const CHANGED_ANCHOR: AnchorStatus = {
   ref: 'src/api.js#listItems', owner: { element: 'api' }, status: 'changed', line: 4, endLine: 40,
-  editorLink: 'http://cc.internal/#plugin/code-editor/?ccPath=/srv/shop/src/api.js&ccLine=4&ccEndLine=40',
+  editorLink: 'http://cc.internal/#open/file/?project=shop&path=src%2Fapi.js&line=4&endLine=40',
   reason: '+1 −0 of 37 lines, in listItems',
   change: { added: 1, removed: 0, lines: 37, in: ['listItems'], diff: '@@ -10,2 +10,3 @@\n   a();\n+  audit();\n   b();', truncated: false },
 };

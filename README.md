@@ -1,6 +1,6 @@
 # code-atlas
 
-A code-conductor (cc) plugin where agents describe a codebase as architecture views: an element catalogue with map (logical structure) and flow (functional steps) views, Mermaid sketches, and free-HTML canvases on a shared toolkit. Every view gets one consistent look, every element is anchored to real code (file + symbol), clickable into the code editor, and checked for drift.
+A code-conductor (cc) plugin where agents describe a codebase as architecture views: an element catalogue with map (logical structure) and flow (functional steps) views, Mermaid sketches, and free-HTML canvases on a shared toolkit. Every view gets one consistent look, every element is anchored to real code (file + symbol), with links into the code, and checked for drift.
 
 **Status:** the backend, the MCP tools, the viewer page and the project convention are built; nothing further is planned ([docs/roadmap.md](docs/roadmap.md)).
 
@@ -10,7 +10,7 @@ A code-conductor (cc) plugin where agents describe a codebase as architecture vi
 - Each element's anchors name code by path and qualified symbol (`src/api.js#Store.get`). `check` re-resolves them with tree-sitter and reports `changed`, `missing` or `ambiguous` when the description has drifted.
 - Projects can opt in to the **Code Atlas** convention, under which every worker keeps the atlas current ([docs/features.md](docs/features.md#project-convention)).
 - An atlas lives in a project checkout (`.atlas/`, so it travels with the branch) or in one cross-project atlas.
-- Humans browse every atlas on the **Code Atlas** page in cc: maps, flows, sketches and canvases in one look, stale badges, drill-down and links into code-editor ([docs/features.md → The viewer page](docs/features.md#the-viewer-page-for-humans)).
+- Humans browse every atlas on the **Code Atlas** page in cc: maps, flows, sketches and canvases in one look, stale badges, drill-down and links into the code ([docs/features.md → The viewer page](docs/features.md#the-viewer-page-for-humans)).
 
 ## Quick start
 
@@ -55,7 +55,7 @@ The viewer (`frontend/`) is React, Vite, Tailwind and radix-ui, as in cc's other
 | [docs/features.md](docs/features.md) | what agents and humans get: tiers, tools, the viewer page, what stale means |
 | [docs/schema.md](docs/schema.md) | the model: elements, anchors, views per tier, refs, problems |
 | [docs/storage.md](docs/storage.md) | where atlases live, layout, target resolution |
-| [docs/anchors.md](docs/anchors.md) | symbol resolution, hashes, statuses, stamping, editor links |
+| [docs/anchors.md](docs/anchors.md) | symbol resolution, hashes, statuses, stamping, file links |
 | [docs/protocol.md](docs/protocol.md) | MCP tools, refusal codes, the `ops.sh` contract, REST and static serving, deep links |
 | [docs/canvas.md](docs/canvas.md) | canvas toolkit, viewer host API, Mermaid sketch rendering |
 | [docs/security.md](docs/security.md) | the trusted stance and the defences that remain |

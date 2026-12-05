@@ -1,4 +1,4 @@
-// One element: what it is, where its code is (each anchor a code-editor link), where it drills, where it is shown.
+// One element: what it is, where its code is (each anchor a cc file link), where it drills, where it is shown.
 import { ExternalLink, Layers, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { Drill } from '@/lib/context';

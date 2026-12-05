@@ -19,7 +19,7 @@ export const blobId = (bytes) => createHash('sha1').update(`blob ${bytes.length}
 /**
  * Resolves `locations`, a Map from key to `{source, path, symbol?, legacy?}` where `source` names the checkout to read
  * ('self' or a project name) and `legacy` asks for the old-scheme hash too (the stored hash is an old-scheme one). `readSources(source, paths)` → `{root, results}` (execStore.js readSources).
- * Returns a Map from key to `{state: 'resolved', hash, legacyHash?, line, endLine, lineCount?, root, blob, body, members}` or
+ * Returns a Map from key to `{state: 'resolved', hash, legacyHash?, line, endLine, lineCount?, blob, body, members}` or
  * `{state, reason}`, state being one of missing | ambiguous | unreachable | unsupported. `blob` is the file's git blob
  * id, `body` its normalised `{lines, rows}` (symbols.js normalize), `members` the definitions nested in the hit
  * (`[{qname, startLine, endLine}]`); all three feed the change description (change.js) and are never emitted.
@@ -57,7 +57,7 @@ export async function resolveLocations(locations, readSources, parseOptions = {}
       for (const [key, loc] of locs) {
         if (!loc.symbol) {
           const body = fileBody(text, p);
-          out.set(key, { state: 'resolved', hash: bodyHash(body.lines), ...(loc.legacy ? { legacyHash: legacyBodyHash(text) } : {}), line: 1, endLine: null, lineCount: (text.match(/\n/g) ?? []).length + (text === '' || text.endsWith('\n') ? 0 : 1), root: read.root, blob, body, members: [] });
+          out.set(key, { state: 'resolved', hash: bodyHash(body.lines), ...(loc.legacy ? { legacyHash: legacyBodyHash(text) } : {}), line: 1, endLine: null, lineCount: (text.match(/\n/g) ?? []).length + (text === '' || text.endsWith('\n') ? 0 : 1), blob, body, members: [] });
           continue;
         }
         if (!defs && !defsWhy) {
@@ -84,7 +84,7 @@ export async function resolveLocations(locations, readSources, parseOptions = {}
           const hit = hits[0];
           const body = normalizeDefinition(hit, marks);
           const members = defs.filter((d) => d.qname.startsWith(`${loc.symbol}.`)).map((d) => ({ qname: d.qname, startLine: d.startLine, endLine: d.endLine }));
-          out.set(key, { state: 'resolved', hash: bodyHash(body.lines), ...(loc.legacy ? { legacyHash: legacyBodyHash(hit.text) } : {}), line: hit.startLine, endLine: hit.endLine, root: read.root, blob, body, members });
+          out.set(key, { state: 'resolved', hash: bodyHash(body.lines), ...(loc.legacy ? { legacyHash: legacyBodyHash(hit.text) } : {}), line: hit.startLine, endLine: hit.endLine, blob, body, members });
         }
       }
     }

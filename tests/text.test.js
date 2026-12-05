@@ -9,7 +9,7 @@ import { views } from '../src/mcp/text.js';
 const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'conductor.plugin.json'), 'utf8'));
 
 const atlas = (over = {}) => ({ scope: 'project', project: 'app', worktree: null, root: '/w/app', mode: 'in-tree', ignored: false, shared: false, link: null, ...over });
-const anchor = (ref, owner, status = 'ok', over = {}) => ({ ref, owner, status, line: 3, endLine: 9, editorLink: `http://cc.internal/#plugin/code-editor/?ccPath=/w/${ref}`, reason: null, ...over });
+const anchor = (ref, owner, status = 'ok', over = {}) => ({ ref, owner, status, line: 3, endLine: 9, editorLink: `http://cc.internal/#open/file/?project=p&path=${encodeURIComponent(ref)}&line=3`, reason: null, ...over });
 const view = (id, status, anchors = [], over = {}) => ({ id, status, verifiedAt: { commit: 'a'.repeat(40), at: '2026-01-01T00:00:00.000Z' }, rearranged: false, elements: [], anchors, problems: [], ...over });
 const check = (vs, over = {}) => ({ atlas: atlas(), valid: true, problems: [], views: vs, stamped: null, ...over });
 const lines = (text) => text.split('\n');

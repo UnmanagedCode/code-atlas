@@ -31,7 +31,7 @@ Exposed by the viewer (`installHost`, `frontend/src/lib/host.ts`); the toolkit c
 | Member | Contract |
 |---|---|
 | `context(viewId)` | `{elements: {<ref>: {name, kind, status, drill, primary: AnchorStatus \| null}}, anchors: {<anchor string>: AnchorStatus}}` for the view. `drill` is `{project: string \| null, view: string} \| null`: `project` is null for a view of the current atlas and names the project for a `<project>:<id>` element ([protocol.md → Drill-down](protocol.md#drill-down)) |
-| `open(editorLink)` | opens a code-editor link the way a map node click does |
+| `open(editorLink)` | opens an anchor's file link the way a map node click does |
 | `drill(elementRef)` | navigates to the element's `drill` view, switching atlas when `drill.project` is set |
 | `onUpdate(fn)` | calls `fn()` after the viewer re-checks the view (its Re-check button, or a route arriving from cc); returns an unsubscribe function |
 
@@ -68,7 +68,7 @@ Agents get this vocabulary from `put_view`'s `source` description (pinned to thi
 
 ## Opening links
 
-`host.open(href)` creates an `<a href target="_blank">` to the `cc.internal` link in the viewer's document, `.click()`s it and removes it (`openLink`). cc's plugin bridge claims plain clicks on `cc.internal` links whatever their target (it does not check `isTrusted`), so code-editor opens in the dock or the full view exactly as it does for map-node clicks; standalone, `_blank` keeps the viewer open.
+`host.open(href)` creates an `<a href target="_blank">` to the `cc.internal` link in the viewer's document, `.click()`s it and removes it (`openLink`). cc's plugin bridge claims plain clicks on `cc.internal` links whatever their target (it does not check `isTrusted`), so cc dispatches it to the user's file handler (a picker or a toast when there is not exactly one) exactly as it does for map-node clicks; standalone, `_blank` keeps the viewer open.
 
 ## Sketches (Mermaid)
 

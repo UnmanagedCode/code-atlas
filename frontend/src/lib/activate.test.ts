@@ -3,7 +3,7 @@ import { activateElement, select, setFocus, type Nav } from './activate';
 import type { ViewContext } from './context';
 import type { Route } from './route';
 
-const LINK = 'http://cc.internal/#plugin/code-editor/?ccPath=/r/src/api.js&ccLine=3';
+const LINK = 'http://cc.internal/#open/file/?project=r&path=src%2Fapi.js&line=3';
 const ctx: ViewContext = {
   elements: {
     inner: { name: 'Inner', kind: 'service', status: 'ok', drill: { project: null, view: 'deep' }, primary: null },

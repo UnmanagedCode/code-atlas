@@ -72,7 +72,7 @@ test('happy path: put, read, get, check, in json and in text', async (t) => {
   assert.equal(got.status.status, 'unverified');
   const types = got.status.anchors.find((a) => a.ref === 'src/types.ts#Item');
   assert.deepEqual(types.owner, { view: 'sk', node: 'T' });
-  assert.equal(types.editorLink, `http://cc.internal/#plugin/code-editor/?ccPath=${repo}/src/types.ts&ccLine=1`);
+  assert.equal(types.editorLink, 'http://cc.internal/#open/file/?project=app&path=src%2Ftypes.ts&line=1', 'a cc file link: the project, the root-relative path, no worktree in the main checkout');
 
   const checked = await call('check');
   assert.equal(checked.valid, true);
@@ -288,6 +288,27 @@ test('a worker in a worktree writes the worktree’s .atlas, not the main checko
   assert.ok(!fs.existsSync(path.join(repo, '.atlas')));
   const c = (await app.call('check', { views: [] }, { caller: { sessionId: 'w1' } })).structured;
   assert.equal(c.atlas.worktree, 'feat');
+  await app.call('put_view', { view: { id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['api'], edges: [] } }, { caller: { sessionId: 'w1' } });
+  const shown = (await app.call('check', {}, { caller: { sessionId: 'w1' } })).structured;
+  const api = shown.views[0].anchors.find((a) => a.owner.element === 'api');
+  assert.ok(api.editorLink.includes('project=app&worktree=feat&path=src%2Fapi.js'), `a worktree atlas's file links name the worktree: ${api.editorLink}`);
+});
+
+test('a worktree atlas links another project\'s anchors to that project\'s main checkout, never the caller\'s worktree', async (t) => {
+  const base = mkTmp(t);
+  const repo = makeRepo(t, { base });
+  const lib = makeRepo(t, { name: 'lib', base });
+  const wt = addWorktree(repo, path.join(base, 'wt-feat'), 'code-conductor/feat');
+  const app = await startApp(t, { projects: { app: { dir: repo, worktrees: { feat: wt } }, lib: { dir: lib } } });
+  app.fake.state.instances = [{ sessionId: 'w1', project: 'app', worktree: { worktreeName: 'feat' }, status: 'busy' }];
+  const el = { id: 'mix', kind: 'module', name: 'Mix', anchors: [{ path: 'src/api.js', symbol: 'listItems' }, { project: 'lib', path: 'app/service.py', symbol: 'Service.run' }] };
+  const r = (await app.call('put_elements', { elements: [el] }, { caller: { sessionId: 'w1', project: 'app' } })).structured;
+  assert.equal(r.atlas.worktree, 'feat');
+  const own = r.anchors.find((a) => a.ref === 'src/api.js#listItems');
+  const other = r.anchors.find((a) => a.ref === '@lib/app/service.py#Service.run');
+  assert.ok(own.editorLink.includes('project=app&worktree=feat&'), own.editorLink);
+  assert.ok(other.editorLink.startsWith('http://cc.internal/#open/file/?project=lib&path=app%2Fservice.py&line='), other.editorLink);
+  assert.ok(!other.editorLink.includes('worktree='), `another project's anchor names its main checkout: ${other.editorLink}`);
 });
 
 test('the cross atlas refers to project elements by project:id and loads them from that project', async (t) => {
@@ -311,7 +332,7 @@ test('the cross atlas refers to project elements by project:id and loads them fr
   assert.deepEqual(got.elements[1].anchors, [{ project: 'lib', path: 'app/service.py', symbol: 'Service.run' }]);
   const svcAnchor = got.status.anchors.find((a) => a.owner.element === 'lib:svc');
   assert.equal(svcAnchor.ref, '@lib/app/service.py#Service.run');
-  assert.equal(svcAnchor.editorLink, `http://cc.internal/#plugin/code-editor/?ccPath=${other}/app/service.py&ccLine=4&ccEndLine=5`);
+  assert.equal(svcAnchor.editorLink, 'http://cc.internal/#open/file/?project=lib&path=app%2Fservice.py&line=4&endLine=5', 'another project\'s anchor names that project\'s main checkout');
   assert.equal(svcAnchor.status, 'unverified');
   const s = await call('check', { ...cross, stamp: true });
   assert.equal(s.stamped.anchors, 0, 'project elements are stamped from their own atlas');
@@ -334,6 +355,9 @@ test('an emulated-remote project works end to end', async (t) => {
   assert.equal(s.views[0].status, 'ok');
   assert.match(s.stamped.commit, /^[0-9a-f]{40}$/);
   assert.equal(s.atlas.root, remote, 'the root is the path on the project’s System');
+  const link = s.views[0].anchors.find((a) => a.owner.element === 'api').editorLink;
+  assert.ok(link.startsWith('http://cc.internal/#open/file/?project=far&path=src%2Fapi.js&line='), link);
+  assert.ok(!link.includes(encodeURIComponent(remote)) && !link.includes(remote), 'a remote-System anchor never carries the System\'s absolute root');
 });
 
 test('cc refusals pass through: unknown project and worktree, a System that is down', async (t) => {

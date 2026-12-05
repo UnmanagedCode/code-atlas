@@ -3,7 +3,7 @@ import { STAMP_CAUSE, UNSTAMPABLE, anchorStatus, worst } from './anchors/drift.j
 import { describeChanges } from './anchors/change.js';
 import { resolveLocations } from './anchors/resolve.js';
 import { listProjects } from './cc/projects.js';
-import { editorLink } from './links.js';
+import { fileLink } from './links.js';
 import { ELEMENTS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
 import { arrangementHash } from './model/arrangement.js';
@@ -208,8 +208,10 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       }
       return resolved;
     };
+    const checkoutOf = (source) => (source === 'self' ? { project: info.project, worktree: info.worktree } : { project: source, worktree: null });
     const anchorStatusOf = (u) => {
       const loc = resolved.get(u.key);
+      const l = locs.get(u.key);
       const status = anchorStatus(loc, u.hash);
       const ok = loc.state === 'resolved';
       const described = changes.get(u);
@@ -217,7 +219,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
         ref: u.ref, owner: u.owner, status,
         line: ok ? loc.line : null,
         endLine: ok ? loc.endLine : null,
-        editorLink: ok && loc.root ? editorLink(`${loc.root}/${locs.get(u.key).path}`, loc.line, loc.endLine) : null,
+        editorLink: ok ? fileLink({ ...checkoutOf(l.source), path: l.path, line: loc.line, endLine: loc.endLine }) : null,
         reason: ok ? (described ? (described.why ?? sizeLine(described.change)) : null) : loc.reason,
         change: described?.change ?? null,
       };

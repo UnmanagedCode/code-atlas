@@ -3,10 +3,10 @@ import type { CodeAtlasHost } from '@/lib/host';
 import type { ViewContext } from '@/lib/context';
 import { initToolkit } from './atlas';
 
-const LINK = 'http://cc.internal/#plugin/code-editor/?ccPath=/r/src/a%23b.js&ccLine=1';
+const LINK = 'http://cc.internal/#open/file/?project=r&path=src%2Fa%23b.js&line=1';
 const ctx: ViewContext = {
   elements: {
-    svc: { name: 'Svc', kind: 'service', status: 'changed', drill: null, primary: { ref: 'src/svc.js#run', owner: { element: 'svc' }, status: 'changed', line: 1, endLine: 2, editorLink: 'http://cc.internal/#plugin/code-editor/?ccPath=/r/src/svc.js&ccLine=1', reason: null, change: null } },
+    svc: { name: 'Svc', kind: 'service', status: 'changed', drill: null, primary: { ref: 'src/svc.js#run', owner: { element: 'svc' }, status: 'changed', line: 1, endLine: 2, editorLink: 'http://cc.internal/#open/file/?project=r&path=src%2Fsvc.js&line=1', reason: null, change: null } },
     deep: { name: 'Deep', kind: 'module', status: 'ok', drill: { project: null, view: 'inner' }, primary: null },
   },
   anchors: { 'src/a%23b.js#f': { ref: 'src/a%23b.js#f', owner: { view: 'cv' }, status: 'missing', line: null, endLine: null, editorLink: LINK, reason: null, change: null } },
