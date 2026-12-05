@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildSearch, normalise, normaliseLocation, parseRoute } from './route';
+import { buildSearch, drillTo, normalise, normaliseLocation, parseRoute, parseTargetKey, targetKey, visit, type Route, type Step } from './route';
 
 describe('route', () => {
   it('round-trips the canonical query in canonical order', () => {
@@ -45,6 +45,87 @@ describe('route', () => {
       expect(location.search).toBe('?project=shop&worktree=feature-x');
       normaliseLocation();
       expect(replace).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('trail', () => {
+    const step = (view: string, atlas = 'p:shop'): Step => ({ atlas, view });
+
+    it('round-trips ?project=shop&view=c&trail=a&trail=b&el=x&focus=1 byte-identical, in that key order', () => {
+      const q = '?project=shop&view=c&trail=a&trail=b&el=x&focus=1';
+      const r = parseRoute(q);
+      expect(r.trail).toEqual([step('a'), step('b')]);
+      expect(buildSearch(r)).toBe(q);
+    });
+
+    it('encodes a foreign step as view@targetKey (cross, project, project/worktree) and a same-atlas step bare', () => {
+      const r: Route = { project: 'shop', view: 'c', trail: [step('landscape', 'cross'), step('map', 'p:billing'), step('top', 'p:shop/feature-x'), step('own')] };
+      const q = buildSearch(r);
+      expect(q).toBe('?project=shop&view=c&trail=landscape%40cross&trail=map%40p%3Abilling&trail=top%40p%3Ashop%2Ffeature-x&trail=own');
+      expect(parseRoute(q)).toEqual(r);
+    });
+
+    it('drops a trail without a view and malformed entries', () => {
+      expect(parseRoute('?project=shop&trail=a')).toEqual({ project: 'shop' });
+      expect(buildSearch({ project: 'shop', trail: [step('a')] })).toBe('?project=shop');
+      expect(parseRoute('?project=shop&view=c&trail=&trail=%40cross&trail=v%40nonsense&trail=ok').trail).toEqual([step('ok')]);
+    });
+
+    it('normalises to unique steps that exclude the current view', () => {
+      expect(parseRoute('?project=shop&view=a&trail=a&trail=b').trail).toBeUndefined();
+      expect(parseRoute('?project=shop&view=c&trail=a&trail=b&trail=a').trail).toEqual([step('a')]);
+    });
+
+    it('parseTargetKey inverts targetKey and rejects junk', () => {
+      for (const t of [{ scope: 'cross' as const }, { scope: 'project' as const, project: 'shop', worktree: null }, { scope: 'project' as const, project: 'shop', worktree: 'feature-x' }]) {
+        expect(parseTargetKey(targetKey(t))).toEqual(t);
+      }
+      for (const junk of ['', 'nonsense', 'p:', 'p:/wt', 'cross2']) expect(parseTargetKey(junk)).toBeNull();
+    });
+
+    it('visit appends a new step and cuts back to one already on the path', () => {
+      expect(visit([step('a')], step('b'))).toEqual([step('a'), step('b')]);
+      expect(visit([step('a'), step('b'), step('c')], step('b'))).toEqual([step('a'), step('b')]);
+    });
+
+    describe('drillTo', () => {
+      it('appends the current step', () => {
+        const to = drillTo({ project: 'shop', view: 'a' }, { project: 'shop', view: 'b' });
+        expect(to).toEqual({ project: 'shop', view: 'b', trail: [step('a')] });
+        expect(drillTo(to, { project: 'shop', view: 'c' }).trail).toEqual([step('a'), step('b')]);
+      });
+
+      it('records the atlas switch: a cross → project drill keeps @cross', () => {
+        const to = drillTo({ atlas: 'cross', view: 'land' }, { project: 'shop', view: 'checkout' });
+        expect(to.trail).toEqual([step('land', 'cross')]);
+        expect(buildSearch(to)).toBe('?project=shop&view=checkout&trail=land%40cross');
+      });
+
+      it('drilling to an ancestor cuts the trail there', () => {
+        const from: Route = { project: 'shop', view: 'd', trail: [step('a'), step('b'), step('c')] };
+        expect(drillTo(from, { project: 'shop', view: 'b' }).trail).toEqual([step('a')]);
+        expect(drillTo(from, { project: 'shop', view: 'a' }).trail).toBeUndefined();
+      });
+
+      it('a self-drill returns an equal route', () => {
+        const from: Route = { project: 'shop', view: 'd', trail: [step('a')] };
+        expect(drillTo(from, { project: 'shop', view: 'd' })).toEqual(from);
+      });
+
+      it('a route without a view starts no trail', () => {
+        expect(drillTo({ project: 'shop' }, { project: 'shop', view: 'a' })).toEqual({ project: 'shop', view: 'a' });
+      });
+
+      it('stays bounded: 100 alternating A↔B drills keep the trail unique, ≤ 1 long, without the current view', () => {
+        let r: Route = { project: 'shop', view: 'A' };
+        for (let i = 0; i < 100; i++) {
+          r = drillTo(r, { project: 'shop', view: i % 2 ? 'A' : 'B' });
+          const t = r.trail ?? [];
+          expect(t.length).toBeLessThanOrEqual(1);
+          expect(new Set(t.map((s) => `${s.atlas}#${s.view}`)).size).toBe(t.length);
+          expect(t.some((s) => s.view === r.view)).toBe(false);
+        }
+      });
     });
   });
 });

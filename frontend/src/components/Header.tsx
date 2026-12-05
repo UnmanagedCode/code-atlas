@@ -3,10 +3,12 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { collapseCrumbs } from '@/lib/trail';
 import { cn } from '@/lib/utils';
 import { LegendContent } from './Legend';
 
-export interface Crumb { label: string; onClick?: () => void }
+/** `lead` crumbs (the atlas, its project) stay when a long trail collapses. */
+export interface Crumb { label: string; onClick?: () => void; lead?: true }
 
 interface Props {
   crumbs: Crumb[];
@@ -21,6 +23,8 @@ interface Props {
 }
 
 export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onRecheck, onReload, onMenu, tier }: Props) {
+  const { lead, hidden, tail } = collapseCrumbs(crumbs);
+  const items: (Crumb | { hidden: Crumb[] })[] = [...lead, ...(hidden.length ? [{ hidden }] : []), ...tail];
   return (
     <header className="flex h-12 shrink-0 items-center gap-1.5 border-b bg-background px-2 sm:gap-2 sm:px-3">
       <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Open navigation" onClick={onMenu}><MenuIcon /></Button>
@@ -30,16 +34,28 @@ export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onReche
       {crumbs.length > 0 && (
         <nav aria-label="Breadcrumb" className="ml-1 hidden min-w-0 flex-1 sm:block">
           <ol className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
-            {crumbs.map((c, i) => (
-              <li key={i} className={cn('flex min-w-0 items-center gap-1', i === crumbs.length - 1 ? 'shrink' : 'shrink-[2]')}>
-                <ChevronRight aria-hidden className="size-3.5 shrink-0 opacity-60" />
-                {c.onClick && i < crumbs.length - 1 ? (
-                  <button type="button" onClick={c.onClick} className="truncate rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">{c.label}</button>
-                ) : (
-                  <span className={cn('truncate', i === crumbs.length - 1 && 'text-foreground')} aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{c.label}</span>
-                )}
-              </li>
-            ))}
+            {items.map((it, i) => {
+              const last = i === items.length - 1;
+              return (
+                <li key={i} className={cn('flex min-w-0 items-center gap-1', last ? 'shrink' : 'shrink-[2]')}>
+                  <ChevronRight aria-hidden className="size-3.5 shrink-0 opacity-60" />
+                  {'hidden' in it ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon-sm" className="size-6 text-muted-foreground" aria-label={`Show ${it.hidden.length} hidden levels`}><MoreHorizontal /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start">
+                        {it.hidden.map((h, j) => <DropdownMenuItem key={j} title={h.label} onSelect={h.onClick}><span className="max-w-64 truncate">{h.label}</span></DropdownMenuItem>)}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : it.onClick && !last ? (
+                    <button type="button" title={it.label} onClick={it.onClick} className="max-w-64 truncate rounded-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">{it.label}</button>
+                  ) : (
+                    <span title={it.label} className={cn('max-w-64 truncate', last && 'text-foreground')} aria-current={last ? 'page' : undefined}>{it.label}</span>
+                  )}
+                </li>
+              );
+            })}
           </ol>
         </nav>
       )}

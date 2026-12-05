@@ -21,7 +21,7 @@ describe('codeAtlasHost', () => {
     expect(window.codeAtlasHost!.context('v')).toBe(ctx);
     expect(window.codeAtlasHost!.context('other')).toBe(EMPTY_CONTEXT);
     window.codeAtlasHost!.drill('a');
-    expect(go).toHaveBeenCalledWith({ project: 'shop', view: 'deep' });
+    expect(go).toHaveBeenCalledWith({ project: 'shop', view: 'deep', trail: [{ atlas: 'p:shop', view: 'v' }] });
     remove();
   });
 
