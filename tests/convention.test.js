@@ -122,3 +122,7 @@ test('every cc.code_atlas.<tool> the skill calls is a manifest tool', () => {
   assert.ok(used.length > 0);
   for (const name of used) assert.ok(toolNames.includes(name), `unknown tool ${name}`);
 });
+
+test('the skill no longer carries an unstamped helper', () => {
+  assert.doesNotMatch(parts.skill, /const unstamped|unstamped\(|const STAMP/);
+});

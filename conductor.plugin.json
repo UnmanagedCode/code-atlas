@@ -681,7 +681,7 @@
       },
       {
         "name": "put_elements",
-        "description": "Create or replace elements (the nodes views show), each a whole document (shape under `elements`). The reply resolves every anchor written against the code now (status, lines, reason, change): re-anchor any that is missing or ambiguous. Refused ATLAS_INVALID (details.problems) only when the change adds error problems; a stored anchor hash and blob id carry over while (project, path, symbol) is unchanged.",
+        "description": "Create or replace elements (the nodes views show), each a whole document (shape under `elements`). The reply resolves every anchor written against the code now (status, lines, reason, change): re-anchor any that is missing or ambiguous. Refused ATLAS_INVALID (details.problems) only when the change adds error problems. An anchor's hash and blob in the input are ignored, so an element from read_atlas can be edited and put back as it is: a stored anchor hash and blob id carry over while (project, path, symbol) is unchanged.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -950,7 +950,7 @@
       },
       {
         "name": "put_view",
-        "description": "Create or replace one view, a whole document (shapes under `view`, sketch and canvas markup under `source`). Tiers: `schema` with type `map` (logical structure: components and how they connect) or `flow` (ordered steps across components); `sketch` (Mermaid); `canvas` (an HTML fragment on the viewer's toolkit). The reply resolves the view's own anchors (flow steps, sketch nodes, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems; stored hashes, blob ids and the stamp carry over, but a view whose arrangement changed (anything but its title, description or a flow's style) reads unverified until stamped again.",
+        "description": "Create or replace one view, a whole document (shapes under `view`, sketch and canvas markup under `source`). Tiers: `schema` with type `map` (logical structure: components and how they connect) or `flow` (ordered steps across components); `sketch` (Mermaid); `canvas` (an HTML fragment on the viewer's toolkit). The reply resolves the view's own anchors (flow steps, sketch nodes, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems. Stamp fields in the input (verifiedAt, anchorHashes, anchorBlobs, and an anchor's hash and blob) are ignored, so a view from get_view can be edited and put back as it is: stored hashes, blob ids and the stamp carry over, but a view whose arrangement changed (anything but its title, description or a flow's style) reads unverified until stamped again.",
         "inputSchema": {
           "type": "object",
           "properties": {

@@ -64,18 +64,24 @@ Build a canvas from the toolkit classes that `code-atlas__put_view`'s `source` d
 
 ## Edits and digests in `run_code`
 
-`code-atlas__put_elements` and `code-atlas__put_view` replace whole documents. To change one field, read, edit and write back in one `run_code` program, where the tools are `cc.code_atlas.*` and reply in JSON. A put there is a validated atlas tool write into your own checkout's atlas, not a file edit. The puts refuse the stamp fields `code-atlas__check` writes, so drop them.
+`code-atlas__put_elements` and `code-atlas__put_view` replace whole documents. To change one field, read, edit and write back in one `run_code` program, where the tools are `cc.code_atlas.*` and reply in JSON: the document stays in the program, and only your edit is in your context. A put there is a validated atlas tool write into your own checkout's atlas, not a file edit. Put a read document back as it is: the puts ignore the stamp fields `code-atlas__check` writes and keep the stored stamps.
 
 ```js
-const STAMP = ['hash', 'blob']; // an anchor's, always strings; a sketch node's id can be `hash` or `blob`, and its value is an object
-const unstamped = ({ verifiedAt, anchorHashes, anchorBlobs, ...doc }) => JSON.parse(JSON.stringify(doc, (k, v) => (STAMP.includes(k) && typeof v === 'string' ? undefined : v)));
 const { elements } = await cc.code_atlas.read_atlas({});
-const el = unstamped(elements.find((e) => e.id === 'orders'));
+const el = elements.find((e) => e.id === 'orders');
 const { anchors } = await cc.code_atlas.put_elements({ elements: [{ ...el, drill: 'order-states' }] });
 return anchors.filter((a) => a.status === 'missing' || a.status === 'ambiguous');
 ```
 
-For a view, start from `cc.code_atlas.get_view({ view })`: put `unstamped(view)` back with your edit, and pass its `source` back for a sketch or canvas.
+For a view, start from `cc.code_atlas.get_view({ view })` and put its `view` back with your edit; pass its `source` back for a sketch or canvas (a schema view's is null: leave it out):
+
+```js
+const { view, source } = await cc.code_atlas.get_view({ view: 'tool-call' });
+const i = view.steps.findIndex((s) => s.label === 'prompt()');
+view.steps[i] = { ...view.steps[i], label: 'promptOrQueueSteer()', anchor: { path: 'src/hub.js', symbol: 'Hub.promptOrQueueSteer' } };
+const r = await cc.code_atlas.put_view({ view, ...(source === null ? {} : { source }) });
+return r.anchors.filter((a) => a.owner.step === i);
+```
 
 A text `code-atlas__check` reply gives each changed anchor's size; the diffs are in its JSON. To review them, return each stale anchor once:
 

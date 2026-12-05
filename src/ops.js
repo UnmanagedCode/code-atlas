@@ -7,6 +7,7 @@ import { editorLink } from './links.js';
 import { ELEMENTS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
 import { arrangementHash } from './model/arrangement.js';
+import { unstampElement, unstampView } from './model/stamps.js';
 import { ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
 import path from 'node:path';
 import { ATLAS_SCOPES, FORMAT_VERSION, BLOB_RE, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
@@ -365,7 +366,6 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       if (!isId(e.id)) throw invalid(`elements[${i}].id must be a lowercase kebab id`);
       if (ids.has(e.id)) throw invalid(`element '${e.id}' appears twice`);
       ids.add(e.id);
-      if (Array.isArray(e.anchors) && e.anchors.some((a) => isObj(a) && ('hash' in a || 'blob' in a))) throw invalid(`elements[${i}]: anchor hashes and blob ids are written only by check {stamp: true}`);
     });
     const ctx = await open(args, caller);
     refuseMissingLink(ctx.info);
@@ -378,6 +378,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     for (const e of input) {
       const stored = ctx.model.elements.get(e.id)?.doc;
       const doc = clone(e);
+      unstampElement(doc);
       if (Array.isArray(doc.anchors) && Array.isArray(stored?.anchors)) {
         const stamps = new Map(stored.anchors.filter((a) => isObj(a) && typeof a.path === 'string' && HASH_RE.test(a.hash ?? '')).map((a) => [anchorKey(a), a]));
         for (const a of doc.anchors) {
@@ -409,11 +410,6 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const view = args.view;
     if (!isObj(view)) throw invalid('view must be a view object');
     if (!isId(view.id)) throw invalid('view.id must be a lowercase kebab id');
-    for (const k of ['verifiedAt', 'anchorHashes', 'anchorBlobs']) if (k in view) throw invalid(`view.${k} is written only by check {stamp: true}`);
-    const hashed = (a) => isObj(a) && ('hash' in a || 'blob' in a);
-    if ((Array.isArray(view.steps) && view.steps.some((s) => hashed(s?.anchor))) || (isObj(view.nodes) && Object.values(view.nodes).some((m) => hashed(m?.anchor)))) {
-      throw invalid('anchor hashes and blob ids are written only by check {stamp: true}');
-    }
     const ext = SOURCE_EXT[view.tier];
     if (ext && typeof args.source !== 'string') throw invalid(`a ${view.tier} view needs its source (${view.tier === 'sketch' ? 'Mermaid' : 'HTML'}) in source`);
     if (!ext && args.source !== undefined) throw invalid(TIERS.includes(view.tier) ? 'a schema view takes no source' : 'source is only for sketch and canvas views');
@@ -427,6 +423,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const id = view.id;
     const stored = ctx.model.views.get(id);
     const doc = clone(view);
+    unstampView(doc, args.source);
     if (stored?.doc) {
       const va = cleanVerifiedAt(stored.doc.verifiedAt);
       // A stamp from before arrangement hashes vouches for the stored arrangement: record it, so a change made now reads rearranged.

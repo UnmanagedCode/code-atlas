@@ -11,12 +11,6 @@ import { ARRANGEMENT_RE, HASH_RE } from '../src/model/schema.js';
 
 const skill = fs.readFileSync(path.join(import.meta.dirname, '..', 'conventions/atlas.md'), 'utf8');
 
-/** The skill's `unstamped` recipe, extracted from conventions/atlas.md and run as written. */
-function skillUnstamped() {
-  const lines = /const STAMP = .*\nconst unstamped = .*\n/.exec(skill)?.[0];
-  assert.ok(lines, 'the skill carries the STAMP and unstamped lines');
-  return new Function(`${lines}return unstamped;`)();
-}
 const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'conductor.plugin.json'), 'utf8'));
 const OUTPUT = Object.fromEntries(manifest.mcp.tools.map((t) => [t.name, t.outputSchema]));
 
@@ -169,27 +163,73 @@ test('stamp is refused for a missing anchor and for an invalid view', async (t) 
   assert.equal(plain.valid, false);
 });
 
-test('puts refuse hash and verifiedAt input, and carry stored ones over', async (t) => {
+const FAKE_HASH = '0123456789abcdef';
+const FAKE_BLOB = '0123456789abcdef0123456789abcdef01234567';
+/** Every put whose input carries hand-typed stamp fields, for each place a stamp lives. */
+const stampedPuts = () => [
+  ['put_elements', { elements: [{ ...API, anchors: API.anchors.map((a) => ({ ...a, hash: FAKE_HASH, blob: FAKE_BLOB })) }] }],
+  ['put_view', { view: { ...MAP, verifiedAt: { commit: null, at: '2026-01-01T00:00:00Z' } } }],
+  ['put_view', { view: { ...FLOW, steps: [{ ...FLOW.steps[0], anchor: { ...FLOW.steps[0].anchor, hash: FAKE_HASH, blob: FAKE_BLOB } }, FLOW.steps[1]] } }],
+  ['put_view', { view: { ...SKETCH, nodes: { ...SKETCH.nodes, T: { anchor: { ...SKETCH.nodes.T.anchor, hash: FAKE_HASH, blob: FAKE_BLOB } } } }, source: SKETCH_SRC }],
+  ['put_view', { view: { ...CANVAS, anchorHashes: { 'src/App.tsx#App': FAKE_HASH }, anchorBlobs: { 'src/App.tsx#App': FAKE_BLOB } }, source: CANVAS_SRC }],
+];
+
+test('puts ignore stamp input on a fresh atlas: nothing hand-typed is stored', async (t) => {
+  const { repo, call } = await setup(t);
+  await call('put_elements', { elements: [SVC] });
+  for (const [tool, args] of stampedPuts()) {
+    const r = await call(tool, args);
+    assert.ok(!r.code, `${tool}: ${JSON.stringify(r)}`);
+  }
+  const stored = fs.readdirSync(path.join(repo, '.atlas'), { recursive: true }).filter((f) => f.endsWith('.json')).map((f) => fs.readFileSync(path.join(repo, '.atlas', f), 'utf8'));
+  assert.ok(stored.length >= 5);
+  for (const text of stored) assert.doesNotMatch(text, /"(hash|blob|verifiedAt|anchorHashes|anchorBlobs)"/);
+  const c = await call('check', { views: ['req', 'sk', 'cv'] });
+  assert.deepEqual(c.views.map((v) => v.status), ['unverified', 'unverified', 'unverified']);
+});
+
+test('after a stamp, a hand-typed hash or blob never replaces the stored baseline', async (t) => {
   const { repo, call } = await setup(t);
   await populate(call);
-  for (const [tool, args] of [
-    ['put_elements', { elements: [{ ...API, anchors: [{ path: 'src/api.js', hash: '0123456789abcdef' }] }] }],
-    ['put_view', { view: { ...MAP, verifiedAt: { commit: null, at: '2026-01-01T00:00:00Z' } } }],
-    ['put_view', { view: { ...CANVAS, anchorHashes: {} }, source: CANVAS_SRC }],
-    ['put_view', { view: { ...FLOW, steps: [{ ...FLOW.steps[0], anchor: { ...FLOW.steps[0].anchor, hash: '0123456789abcdef' } }] } }],
-  ]) assert.equal((await call(tool, args)).code, 'INVALID_ARGUMENT', tool);
   await call('check', { stamp: true });
-  const before = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/elements/api.json'), 'utf8'));
-  await call('put_elements', { elements: [{ ...API, name: 'Renamed', anchors: [...API.anchors.slice(0, 1), { path: 'src/api.js', symbol: 'api.list' }] }] });
-  const after = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/elements/api.json'), 'utf8'));
-  assert.equal(after.anchors[0].hash, before.anchors[0].hash, 'unchanged anchor keeps its hash');
-  assert.equal(after.anchors[1].hash, undefined, 'a new anchor has none');
-  await call('put_view', { view: { ...FLOW, title: 'Renamed' } });
-  await call('put_view', { view: CANVAS, source: `${CANVAS_SRC}<b data-atlas-anchor="README.md">r</b>` });
-  const flow = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/views/req.json'), 'utf8'));
-  assert.ok(flow.verifiedAt && flow.steps[0].anchor.hash);
-  const cv = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/views/cv.json'), 'utf8'));
-  assert.deepEqual(Object.keys(cv.anchorHashes), ['src/App.tsx#App']);
+  const files = ['elements/api.json', 'views/req.json', 'views/sk.json', 'views/cv.json'];
+  const snapshot = () => files.map((f) => fs.readFileSync(path.join(repo, '.atlas', f), 'utf8'));
+  const before = snapshot();
+  for (const [tool, args] of stampedPuts().filter(([, a]) => !a.view || a.view.id !== 'main')) {
+    const r = await call(tool, args);
+    assert.ok(!r.code, `${tool}: ${JSON.stringify(r)}`);
+  }
+  assert.deepEqual(snapshot(), before, 'the stored hashes, blob ids and stamps are byte-equal');
+});
+
+test('a read document put back unchanged is accepted and keeps every stamp', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  await call('check', { stamp: true });
+  const files = ['elements/api.json', 'elements/svc.json', 'views/main.json', 'views/req.json', 'views/sk.json', 'views/cv.json'];
+  const snapshot = () => files.map((f) => fs.readFileSync(path.join(repo, '.atlas', f), 'utf8'));
+  const before = snapshot();
+  const { elements } = await call('read_atlas');
+  const e = await call('put_elements', { elements });
+  assert.ok(!e.code, JSON.stringify(e));
+  for (const id of ['main', 'req', 'sk', 'cv']) {
+    const got = await call('get_view', { view: id });
+    const r = await call('put_view', { view: got.view, ...(got.source === null ? {} : { source: got.source }) });
+    assert.equal(r.view, id, JSON.stringify(r));
+  }
+  assert.deepEqual(snapshot(), before);
+  for (const v of (await call('check')).views) assert.deepEqual([v.id, v.status, v.rearranged], [v.id, 'ok', false]);
+});
+
+test('a retarget by spread drops the old stamp', async (t) => {
+  const { repo, call } = await setup(t);
+  await populate(call);
+  await call('check', { stamp: true });
+  const before = readJson(repo, '.atlas/elements/api.json').anchors[0];
+  assert.ok(before.hash);
+  const r = await call('put_elements', { elements: [{ ...API, anchors: [{ ...before, symbol: 'Store.set' }] }] });
+  assert.ok(!r.code, JSON.stringify(r));
+  assert.equal(readJson(repo, '.atlas/elements/api.json').anchors[0].hash, undefined, 'a new target stores no hash');
 });
 
 test('put_view: source is required for sketch and canvas, refused for schema; a tier change drops the old source', async (t) => {
@@ -877,20 +917,9 @@ test('a stamp that was never in git gives change null with a size-unknown reason
   assert.equal(a.reason, 'size unknown: the stamped file is not in git');
 });
 
-test('puts refuse blob and anchorBlobs input, and carry stored blob ids over with their hashes', async (t) => {
+test('puts carry stored blob ids over with their hashes', async (t) => {
   const { repo, call } = await setup(t);
   await populate(call);
-  const blob = '0123456789abcdef0123456789abcdef01234567';
-  for (const [tool, args] of [
-    ['put_elements', { elements: [{ ...API, anchors: [{ path: 'src/api.js', blob }] }] }],
-    ['put_view', { view: { ...CANVAS, anchorBlobs: {} }, source: CANVAS_SRC }],
-    ['put_view', { view: { ...FLOW, steps: [{ ...FLOW.steps[0], anchor: { ...FLOW.steps[0].anchor, blob } }] } }],
-    ['put_view', { view: { ...SKETCH, nodes: { A: { element: 'api' }, T: { anchor: { path: 'src/types.ts', symbol: 'Item', blob } } } }, source: SKETCH_SRC }],
-  ]) {
-    const r = await call(tool, args);
-    assert.equal(r.code, 'INVALID_ARGUMENT', tool);
-    assert.match(r.error, /blob ids are written only by check \{stamp: true\}|anchorBlobs is written only/, tool);
-  }
   await call('check', { stamp: true });
   const el = readJson(repo, '.atlas/elements/api.json');
   await call('put_elements', { elements: [{ ...API, name: 'Renamed' }] });
@@ -932,28 +961,6 @@ test('an anchor at a block-scoped data local reads missing; at a function-valued
   assert.equal(anchors[0].reason, 'no definition named f.data');
 });
 
-test('the skill\'s unstamped recipe makes stamped documents put-able and keeps an anchor\'s stamp', async (t) => {
-  const { call } = await setup(t);
-  await populate(call);
-  await call('check', { stamp: true });
-  const unstamped = skillUnstamped();
-
-  const before = (await call('read_atlas')).elements.find((e) => e.id === 'api');
-  assert.ok(before.anchors[0].hash, 'the stamped element carries anchor hashes');
-  assert.equal((await call('put_elements', { elements: [before] })).code, 'INVALID_ARGUMENT', 'a stamped document is refused as read');
-  const put = await call('put_elements', { elements: [{ ...unstamped(before), name: 'API renamed' }] });
-  assert.deepEqual(put.updated, ['api'], JSON.stringify(put));
-  const after = (await call('read_atlas')).elements.find((e) => e.id === 'api');
-  assert.equal(after.name, 'API renamed');
-  assert.equal(after.anchors[0].hash, before.anchors[0].hash, 'an unchanged anchor keeps its hash');
-
-  for (const [id, withSource] of [['req', false], ['sk', true], ['cv', true]]) {
-    const got = await call('get_view', { view: id });
-    const r = await call('put_view', { view: unstamped(got.view), ...(withSource ? { source: got.source } : {}) });
-    assert.equal(r.view, id, JSON.stringify(r));
-  }
-});
-
 // ── a rearranged view loses its stamp ───────────────────────────────────────────────────────────────────────────────
 
 const MATERIAL = [
@@ -964,10 +971,9 @@ const MATERIAL = [
   ['a canvas’s changed source', { view: CANVAS, source: `${CANVAS_SRC}<p>more</p>` }, 'cv'],
 ];
 
-test('the skill\'s unstamped recipe keeps sketch nodes whose ids are stamp-field names', async (t) => {
+test('a sketch node named hash or blob survives a read-put round trip', async (t) => {
   const { call } = await setup(t);
   await populate(call);
-  const unstamped = skillUnstamped();
   const nodes = { ...SKETCH.nodes, hash: { element: 'svc' }, blob: { anchor: { path: 'src/api.js', symbol: 'listItems' } }, verifiedAt: { element: 'api' } };
   const source = `${SKETCH_SRC}  A --> hash[H]\n  A --> blob[B]\n  A --> verifiedAt[V]\n`;
   const first = await call('put_view', { view: { ...SKETCH, nodes }, source });
@@ -976,7 +982,7 @@ test('the skill\'s unstamped recipe keeps sketch nodes whose ids are stamp-field
 
   const got = await call('get_view', { view: 'sk' });
   assert.match(got.view.nodes.blob.anchor.hash ?? '', HASH_RE, 'the node named blob carries a stamped anchor');
-  const r = await call('put_view', { view: unstamped(got.view), source: got.source });
+  const r = await call('put_view', { view: got.view, source: got.source });
   assert.equal(r.view, 'sk', JSON.stringify(r));
   const after = await call('get_view', { view: 'sk' });
   assert.deepEqual(after.view.nodes, got.view.nodes, 'every node mapping survives the re-put, and the anchor keeps its stamp');

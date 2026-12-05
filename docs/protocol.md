@@ -34,7 +34,7 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 
 **Write rules:**
 
-- `put_elements` refuses an anchor carrying `hash` or `blob`; `put_view` refuses `verifiedAt`, `anchorHashes`, `anchorBlobs`, and a `hash` or `blob` on a step or sketch anchor (`INVALID_ARGUMENT`). Stored ones carry over: an anchor keeps its hash and blob id while its `(project, path, symbol)` is unchanged; a view keeps a valid `verifiedAt` (one `cleanVerifiedAt` accepts); a put that changes its arrangement leaves it `rearranged` ([anchors.md → Arrangement](anchors.md#arrangement)).
+- The puts ignore stamp fields in their input: `hash` and `blob` on an anchor (`unstampElement`, `unstampView` in `src/model/stamps.js`), and a view's `verifiedAt`, `anchorHashes` and `anchorBlobs`; a document read back can be put as it is. Stored ones carry over: an anchor keeps its hash and blob id while its `(project, path, symbol)` is unchanged; a view keeps a valid `verifiedAt` (one `cleanVerifiedAt` accepts); a put that changes its arrangement leaves it `rearranged` ([anchors.md → Arrangement](anchors.md#arrangement)).
 - `put_view` refuses `SKETCH_PARSE_ERROR` when a sketch's source does not parse with Mermaid, before any read and even if the stored source is already broken; nothing is written.
 - Puts refuse `ATLAS_INVALID` (details: `problems`) only for **new** error problems: the atlas is validated before and after the change and compared by `(code, file, path)` (`problemKey`). A pre-existing problem elsewhere does not block work; a put may fix one.
 - Every write is refused `ATLAS_INVALID` while `atlas.json` is `FORMAT_UNSUPPORTED`.

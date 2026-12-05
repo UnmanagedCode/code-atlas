@@ -49,8 +49,8 @@ An anchor names code by **path and symbol**, never by line.
 | `project` | string | a cc project name (`PROJECT_RE`, ≤ `PROJECT_NAME_MAX`). Absent = the atlas's own checkout. **Required in the cross-project atlas** (`ANCHOR_PROJECT_REQUIRED`) |
 | `path` | string | required; relative POSIX path (`anchorPathProblem`): no leading `/`, no `\`, no control characters, no empty, `.` or `..` segment, no `.git` segment in any letter case, ≤ `ANCHOR_PATH_MAX` |
 | `symbol` | string | dotted qualified name (`SYMBOL_RE`): each segment `#?[A-Za-z_$][\w$]*`, so a JS private member `Store.#cache` is allowed; ≤ `SYMBOL_MAX` |
-| `hash` | string | `HASH_RE`: a `v2:`-marked hash, or an unmarked old-scheme one ([anchors.md → Old-scheme hashes](anchors.md#old-scheme-hashes)). **Written only by `check {stamp: true}`**; tools refuse it as input |
-| `blob` | string | `BLOB_RE`: the git blob id of the stamped file, from which a later check recovers what changed ([anchors.md → What changed](anchors.md#what-changed)). Written only by stamp; tools refuse it as input |
+| `hash` | string | `HASH_RE`: a `v2:`-marked hash, or an unmarked old-scheme one ([anchors.md → Old-scheme hashes](anchors.md#old-scheme-hashes)). **Written only by `check {stamp: true}`**; the puts ignore it in their input |
+| `blob` | string | `BLOB_RE`: the git blob id of the stamped file, from which a later check recovers what changed ([anchors.md → What changed](anchors.md#what-changed)). Written only by stamp; the puts ignore it in their input |
 
 Qualified names per language: [anchors.md](anchors.md#qualified-names).
 
@@ -76,7 +76,7 @@ Common keys (`VIEW_COMMON_KEYS`):
 | `title` | string | required, non-empty, ≤ `TITLE_MAX` |
 | `description` | string | ≤ `DESCRIPTION_MAX` |
 | `tier` | string | required; one of `TIERS`: `schema`, `sketch`, `canvas` |
-| `verifiedAt` | `{commit: string\|null, at: string, dirty?: true, worktree?: string, arrangement?: string}` | exactly these keys; `arrangement` matches `ARRANGEMENT_RE`: the view's arrangement at the stamp ([anchors.md → Arrangement](anchors.md#arrangement)); `worktree` a non-empty string when present, naming the worktree that stamped a shared atlas; `at` an ISO 8601 date-time with seconds and a `Z` or `±hh:mm` offset (`ISO_TIME_RE`); `dirty` present only as `true`, when a stamped file had uncommitted changes at the stamp. Written by `check {stamp: true}`; the one other write is `arrangement`, which `put_view` records into a stamp that has none ([anchors.md → Arrangement](anchors.md#arrangement)); tools refuse it as input |
+| `verifiedAt` | `{commit: string\|null, at: string, dirty?: true, worktree?: string, arrangement?: string}` | exactly these keys; `arrangement` matches `ARRANGEMENT_RE`: the view's arrangement at the stamp ([anchors.md → Arrangement](anchors.md#arrangement)); `worktree` a non-empty string when present, naming the worktree that stamped a shared atlas; `at` an ISO 8601 date-time with seconds and a `Z` or `±hh:mm` offset (`ISO_TIME_RE`); `dirty` present only as `true`, when a stamped file had uncommitted changes at the stamp. Written by `check {stamp: true}`; the one other write is `arrangement`, which `put_view` records into a stamp that has none ([anchors.md → Arrangement](anchors.md#arrangement)); the puts ignore it in their input |
 
 Each tier (and schema `type`) adds its own keys (`VIEW_TIER_KEYS`); a key from another tier is `KEY_UNKNOWN`. Every list in a view is capped at `VIEW_ITEMS_MAX` (`COUNT_EXCEEDED`).
 
