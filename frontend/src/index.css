@@ -146,7 +146,7 @@
     border-radius: 4px;
     background: color-mix(in oklab, var(--muted) 70%, var(--background));
     color: var(--muted-foreground);
-    font-family: var(--font-mono, ui-monospace, monospace);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 10px;
     font-variant-caps: all-small-caps;
     letter-spacing: 0.04em;
