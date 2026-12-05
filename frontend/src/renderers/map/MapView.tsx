@@ -11,6 +11,7 @@ import { cn, hashString, str } from '@/lib/utils';
 import type { RendererProps } from '../types';
 import { layout as runElk } from './elk';
 import { focusDoc } from './focus';
+import { loadFonts } from '@/lib/measureText';
 import { edgeTextMeasurer } from './measure';
 import { FOCUS_LABEL_WRAP, FOCUS_LAYOUT_OPTIONS, LABEL_WRAP, LAYOUT_OPTIONS, fromElk, mapNodes, roundedPath, toElkGraph, type LabelWrap, type LaidGroup, type MapLayout } from './toElkGraph';
 
@@ -134,12 +135,10 @@ function useLayout(doc: MapDoc, kindOf: (ref: string) => string | undefined, var
     if (cache.has(key)) { setState({ key, layout: cache.get(key) }); return; }
     let live = true;
     setState({ key });
-    // Labels are measured in the fonts the map renders with (cc's Geist), so load them first: `fonts.ready` alone
-    // resolves without them in a hidden frame, where no text has been laid out to request them.
+    // Labels are measured in the fonts the map renders with (cc's Geist), so load them first.
     (async () => {
       const { measure, fonts } = edgeTextMeasurer();
-      await Promise.all(fonts.map((f) => document.fonts?.load(f)));
-      await document.fonts?.ready;
+      await loadFonts(fonts);
       return runElk(toElkGraph(doc, kindOf, measure, options, wrap));
     })().then(
       (out) => { const l = fromElk(out, doc); cache.set(key, l); if (live) setState({ key, layout: l }); },

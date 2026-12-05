@@ -1,5 +1,18 @@
 // Text widths from the fonts a piece of UI actually renders with (cc's Geist embedded, a system font standalone), so a
 // layout reserves exactly the room the text needs.
+import { str } from './utils';
+
+/**
+ * Waits until `fonts` (CSS font shorthands, as `textMeasurer` returns them) are loaded, so text measured next is
+ * measured in them: `document.fonts.ready` alone resolves without them in a frame that is hidden at boot, where no text
+ * has been laid out to request them. A font that fails to load is not an error: the text is measured in the fallback.
+ */
+export async function loadFonts(fonts: string[]): Promise<void> {
+  const set = document.fonts;
+  if (!set) return;
+  await Promise.allSettled(fonts.map(async (f) => set.load(f)));
+  await set.ready.catch(() => undefined);
+}
 
 /**
  * Measures with a canvas in the computed fonts of a hidden probe built from `lines`: each entry is the class chain
@@ -42,6 +55,7 @@ export function textMeasurer(lines: string[][]): { measure: (text: string, line:
 export function wrapLines(text: string, maxW: number, width: (s: string) => number): string[] {
   const lines: string[] = [];
   let line = '';
+  text = str(text);
   const flush = () => { if (line) lines.push(line); line = ''; };
   for (const word of text.split(/\s+/).filter(Boolean)) {
     const next = line ? `${line} ${word}` : word;

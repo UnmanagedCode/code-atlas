@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NodeBox } from '@/components/NodeBox';
 import { ZoomStage } from '@/components/ZoomStage';
-import { textMeasurer } from '@/lib/measureText';
+import { loadFonts, textMeasurer } from '@/lib/measureText';
 import { formatAnchor } from '@shared/model/anchorString.js';
 import type { AnchorStatus, FlowDoc, Step } from '@/lib/types';
 import { str } from '@/lib/utils';
@@ -111,10 +111,9 @@ function useLabelMeasure(): FlowTextWidth | undefined {
   const [measure, setMeasure] = useState<FlowTextWidth>();
   useEffect(() => {
     let live = true;
-    void Promise.resolve(document.fonts?.ready).then(() => {
-      if (!live) return;
-      const m = textMeasurer([['atlas-flow-label']]).measure;
-      setMeasure(() => (text: string) => m(text, 0));
+    const { measure: m, fonts } = textMeasurer([['atlas-flow-label']]);
+    void loadFonts(fonts).then(() => {
+      if (live) setMeasure(() => (text: string) => m(text, 0));
     });
     return () => { live = false; };
   }, []);

@@ -25,6 +25,11 @@ describe('wrapLabel', () => {
     expect(wrapLabel(CC, 200, per(6), 2)).toEqual({ lines: ['materialize .conduct/CONVENTIONS.', 'md before a conductor launch'], clamped: false });
   });
 
+  it('prefers a break after an inner / over splitting inside the token', () => {
+    expect(wrapLabel('aaaaaaaaaaaa xxxx/yyyyyyyyyyyyyyyy', 120, (s) => s.length * 6, 2)).toEqual({ lines: ['aaaaaaaaaaaa xxxx/', 'yyyyyyyyyyyyyyyy'], clamped: false });
+    expect(wrapLabel('aaaaaaaaaaaa xxxx.yyyyyyyyyyyyyyyy', 120, (s) => s.length * 6, 2).lines).toEqual(['aaaaaaaaaaaa xxxx.', 'yyyyyyyyyyyyyyyy']);
+  });
+
   it('never breaks after a leading or trailing dot or slash', () => {
     const { lines } = wrapLabel('x .conduct end.', 50, per(6), 5);
     expect(lines).toEqual(['x', '.conduct', 'end.']);

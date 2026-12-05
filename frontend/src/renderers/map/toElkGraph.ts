@@ -1,5 +1,6 @@
 // A map view as an ELK graph, and ELK's answer as absolute boxes and polylines. Pure; the layout itself runs in a worker.
 import type { ElkExtendedEdge, ElkLabel, ElkNode } from 'elkjs/lib/elk-api.js';
+import { str } from '@/lib/utils';
 import { wrapLabel } from './labelWrap';
 import type { Edge, Group, MapDoc } from '@/lib/types';
 
@@ -65,7 +66,10 @@ export const FOCUS_LABEL_WRAP: LabelWrap = { maxW: FOCUS_LABEL_MAX_W, maxLines: 
  * draws exactly these lines, so what ELK reserves is what renders.
  */
 export function labelSize(label: string | undefined, technology: string | undefined, measure: TextWidth = estimateWidth, wrap: LabelWrap = LABEL_WRAP): { width: number; height: number; lines: string[] } {
-  const { lines, clamped } = wrapLabel(label ?? '', wrap.maxW - LABEL_CHROME_W, (s) => measure(s, 'label'), wrap.maxLines);
+  // A schema-invalid view can hold a non-string label or technology: it lays out as none.
+  label = str(label);
+  technology = str(technology);
+  const { lines, clamped } = wrapLabel(label, wrap.maxW - LABEL_CHROME_W, (s) => measure(s, 'label'), wrap.maxLines);
   const text = Math.max(0, ...lines.map((l) => measure(l, 'label')), technology ? measure(`[${technology}]`, 'tech') : 0);
   return {
     width: clamped ? wrap.maxW : Math.min(wrap.maxW, Math.ceil(text + LABEL_CHROME_W)),
@@ -116,7 +120,7 @@ export function toElkGraph(doc: MapDoc, kindOf: (ref: string) => string | undefi
       sources: [e.from],
       targets: [e.to],
       // ELK skips a label with empty text, so a technology-only edge names its technology.
-      ...(e.label || e.technology ? { labels: [{ id: `${edgeIdOf(i)}-label`, text: e.label || e.technology || '', ...labelSize(e.label, e.technology, measure, wrap) } satisfies WrappedLabel] } : {}),
+      ...(str(e.label) || str(e.technology) ? { labels: [{ id: `${edgeIdOf(i)}-label`, text: str(e.label) || str(e.technology), ...labelSize(e.label, e.technology, measure, wrap) } satisfies WrappedLabel] } : {}),
     }));
   return {
     id: 'root',

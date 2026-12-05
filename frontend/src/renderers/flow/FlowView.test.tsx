@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { viewContext } from '@/lib/context';
 import type { Fragment, ViewDoc, ViewReply } from '@/lib/types';
 import type { RendererProps } from '../types';
@@ -39,4 +39,19 @@ describe('FlowView fragments', () => {
       expect(screen.getByRole('group', { name: 'alt fragment: ok, steps 2–3' })).toBeTruthy();
     });
   }
+});
+
+describe('FlowView fonts', () => {
+  afterEach(() => { Reflect.deleteProperty(document, 'fonts'); });
+
+  it('loads the label font before measuring, and still lays the flow out when it fails to load', async () => {
+    const load = vi.fn(() => Promise.reject(new Error('network')));
+    Object.defineProperty(document, 'fonts', { value: { load, ready: Promise.resolve() }, configurable: true });
+    render(<FlowView {...props('sequence')} />);
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    expect(screen.getByRole('group', { name: 'loop fragment: until done, steps 1–3' })).toBeTruthy();
+    // The measured layout replaces the first one: still drawn, not blank.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.getByRole('group', { name: 'alt fragment: ok, steps 2–3' })).toBeTruthy();
+  });
 });

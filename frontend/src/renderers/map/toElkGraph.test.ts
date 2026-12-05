@@ -97,6 +97,21 @@ describe('toElkGraph', () => {
     expect(clamped.width).toBe(LABEL_MAX_W);
   });
 
+  it('a technology-only label reserves one line, not zero', () => {
+    const measure = (t: string) => t.length * 7;
+    expect(labelSize(undefined, 'SQL', measure)).toMatchObject({ height: LABEL_PAD_H + LABEL_LINE_H, lines: [] });
+  });
+
+  it('a non-string label or technology from a schema-invalid view lays out as empty', () => {
+    const measure = (t: string) => t.length * 7;
+    expect(labelSize(7 as unknown as string, undefined, measure)).toEqual(labelSize(undefined, undefined, measure));
+    expect(labelSize('calls', 5 as unknown as string, measure)).toEqual(labelSize('calls', undefined, measure));
+    const doc = { ...map, edges: [{ from: 'ui', to: 'api', label: 7, technology: 3 }, { from: 'api', to: 'db', label: 'ok' }] } as unknown as MapDoc;
+    const edges = toElkGraph(doc, (r) => kinds[r]).edges as ElkExtendedEdge[];
+    expect(edges[0].labels).toBeUndefined();
+    expect(edges[1].labels).toHaveLength(1);
+  });
+
   it('adds the technology line below the wrapped lines', () => {
     const measure = (t: string) => t.length * 7;
     const text = 'assembles the system prompt from project conventions';

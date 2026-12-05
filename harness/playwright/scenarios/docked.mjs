@@ -227,6 +227,8 @@ export default async function docked(ctx) {
     await app().locator('.atlas-flow-label').first().waitFor();
     await settle(page);
     const flowBefore = await flowFit(app());
+    const flowWidths = () => app().evaluate(() => [...document.querySelectorAll('.atlas-flow-label')].map((e) => Math.round(e.getBoundingClientRect().width * 10) / 10));
+    const neverHiddenWidths = await flowWidths();
     await setDock(page, 'hidden', W, dock.railWidth);
     await settle(page);
     await setDock(page, 'split', W, dock.railWidth);
@@ -236,6 +238,20 @@ export default async function docked(ctx) {
     await shot('hide-flow-shown');
     expect(Math.abs(flowAfter.scale - flowBefore.scale) <= 0.001 && flowAfter.outsideX === flowBefore.outsideX, `hide flow: the flow's fit is unchanged (${JSON.stringify(flowBefore)} → ${JSON.stringify(flowAfter)})`);
     flowChecks(await flowMetrics(app()), 'after a hide');
+
+    // B4b: a flow booted inside a hidden frame is measured in the same fonts: its fit and label widths are a never-hidden open's.
+    await openDocked(FLOW, { width: W, hidden: true });
+    await app().locator('.atlas-flow-label').first().waitFor({ state: 'attached' });
+    await settle(page);
+    await setDock(page, 'split', W, dock.railWidth);
+    await settle(page);
+    const flowBooted = await flowFit(app());
+    const bootedWidths = await flowWidths();
+    metric('boot-hidden-flow', { never: flowBefore, booted: flowBooted, neverWidths: neverHiddenWidths, bootedWidths });
+    await shot('boot-hidden-flow-shown');
+    expect(Math.abs(flowBooted.scale - flowBefore.scale) <= 0.001 && flowBooted.outsideX === flowBefore.outsideX, `boot hidden flow: the fit is a never-hidden open's (${JSON.stringify(flowBefore)} vs ${JSON.stringify(flowBooted)})`);
+    expect(bootedWidths.length === neverHiddenWidths.length && bootedWidths.every((w, i) => Math.abs(w - neverHiddenWidths[i]) <= 0.5), 'boot hidden flow: every step label has the width of a never-hidden open', JSON.stringify({ never: neverHiddenWidths, booted: bootedWidths }));
+    flowChecks(await flowMetrics(app()), 'booted hidden');
 
     // B5: a resize made while invisible (full view collapsing to the rail) is applied on show.
     await openDocked(MAP, { width: FULL_WIDTH });
