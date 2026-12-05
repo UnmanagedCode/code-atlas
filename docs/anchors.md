@@ -147,14 +147,15 @@ What a view shows, as a stamp records it: `arrangementHash(view, source)` (`src/
 - **Shared atlas:** the hash depends only on the atlas files, never on a checkout's code. A `put_view` from any checkout makes the view `rearranged` in every checkout, and a stamp from any checkout clears it ([storage.md → Drift in a shared atlas](storage.md#drift-in-a-shared-atlas)).
 - Changing what is material means changing `IMMATERIAL_VIEW_KEYS` or the normalisation, and the `v1` marker with it.
 
-## Editor links
+## File links
 
-`editorLink` (`src/links.js`), in code-editor's `code-links` convention:
+`editorLink` (`fileLink`, `src/links.js`) is a cc open link (code-conductor `docs/plugin-ui.md` → Open links; params: `fileKind` in `shared/linkKinds.ts`):
 
 ```
-http://cc.internal/#plugin/code-editor/?ccPath=<abs>&ccLine=<n>[&ccEndLine=<m>]
+http://cc.internal/#open/file/?project=<p>[&worktree=<w>]&path=<rel>&line=<n>[&endLine=<m>]
 ```
 
-- `abs` = the checkout root `ops.sh` echoes (`pwd -P` on the project's System) + `/` + the anchor path.
-- `encodeCcPath`: `A–Z a–z 0–9 / . _ -` stay raw; every other UTF-8 byte is `%XX`.
-- `ccEndLine` only when greater than `ccLine`.
+- `project`/`worktree`: the checkout the anchor was resolved in. This atlas's own anchors use the atlas's project and worktree (none for the main checkout). Anchors of another project (cross atlas, `<project>:<id>` elements, `@project/` anchors) use that project's main checkout.
+- `path`: the anchor path, relative to that checkout's root. Never absolute: cc matches absolute paths only against local projects, so a remote-System project needs the project form.
+- The query is built with `URLSearchParams` (form-urlencoded: `/` → `%2F`, space → `+`, `+` → `%2B`); `endLine` only when greater than `line`; no `col`/`endCol`.
+- Click behaviour is cc's: one willing file handler opens it, several show a picker, none shows a toast and copies `<path>:<line>[-<endLine>]`, and the atlas view stays.

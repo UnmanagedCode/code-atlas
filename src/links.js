@@ -1,17 +1,11 @@
-// Links that open the code-editor plugin at a file and line, in its `code-links` convention's encoding.
+// cc's generic file links (code-conductor docs/plugin-ui.md → Open links): cc opens them in the user's file handler.
 
-/** `abs` with `A–Z a–z 0–9 / . _ -` raw and every other UTF-8 byte as %XX. */
-export function encodeCcPath(abs) {
-  let out = '';
-  for (const b of Buffer.from(abs, 'utf8')) {
-    const ch = String.fromCharCode(b);
-    out += /[A-Za-z0-9/._-]/.test(ch) ? ch : `%${b.toString(16).toUpperCase().padStart(2, '0')}`;
-  }
-  return out;
-}
-
-/** The code-editor link for absolute path `abs` at 1-based `line`; `endLine` only when past `line`. */
-export function editorLink(abs, line, endLine = null) {
-  const range = endLine && endLine > line ? `&ccEndLine=${endLine}` : '';
-  return `http://cc.internal/#plugin/code-editor/?ccPath=${encodeCcPath(abs)}&ccLine=${line}${range}`;
+/** The `#open/file/` link to 1-based `line` (`endLine` only when past it) of `path`, relative to `project`'s checkout `worktree` (null = main). */
+export function fileLink({ project, worktree = null, path, line, endLine = null }) {
+  const q = new URLSearchParams({ project });
+  if (worktree) q.set('worktree', worktree);
+  q.set('path', path);
+  q.set('line', String(line));
+  if (endLine && endLine > line) q.set('endLine', String(endLine));
+  return `http://cc.internal/#open/file/?${q}`;
 }

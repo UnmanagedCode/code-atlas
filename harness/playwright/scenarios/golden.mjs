@@ -42,7 +42,9 @@ export default async function golden(ctx) {
   await orders.click();
   await app().getByRole('complementary', { name: 'Element Orders' }).waitFor();
   const opened = await ctx.opened();
-  check(opened.length === 1 && opened[0].includes('ccPath=') && opened[0].includes('api/orders.js'), `the click opened the primary anchor in the editor (${opened[0]})`);
+  const u = opened.length === 1 ? new URL(opened[0]) : null;
+  const q = u?.hash.startsWith('#open/file/?') ? new URLSearchParams(u.hash.slice('#open/file/?'.length)) : null;
+  check(u?.host === 'cc.internal' && q?.get('project') === 'shop' && q.get('path') === 'api/orders.js' && /^\d+$/.test(q.get('line') ?? ''), `the click handed cc an #open/file/ link for the primary anchor (${opened[0]})`);
   check((await ctx.search()).includes('el=orders'), 'the element is selected in the URL');
   await shot('inspector');
 

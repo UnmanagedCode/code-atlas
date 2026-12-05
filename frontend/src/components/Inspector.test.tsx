@@ -5,7 +5,7 @@ import { CHANGED_ANCHOR } from '@/test/fixtures';
 import { InspectorBody, anchorRows } from './Inspector';
 
 const doc: ElementDoc = { id: 'api', kind: 'service', name: 'Order API', anchors: [{ path: 'api/server.js', symbol: 'createServer' }, { path: 'api/gone.js', symbol: 'old' }] };
-const LINK = 'http://cc.internal/#plugin/code-editor/?ccPath=/srv/shop/api/server.js&ccLine=1&ccEndLine=3';
+const LINK = 'http://cc.internal/#open/file/?project=shop&path=api%2Fserver.js&line=1&endLine=3';
 const statuses: AnchorStatus[] = [
   { ref: 'api/server.js#createServer', owner: { element: 'api' }, status: 'ok', line: 1, endLine: 3, editorLink: LINK, reason: null, change: null },
   { ref: 'api/gone.js#old', owner: { element: 'api' }, status: 'missing', line: null, endLine: null, editorLink: null, reason: 'the file does not exist', change: null },

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { viewContext } from './context';
 import type { AnchorStatus, ViewReply } from './types';
 
-const anchor = (ref: string, owner: AnchorStatus['owner'], status: AnchorStatus['status'] = 'ok'): AnchorStatus => ({ ref, owner, status, line: 1, endLine: 2, editorLink: `http://cc.internal/#plugin/code-editor/?ccPath=/r/${ref}&ccLine=1`, reason: null, change: null });
+const anchor = (ref: string, owner: AnchorStatus['owner'], status: AnchorStatus['status'] = 'ok'): AnchorStatus => ({ ref, owner, status, line: 1, endLine: 2, editorLink: `http://cc.internal/#open/file/?project=r&path=${encodeURIComponent(ref.split('#')[0])}&line=1`, reason: null, change: null });
 
 const reply = (scope: 'project' | 'cross', elements: ViewReply['elements'], statusElements: ViewReply['status']['elements'], anchors: AnchorStatus[]): ViewReply => ({
   atlas: { scope, project: scope === 'cross' ? null : 'shop', worktree: null, root: '/r', mode: 'in-tree' },

@@ -40,7 +40,7 @@ src/sketch/families.js   familyOf, EDGE_FAMILIES, shared with the viewer
 src/sketch/edges.js      diagramEdges (Mermaid's edge list), matchEdge, edgeText, shared with the viewer
 src/sketch/worker.js     worker thread: happy-dom window, then Mermaid parse and, when asked, the edge list
 src/sketch/parse.js      createSketchParser, parseSketch, sketchProblems, sketchEdgeProblems (SKETCH_PARSE_BUDGET_MS in limits)
-src/links.js              encodeCcPath, editorLink
+src/links.js              fileLink
 src/linkRemedy.js         shQuote, linkInfo (atlas.link), linkRemedy (the hint's remedy sentences), SCAFFOLD_FILE
 conventions/atlas.md      project convention fragment and its skill part (`cc-project-code-atlas:atlas`)
 scaffolds/atlas.md        one-time setup: in-tree or out-of-tree, hooks, seed

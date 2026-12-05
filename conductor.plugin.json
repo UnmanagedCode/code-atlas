@@ -582,7 +582,7 @@
                           "string",
                           "null"
                         ],
-                        "description": "Opens Code Editor at the anchored lines."
+                        "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
                       },
                       "reason": {
                         "type": [
@@ -900,7 +900,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Opens Code Editor at the anchored lines."
+                    "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
                   },
                   "reason": {
                     "type": [
@@ -1167,7 +1167,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Opens Code Editor at the anchored lines."
+                    "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
                   },
                   "reason": {
                     "type": [
@@ -1730,7 +1730,7 @@
                             "string",
                             "null"
                           ],
-                          "description": "Opens Code Editor at the anchored lines."
+                          "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
                         },
                         "reason": {
                           "type": [
