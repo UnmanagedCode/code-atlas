@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AtlasStore } from '@/state/atlasStore';
 import { App } from './App';
-import { fakeFetch } from './test/fixtures';
+import type { AtlasReply } from '@/lib/types';
+import { fakeFetch, SHOP } from './test/fixtures';
 
 // The real layout runs ELK in a web worker a test DOM lacks: the trail needs no map, so a view page just has to mount.
 vi.mock('@/renderers/map/elk', async () => {
@@ -66,5 +67,26 @@ describe('the drill trail in the breadcrumb', () => {
     await waitFor(() => expect(labels()).toEqual(['Cross-project', 'landscape', 'shop', 'Checkout']));
     await user.click(crumbs().getByRole('button', { name: 'landscape' }));
     expect(location.search).toBe('?atlas=cross&view=landscape');
+  });
+
+  it('the atlas overview\'s only crumb is the current page, not a button', async () => {
+    history.replaceState(null, '', '/?project=shop');
+    render(<App store={new AtlasStore()} />);
+    await waitFor(() => expect(labels()).toEqual(['shop']));
+    expect(crumbs().getByText('shop').getAttribute('aria-current')).toBe('page');
+    expect(crumbs().queryByRole('button')).toBeNull();
+  });
+
+  it('a readable foreign atlas titles its crumb from the probe\'s read, not the view id', async () => {
+    const ok = fakeFetch();
+    const cross = { ...SHOP, atlas: { ...SHOP.atlas, scope: 'cross', project: undefined }, views: [{ id: 'landscape', title: 'The Landscape', tier: 'schema', type: 'map' }] } as unknown as AtlasReply;
+    vi.stubGlobal('fetch', (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'http://x/');
+      if (url.pathname === '/api/atlas' && url.searchParams.get('atlas') === 'cross') return new Response(JSON.stringify(cross), { status: 200, headers: { 'content-type': 'application/json' } });
+      return ok(input, init);
+    }) as typeof fetch);
+    history.replaceState(null, '', '/?project=shop&view=flow&trail=landscape%40cross');
+    render(<App store={new AtlasStore()} />);
+    await waitFor(() => expect(labels()).toEqual(['Cross-project', 'The Landscape', 'shop', 'Checkout']));
   });
 });

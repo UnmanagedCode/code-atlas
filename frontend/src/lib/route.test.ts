@@ -76,11 +76,19 @@ describe('route', () => {
       expect(parseRoute('?project=shop&view=c&trail=a&trail=b&trail=a').trail).toEqual([step('a')]);
     });
 
+    it('step identity is (atlas, view): the same view id in two atlases is two steps', () => {
+      expect(parseRoute('?project=shop&view=c&trail=map%40p%3Abilling&trail=map').trail).toEqual([step('map', 'p:billing'), step('map')]);
+    });
+
+    it('a trail entry whose atlas key has an empty worktree is dropped', () => {
+      expect(parseRoute('?project=shop&view=c&trail=x%40p%3Ashop%2F').trail).toBeUndefined();
+    });
+
     it('parseTargetKey inverts targetKey and rejects junk', () => {
       for (const t of [{ scope: 'cross' as const }, { scope: 'project' as const, project: 'shop', worktree: null }, { scope: 'project' as const, project: 'shop', worktree: 'feature-x' }]) {
         expect(parseTargetKey(targetKey(t))).toEqual(t);
       }
-      for (const junk of ['', 'nonsense', 'p:', 'p:/wt', 'cross2']) expect(parseTargetKey(junk)).toBeNull();
+      for (const junk of ['', 'nonsense', 'p:', 'p:/wt', 'p:shop/', 'cross2']) expect(parseTargetKey(junk)).toBeNull();
     });
 
     it('visit appends a new step and cuts back to one already on the path', () => {
@@ -99,6 +107,11 @@ describe('route', () => {
         const to = drillTo({ atlas: 'cross', view: 'land' }, { project: 'shop', view: 'checkout' });
         expect(to.trail).toEqual([step('land', 'cross')]);
         expect(buildSearch(to)).toBe('?project=shop&view=checkout&trail=land%40cross');
+      });
+
+      it('a drill into another atlas\'s view of the same id as an ancestor records the source step, not a cut', () => {
+        const to = drillTo({ atlas: 'cross', view: 'land', trail: [step('map', 'cross')] }, { project: 'shop', view: 'map' });
+        expect(to.trail).toEqual([step('map', 'cross'), step('land', 'cross')]);
       });
 
       it('drilling to an ancestor cuts the trail there', () => {

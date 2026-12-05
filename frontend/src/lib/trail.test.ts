@@ -41,6 +41,13 @@ describe('crumbsFor', () => {
     expect(c[2].to).toEqual({ project: 'shop' });
   });
 
+  it('an atlas switch between two steps inserts that atlas crumb, which opens its overview', () => {
+    const c = crumbsFor({ project: 'shop', view: 'deeper', trail: [step('landscape', 'cross'), step('checkout')] }, labels);
+    expect(c.map((x) => x.label)).toEqual(['Cross-project', 'View landscape', 'shop', 'View checkout', 'View deeper']);
+    expect(c[2].to).toEqual({ project: 'shop' });
+    expect(c[3].to).toEqual({ project: 'shop', view: 'checkout', trail: [step('landscape', 'cross')] });
+  });
+
   it('the element page is the atlas and the element', () => {
     expect(names({ project: 'shop', el: 'api' })).toEqual(['shop', 'Element api']);
   });
@@ -56,6 +63,12 @@ describe('collapseCrumbs', () => {
     expect(collapseCrumbs(make(2 + TRAIL_TAIL)).hidden).toEqual([]);
     const all = collapseCrumbs(make(2 + TRAIL_TAIL));
     expect(l(all.tail)).toEqual(['v0', 'v1', 'v2', 'v3', 'v4']);
+  });
+
+  it('exactly two hidden crumbs still get the menu, holding those two', () => {
+    const c = collapseCrumbs(make(3 + TRAIL_TAIL));
+    expect(l(c.hidden)).toEqual(['v0', 'v1']);
+    expect(l(c.tail)).toEqual(['v2', 'v3', 'v4', 'v5']);
   });
 
   it('a long list keeps the lead, hides the oldest in order, and shows the last TRAIL_TAIL plus the current', () => {
