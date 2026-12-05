@@ -76,6 +76,15 @@ Agents get this vocabulary from `put_view`'s `source` description (pinned to thi
 - **Parsing:** the backend parses sketch sources with the same Mermaid and the `MERMAID_CONFIG` (`src/sketch/config.js`) the viewer spreads into its `mermaid.initialize`. A source that parses but fails only at render still shows the error card, and the view's status does not reflect it.
 - **Theme:** Mermaid's `themeVariables` come from cc's tokens (`THEME_TOKENS`, `frontend/src/theme/mermaidTheme.ts`). Mermaid parses only hex, rgb and hsl colours and cc's tokens are oklch, so each token is resolved to the sRGB colour the browser paints, through a 1×1 canvas. The sketch re-renders when cc's theme flips.
 - **Click-through** comes only from the view's `nodes` table: the viewer binds its own listeners to the rendered node for each mapped id (`bindNodes`). Validation refuses `click` directives in the source. A mapped `{element}` node is tinted by kind and follows the activation rule; an `{anchor}` node opens its code. Stale ones get a status outline and a badge. Unmapped nodes stay plain.
+- **Edge click-through** comes only from the view's `edges` table (`bindEdges`, `frontend/src/renderers/sketch/bindEdges.ts`), in flowchart and state diagrams (`EDGE_FAMILIES`). The mapped edge's drawn path is wrapped in a `role="link"` group with a wide transparent hit stroke, so a thin arrow is easy to hit; a click or Enter opens the anchor's code, as does a click on the edge's label. A stale anchor gives the edge a status outline and a badge (on the label when the edge has one, else at the path's midpoint). An edge is bound only when exactly one drawn path carries its id, so a wrong edge is never linked.
+- **Edge ids are resolved from Mermaid's edge list** (`diagramEdges`, `src/sketch/edges.js`), never parsed from rendered strings: flowchart ids (`L_<from>_<to>_<n>`) are ambiguous with `_` in node ids, and a state diagram's `edge<n>` is a counter shared with nodes. The backend's worker and the viewer run the same function over their own Mermaid. The mapping is matched by `from`, `to` and the trimmed, whitespace-collapsed `label` (`matchEdge`). Checked against the bundled Mermaid by `tests/sketch-parse.test.js` and the harness's `sketch-ids` and `sketch-edges` scenarios:
+
+| Family | Edge id source | Rendered |
+|---|---|---|
+| flowchart | `L_<from>_<to>_<n>`, or the source's own `<id>@` | `path[data-edge="true"][data-id=<edge id>]`; label `g.edgeLabel > g.label[data-id]` when the edge is labelled |
+| state | `edge<n>` | same |
+
+- **Edge limitations:** an edge from or to `[*]` (also inside composite states) can't be anchored: Mermaid lists it under synthetic nodes the source does not contain. Edges in class, ER and other diagrams can't be anchored. A label that holds `<` (markup such as `<br>`) or a Mermaid entity code (`#quot;`) can't pick an edge, because the backend's DOM and the browser's read it differently, so such an edge can be anchored only as the only edge between its nodes. Two edges between the same nodes with the same text can't be told apart.
 - **Rendered ids → Mermaid ids** (`NODE_ID_PATTERNS`, `frontend/src/renderers/sketch/nodeIds.ts`). Each pattern is anchored at the end of the rendered `<g>` id, so the per-render prefix Mermaid adds is tolerated; Mermaid ids hold no `-` (`MERMAID_ID_RE`), so the capture is exact. Checked against the bundled Mermaid by the harness's `sketch-ids` scenario:
 
 | Diagram type (`diagramType` from `mermaid.parse`) | Rendered node id | Example |
@@ -85,5 +94,5 @@ Agents get this vocabulary from `put_view`'s `source` description (pinned to thi
 | `classDiagram` | `…classId-<id>-<n>` | `atlas-sketch-1-classId-Order-2` |
 | `er` (`erDiagram`) | `…entity-<id>-<n>` | `atlas-sketch-1-entity-CUSTOMER-0` |
 
-- **Any other diagram type** renders with no click-through. When its `nodes` table is not empty, a banner says links aren't supported for that type.
+- **Any other diagram type** renders with no click-through. When its `nodes` or `edges` table is not empty, a banner says links aren't supported for that type.
 - **A source Mermaid cannot parse** shows an error card with Mermaid's message and the source.

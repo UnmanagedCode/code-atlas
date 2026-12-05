@@ -121,7 +121,7 @@ export function sketchEdgeProblems(file, doc, source, parsed) {
     const path = `$.edges[${i}]`;
     const pair = `'${e.from}' to '${e.to}'`;
     if (m.none) {
-      out.push(problem('SKETCH_EDGE_ABSENT', file, path, `no edge from ${pair}${e.label ? ` labelled '${e.label}'` : ''} in the Mermaid source${m.labels.length ? `; the edges from '${e.from}' to '${e.to}' are labelled ${labelList(m.labels)}` : ''}`));
+      out.push(problem('SKETCH_EDGE_ABSENT', file, path, `no edge from ${pair}${e.label ? ` labelled '${e.label}'` : ''} in the Mermaid source${(m.labels ?? []).length ? `; the edges from '${e.from}' to '${e.to}' are labelled ${labelList(m.labels)}` : ''}`));
     } else if (m.many) {
       out.push(problem('SKETCH_EDGE_AMBIGUOUS', file, path, e.label === undefined
         ? `${m.many} edges run from ${pair} (labelled ${labelList(m.labels)}): set 'label' to the text of the one you mean`

@@ -235,3 +235,54 @@ export function fragmentMetrics(frame) {
     return { fragments: groups.length, stepsOutside, foreignInside, labelOverlaps, notNested, wrappedGuards, unstackedGuards };
   });
 }
+
+/**
+ * A sketch's linked edges as drawn. `mappings` is the view's `edges` table; `patterns` is `NODE_ID_PATTERNS` (to find each
+ * node's box from its Mermaid id). Counts: `links` (the bound `[role="link"]` edges, by mapping index), `badges` (stale
+ * badges on edges), `badgesHidden` (badges whose centre another element covers), `badgeOverNode` (badges that intersect a
+ * node's box), `endpointsOff` (bound paths whose first or last point lies more than 10 px outside its from or to node's
+ * box) and `labelsWrong` (bound edges whose drawn label is not the mapping's `label`).
+ */
+export function sketchEdgeMetrics(frame, { mappings, patterns }) {
+  return frame.evaluate(({ mappings, patterns }) => {
+    const res = Object.values(patterns).map(([src]) => new RegExp(src));
+    const nodes = new Map();
+    for (const g of document.querySelectorAll('.atlas-sketch g[id]')) {
+      for (const re of res) {
+        const m = re.exec(g.id);
+        if (m) nodes.set(m[1], g.getBoundingClientRect());
+      }
+    }
+    const touches = (p, q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom;
+    const near = (pt, r, tol) => pt.x >= r.left - tol && pt.x <= r.right + tol && pt.y >= r.top - tol && pt.y <= r.bottom + tol;
+    const links = {};
+    let endpointsOff = 0;
+    let labelsWrong = 0;
+    for (const g of document.querySelectorAll('.atlas-sketch .atlas-sketch-edge[role="link"]')) {
+      const i = Number(g.getAttribute('data-atlas-edge'));
+      links[i] = (links[i] ?? 0) + 1;
+      const m = mappings[i];
+      const path = g.querySelector('path:not(.atlas-sketch-edge-hit)');
+      const ctm = path.getScreenCTM();
+      const len = path.getTotalLength();
+      const at = (d) => { const p = path.getPointAtLength(d); return new DOMPoint(p.x, p.y).matrixTransform(ctm); };
+      const from = nodes.get(m.from);
+      const to = nodes.get(m.to);
+      if (!from || !to || !near(at(0), from, 10) || !near(at(len), to, 10)) endpointsOff++;
+      const label = document.querySelector(`.atlas-sketch-edge-label[data-atlas-edge="${i}"]`);
+      const text = (label?.querySelector('.label')?.textContent ?? label?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (m.label !== undefined && text !== m.label.replace(/\s+/g, ' ').trim()) labelsWrong++;
+    }
+    const badges = [...document.querySelectorAll('.atlas-sketch .atlas-sketch-edge .atlas-sketch-badge, .atlas-sketch .atlas-sketch-edge-label .atlas-sketch-badge')];
+    let badgesHidden = 0;
+    let badgeOverNode = 0;
+    for (const b of badges) {
+      const pill = b.querySelector('.atlas-badge') ?? b;
+      const r = pill.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!top || !top.closest('.atlas-sketch-badge')) badgesHidden++;
+      for (const n of nodes.values()) if (touches(r, n)) { badgeOverNode++; break; }
+    }
+    return { links, badges: badges.length, badgesHidden, badgeOverNode, endpointsOff, labelsWrong };
+  }, { mappings, patterns: Object.fromEntries(Object.entries(patterns).map(([k, re]) => [k, [re.source]])) });
+}

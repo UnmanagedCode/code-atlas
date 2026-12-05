@@ -2,7 +2,8 @@
 // docs/canvas.md and checked against the real Mermaid by the harness's sketch-ids scenario). Each pattern is anchored at
 // the end, so the per-render prefix Mermaid adds is tolerated; Mermaid ids hold no '-' (MERMAID_ID_RE), so the capture is exact.
 
-export { familyOf } from '@shared/sketch/families.js';
+// A relative path, not `@shared`: the harness imports this file under plain Node, which has no alias.
+export { familyOf } from '../../../../src/sketch/families.js';
 
 const ID = '([A-Za-z_][A-Za-z0-9_]*)';
 

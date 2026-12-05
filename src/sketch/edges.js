@@ -24,6 +24,10 @@ export async function diagramEdges(mermaid, source) {
 /**
  * Picks the edge a mapping `{from, to, label?}` stands for: `{id}`, `{none: true, labels}` or `{many: n, labels}`.
  * `labels` is the labels of the edges between the two nodes, for messages.
+ *
+ * @param {{from: string, to: string, label?: string}} mapping
+ * @param {{id: string, from: string, to: string, label: string}[]} edges
+ * @returns {{id?: string, none?: true, many?: number, labels?: string[]}}
  */
 export function matchEdge({ from, to, label }, edges) {
   const between = edges.filter((e) => e.from === from && e.to === to);

@@ -28,4 +28,18 @@ describe('AtlasTabs', () => {
     expect(row('Broken sketch').getByRole('img', { name: 'invalid' })).toBeTruthy();
     expect(row('Draft map').getByRole('img', { name: 'unverified' })).toBeTruthy();
   });
+
+  it('the drift tab names an edge anchor’s owner as an edge, not a canvas link', () => {
+    const ctx = { route: {}, target, nav: { go: () => {} }, state: {}, store: {} } as unknown as AppCtx;
+    const drifted: CheckReply = {
+      ...check, valid: true,
+      views: [{
+        id: 'sk', status: 'changed', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], problems: [],
+        anchors: [{ ref: 'src/pay.js#charge', owner: { view: 'sk', edge: 1 }, status: 'changed', line: 1, endLine: 2, editorLink: null, reason: null, change: null }],
+      }],
+    };
+    render(<AppContext.Provider value={ctx}><TooltipProvider><AtlasTabs target={target} read={read} check={drifted} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
+    expect(screen.getByText(/· edge 2/)).toBeTruthy();
+    expect(screen.queryByText(/canvas link/)).toBeNull();
+  });
 });

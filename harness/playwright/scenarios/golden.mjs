@@ -60,12 +60,12 @@ export default async function golden(ctx) {
 
   await app().getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Order states' }).click();
   await app().locator('.atlas-sketch svg').waitFor();
-  check(await app().locator('.atlas-sketch .atlas-link').count() === 3, 'every mapped state is linked');
+  check(await app().locator('.atlas-sketch .atlas-link:not(.atlas-sketch-edge)').count() === 3, 'every mapped state is linked');
   await shot('sketch-state');
 
   await app().getByRole('navigation', { name: 'Views' }).getByRole('button', { name: 'Request path' }).click();
   await app().locator('.atlas-sketch svg').waitFor();
-  check(await app().locator('.atlas-sketch .atlas-link').count() === 6, 'every mapped flowchart node is linked');
+  check(await app().locator('.atlas-sketch .atlas-link:not(.atlas-sketch-edge)').count() === 6, 'every mapped flowchart node is linked');
   await shot('sketch-flowchart');
 
   // The canvas: toolkit badges inside the frame, the theme mirrored.

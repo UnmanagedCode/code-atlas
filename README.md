@@ -36,7 +36,7 @@ As a cc plugin: add this repo as a cc project, Rescan in Settings → Plugins, e
 ## Known limitations
 
 - Symbols resolve in JavaScript, TypeScript, TSX and Python only (`LANGUAGES`); other files anchor at file level.
-- Sketch nodes are clickable only in flowchart, state, class and ER diagrams ([docs/canvas.md → Sketches](docs/canvas.md#sketches-mermaid)).
+- Sketch nodes are clickable only in flowchart, state, class and ER diagrams, and sketch edges only in flowchart and state diagrams; an edge from or to `[*]` can't be anchored ([docs/canvas.md → Sketches](docs/canvas.md#sketches-mermaid)).
 - The viewer re-checks on demand (Re-check, or a link from cc); it does not watch the code.
 - An out-of-tree (untracked) `.atlas` is shared by every worktree, so its views do not travel with a branch.
 - `read_atlas` does not check the cross atlas's `project:id` refs; `get_view`, the puts and `check` do.

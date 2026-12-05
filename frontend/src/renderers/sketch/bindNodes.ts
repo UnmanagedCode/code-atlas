@@ -3,7 +3,8 @@
 import { formatAnchor } from '@shared/model/anchorString.js';
 import type { ViewContext } from '@/lib/context';
 import type { Anchor, ElementDoc, Status } from '@/lib/types';
-import { isStale, STATUS_INFO } from '@/theme/status';
+import { isStale } from '@/theme/status';
+import { badgeOnBox } from './badge';
 import { mermaidIdOf, type Family } from './nodeIds';
 
 export interface BindDeps {
@@ -13,25 +14,6 @@ export interface BindDeps {
   docs: Map<string, ElementDoc>;
   onElement: (ref: string) => void;
   onAnchor: (href: string) => void;
-}
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function badge(g: SVGGElement, status: Status) {
-  let box: DOMRect | { x: number; y: number; width: number; height: number };
-  try { box = (g as SVGGraphicsElement).getBBox(); } catch { return; }
-  const fo = document.createElementNS(SVG_NS, 'foreignObject');
-  fo.setAttribute('class', 'atlas-sketch-badge');
-  fo.setAttribute('x', String(box.x + box.width - 30));
-  fo.setAttribute('y', String(box.y - 11));
-  fo.setAttribute('width', '110');
-  fo.setAttribute('height', '22');
-  const span = document.createElement('span');
-  span.className = 'atlas-badge';
-  span.dataset.status = status;
-  span.textContent = STATUS_INFO[status].label;
-  fo.appendChild(span);
-  g.appendChild(fo);
 }
 
 /** Binds the mapped nodes under `root`; returns how many rendered nodes each mapped id bound to. */
@@ -66,7 +48,7 @@ export function bindNodes(root: Element, deps: BindDeps): Map<string, number> {
     g.setAttribute('aria-label', label);
     g.addEventListener('click', (e) => { e.stopPropagation(); activate(); });
     g.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); activate(); } });
-    if (status && isStale(status)) badge(g, status);
+    if (status && isStale(status)) badgeOnBox(g, status);
   }
   return bound;
 }
