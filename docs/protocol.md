@@ -159,11 +159,13 @@ The viewer's state is its **own location inside the plugin frame**: the query st
 | `project`, `worktree` | the project atlas (worktree optional) |
 | `atlas=cross` | the cross-project atlas (instead of `project`) |
 | `view` | the view shown |
+| `trail` | repeated, one per drill ancestor of `view`, root first (between `view` and `el`). A view of the route's own atlas is its bare id; a view of another atlas is `<view>@<targetKey>` (`landscape@cross`, `map@p:shop`, `map@p:shop/feature-x`; `@` is never in a view id, so the first `@` splits). Kept only with `view`. Normalised on read: steps are unique and exclude the current view (a repeat cuts the path back to its first visit), malformed entries are dropped. A link without it shows `atlas › view` |
 | `el` | the element ref selected in it |
 | `focus` | `1`: a map shows only `el` and its neighbours; ignored without `el` (and dropped when `el` is); also ignored, and removed from the URL in place, when the viewer's stage is smaller than `FOCUS_MIN_STAGE` (`renderers/map/focus.ts`); a 0×0 stage measurement (cc hiding the keep-alive frame) does not count: `focus=1` survives a hide, and in a frame that boots hidden it is kept until the first visible measurement |
 
 - The viewer reads `location.search` on load and on `popstate`, and writes it with `history.pushState`, which cc's bridge demotes to `replaceState`; the bridge reports the route to cc.
 - Values are percent-encoded (`URLSearchParams`).
+- Under cc, browser Back does not step through drills (the bridge demotes `pushState` to `replaceState`): the breadcrumb's `trail` is the way back up.
 - **External form only:** a link from outside the plugin (a chat message, another plugin) is `http://cc.internal/#plugin/code-atlas/?<the same query>`. cc maps it to the frame's location; the viewer never reads or writes cc's `#plugin/…` hash itself.
 - **Normalisation:** a cc row menu item opens the page with `ccProject` / `ccWorktree` instead. On load (and on `popstate`), when either is present the viewer takes them as `project` / `worktree` (a canonical `project`/`worktree` in the same query wins), then writes the canonical query back with `history.replaceState`, dropping `ccProject` and `ccWorktree`, so the reported route and any copied link carry only the canonical parameters.
 
@@ -172,3 +174,4 @@ The viewer's state is its **own location inside the plugin frame**: the query st
 - Drilling an element opens its `drill` view **in the atlas that owns the element**.
 - In a project atlas that is the same atlas.
 - In the cross atlas, a bare-id element's `drill` is a cross-atlas view; a `<project>:<id>` element's `drill` is a view of that project's **main-checkout** atlas, so drilling switches the viewer to `?project=<project>&view=<drill>`.
+- **Trail:** a drill appends the view it leaves to `trail` (in the atlas it was in, so a cross → project drill records `<view>@cross`); drilling to a view already on the path cuts the trail back to it, and a self-drill changes nothing. Selecting an element and toggling focus keep the trail; every other navigation (the sidebar, overview cards, the Inspector's "shown in" links, the atlas tree, the landing page, a breadcrumb atlas crumb, an element page's drill) starts a fresh one.

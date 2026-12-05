@@ -23,7 +23,18 @@ export default async function deeplink(ctx) {
   await ctx.open('?atlas=cross&view=landscape');
   await app().locator('.atlas-node[data-atlas-el="shop:api"]').click();
   await app().getByRole('heading', { level: 2, name: 'Checkout' }).waitFor();
-  check(await ctx.search() === '?project=shop&view=checkout-flow', 'drilling a project:id element switches to its project');
+  check(await ctx.search() === '?project=shop&view=checkout-flow&trail=landscape%40cross', 'drilling a project:id element switches to its project and records the cross view in the trail');
+  await page.waitForFunction(() => window.__route === '/?project=shop&view=checkout-flow&trail=landscape%40cross');
+  check(await route() === '/?project=shop&view=checkout-flow&trail=landscape%40cross', 'the bridge reports the trail');
+  const crumbs = () => app().getByRole('navigation', { name: 'Breadcrumb' }).getByRole('listitem').evaluateAll((lis) => lis.map((li) => li.textContent.trim()).join(' › '));
+  await app().getByRole('navigation', { name: 'Breadcrumb' }).getByText('Landscape').waitFor();
+  check(await crumbs() === 'Cross-project › Landscape › shop › Checkout', 'the breadcrumb crosses atlases through an atlas crumb');
+  await ctx.shot('cross-trail');
+  await app().getByRole('navigation', { name: 'Breadcrumb' }).getByRole('button', { name: 'Landscape' }).click();
+  await app().getByRole('heading', { level: 2, name: 'Landscape' }).waitFor();
+  check(await ctx.search() === '?atlas=cross&view=landscape', 'the cross view crumb returns to the cross atlas view');
+  await app().locator('.atlas-node[data-atlas-el="shop:api"]').click();
+  await app().getByRole('heading', { level: 2, name: 'Checkout' }).waitFor();
 
   // cc steers an open page with navigate (replaceState + popstate), never a reload.
   await page.evaluate(() => document.getElementById('plugin').contentWindow.postMessage({ cc: 1, type: 'navigate', path: '/?project=shop&view=order-states' }, location.origin));
