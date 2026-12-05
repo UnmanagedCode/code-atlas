@@ -4,9 +4,10 @@
 /**
  * Measures with a canvas in the computed fonts of a hidden probe built from `lines`: each entry is the class chain
  * (outermost first) of the element a text style is read from. `measure(text, i)` is the width of `text` in the
- * `i`-th style; `key` names all the fonts, so a cache can tell when they change.
+ * `i`-th style; `key` names all the fonts, so a cache can tell when they change; `fonts` are the CSS font shorthands, for
+ * loading them before measuring.
  */
-export function textMeasurer(lines: string[][]): { measure: (text: string, line: number) => number; key: string } {
+export function textMeasurer(lines: string[][]): { measure: (text: string, line: number) => number; key: string; fonts: string[] } {
   const probe = document.createElement('div');
   probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;left:-9999px;top:0';
   const targets = lines.map((chain) => {
@@ -31,7 +32,7 @@ export function textMeasurer(lines: string[][]): { measure: (text: string, line:
     ctx.font = fonts[line];
     return ctx.measureText(text).width;
   };
-  return { measure, key: fonts.join('|') };
+  return { measure, key: fonts.join('|'), fonts };
 }
 
 /**

@@ -14,7 +14,7 @@ const DEEP_LINK_HOLD_MS = 3000;
 /** The smallest on-screen node name (px) a focused neighbourhood may have: every node of the map is held to it. */
 export const FOCUS_MIN_PX = 10;
 /** MapView's EDGE_LABEL_MIN_ZOOM: below it a map shows no edge labels. */
-export const EDGE_LABEL_MIN_ZOOM = 0.6;
+export const EDGE_LABEL_MIN_ZOOM = 0.55;
 /** The conductor map's fit before the readability work (compare/readability/before/metrics.txt): the layout must not cross or hit more. */
 const BEFORE = { crossings: 31, throughNodes: 0, shopFitScale: 0.602 };
 

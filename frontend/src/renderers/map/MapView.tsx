@@ -44,7 +44,7 @@ function GroupNode({ data }: NodeProps<Node<GroupData>>) {
  * Below this zoom a label's 12px text is about 7px and the labels of a big map pile up unreadably, so an edge shows its
  * label only while one of its nodes is hovered or selected.
  */
-export const EDGE_LABEL_MIN_ZOOM = 0.6;
+export const EDGE_LABEL_MIN_ZOOM = 0.55;
 export const edgeLabelShown = (zoom: number, active: boolean) => active || zoom >= EDGE_LABEL_MIN_ZOOM;
 
 function AtlasEdge({ id, data }: EdgeProps<Edge<EdgeData>>) {
@@ -134,10 +134,13 @@ function useLayout(doc: MapDoc, kindOf: (ref: string) => string | undefined, var
     if (cache.has(key)) { setState({ key, layout: cache.get(key) }); return; }
     let live = true;
     setState({ key });
-    // Labels are measured in the fonts the map renders with, so wait for them (cc's Geist) first.
+    // Labels are measured in the fonts the map renders with (cc's Geist), so load them first: `fonts.ready` alone
+    // resolves without them in a hidden frame, where no text has been laid out to request them.
     (async () => {
+      const { measure, fonts } = edgeTextMeasurer();
+      await Promise.all(fonts.map((f) => document.fonts?.load(f)));
       await document.fonts?.ready;
-      return runElk(toElkGraph(doc, kindOf, edgeTextMeasurer().measure, options, wrap));
+      return runElk(toElkGraph(doc, kindOf, measure, options, wrap));
     })().then(
       (out) => { const l = fromElk(out, doc); cache.set(key, l); if (live) setState({ key, layout: l }); },
       (e: unknown) => { if (live) setState({ key, error: String((e as Error)?.message ?? e) }); },

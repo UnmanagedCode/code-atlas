@@ -25,7 +25,6 @@ const KNOWN = {
   'hide focus: focus is still on after a hide and show': 'a hide drops focus: ViewPage useSize measures the display:none stage as 0×0, focusFits turns false and replaceRoute removes focus=1, so the whole map shows on return',
   "hide focus: the neighbourhood's nodes render clear, names at least FOCUS_MIN_PX, after a hide and show": 'same cause as the lost focus',
   'hide focus: the zoom is unchanged by a hide and show': 'same cause as the lost focus',
-  "boot hidden: the fit is a never-hidden open's": 'a viewer booted in a display:none frame lays the map out to different extents than a never-hidden one in the same stage; cause unconfirmed (edge labels measured before Geist loaded?)',
   'docked min-width flow: D2 the whole flow lies inside the stage': 'ZoomStage clamps the fit at its MIN zoom (0.2): the flow is wider than the minimum-width dock stage can hold at that zoom',
 };
 

@@ -4,14 +4,12 @@
 // all four screenshots.
 import { CC_LONG_LABEL, SYSTEM_MAP } from '../fixtures/conductor.mjs';
 import { mapMetrics, viewportScale } from '../measure.mjs';
+import { EDGE_LABEL_MIN_ZOOM, MID_SCALE } from './readability.mjs';
 
 export const options = { embedded: true };
 
 const SIZES = [[2560, 1440], [3440, 1440]];
 const MAP = '?project=conductor&view=system-map';
-/** MapView's EDGE_LABEL_MIN_ZOOM: below it a map shows no edge labels at fit. */
-const EDGE_LABEL_MIN_ZOOM = 0.6;
-const MID_SCALE = 0.75;
 /** toElkGraph's LABEL_MAX_LINES. */
 const LABEL_MAX_LINES = 2;
 
