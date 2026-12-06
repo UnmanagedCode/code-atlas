@@ -51,7 +51,7 @@ Other statuses are not stale: `unverified` (an anchor with no stored hash, a vie
 
 ## The viewer page (for humans)
 
-**Code Atlas** in cc's app switcher, or **Atlas** in a project's or worktree's ⋮ menu (it opens that checkout's atlas). It follows cc's light and dark theme.
+**Atlas** in cc's app switcher (under *Review & knowledge*), or **Atlas** in a project's or worktree's ⋮ menu (it opens that checkout's atlas). It follows cc's light and dark theme.
 
 | Part | What it shows |
 |---|---|
