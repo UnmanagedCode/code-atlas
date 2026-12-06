@@ -21,7 +21,9 @@
   },
   "frontend": {
     "path": "/",
-    "navLabel": "Code Atlas",
+    "navLabel": "Atlas",
+    "category": "Review & knowledge",
+    "icon": "map",
     "keepAlive": true
   },
   "mcp": {

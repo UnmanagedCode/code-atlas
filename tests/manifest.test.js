@@ -135,13 +135,13 @@ test('every status, scope and mode enum in every output schema is the code’s o
 });
 
 // cc's validateFrontend accepts only these keys; menuItems entries are {label ≤ MENU_LABEL_MAX, scope, path}.
-const FRONTEND_KEYS = new Set(['path', 'navLabel', 'keepAlive', 'icon']);
+const FRONTEND_KEYS = new Set(['path', 'navLabel', 'category', 'keepAlive', 'icon']);
 const MENU_LABEL_MAX = 40;
 const MENU_PATH_RE = /^\/(?:[A-Za-z0-9\-._~!$&'()*+,;=:@]+(?:\/[A-Za-z0-9\-._~!$&'()*+,;=:@]+)*)?\/?$/;
 
-test('the viewer page: a frontend cc accepts, named Code Atlas, kept alive', () => {
+test('the viewer page: a frontend cc accepts, labelled Atlas in the Apps menu, kept alive', () => {
   for (const k of Object.keys(manifest.frontend)) assert.ok(FRONTEND_KEYS.has(k), `frontend.${k}`);
-  assert.deepEqual(manifest.frontend, { path: '/', navLabel: 'Code Atlas', keepAlive: true });
+  assert.deepEqual(manifest.frontend, { path: '/', navLabel: 'Atlas', category: 'Review & knowledge', icon: 'map', keepAlive: true });
   const html = fs.readFileSync(path.join(ROOT, 'frontend/index.html'), 'utf8');
   assert.match(html, /<title>Code Atlas<\/title>/);
 });
