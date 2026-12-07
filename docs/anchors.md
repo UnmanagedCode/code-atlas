@@ -6,7 +6,7 @@ How an anchor (`{project?, path, symbol?}`, [schema.md](schema.md#anchor)) is fo
 
 - Source bytes are fetched through cc's exec (`ops.sh read-files`, one batch of up to `SOURCES_PER_READ_MAX` paths per call, per checkout) and parsed in the backend with tree-sitter compiled to WASM. Nothing is needed on the target System but `sh` and coreutils.
 - Runtime and grammars both come from `@vscode/tree-sitter-wasm`, so the grammar ABI always matches the runtime.
-- `tests/deps.test.js` pins that no package in `package-lock.json` has an install script (`hasInstallScript`) and that the runtime dependencies are exactly `@vscode/tree-sitter-wasm` (the grammars), `mermaid` and `happy-dom` (the sketch parser, below); so `npm install` never falls back to a native build. `tests/symbols.test.js` loads every grammar.
+- `tests/deps.test.js` pins that no package in the locally resolved `package-lock.json` (untracked; `npm install` writes it) has an install script (`hasInstallScript`) and that the runtime dependencies are exactly `@vscode/tree-sitter-wasm` (the grammars), `mermaid` and `happy-dom` (the sketch parser, below); so `npm install` never falls back to a native build. `tests/symbols.test.js` loads every grammar.
 - Sketch sources are parsed with the viewer's Mermaid in a worker thread (`src/sketch/`) over a happy-dom `window`, which Mermaid's sanitizer needs at import and which stays in that thread. A parse running past `SKETCH_PARSE_BUDGET_MS` is a parse failure.
 - A file larger than `SOURCE_MAX_BYTES` is not parsed. A parse running past `PARSE_BUDGET_MS` is aborted.
 
