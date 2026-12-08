@@ -12,14 +12,14 @@ import { TIER_LABEL, tierKey, viewsShowing } from '@/lib/derive';
 import { replaceRoute, routeOf, targetKey } from '@/lib/route';
 import { useTheme } from '@/lib/theme';
 import type { AtlasReply, CheckReply, Target, ViewReply } from '@/lib/types';
-import { cn, hashString, relativeTime, shortDate } from '@/lib/utils';
+import { cn, relativeTime, shortDate } from '@/lib/utils';
 import { viewKey } from '@/state/atlasStore';
 import { useApp } from '@/state/appContext';
 import { CanvasView } from '@/renderers/canvas/CanvasView';
 import { FlowView } from '@/renderers/flow/FlowView';
 import { SketchView } from '@/renderers/sketch/SketchView';
 import { focusFits } from '@/renderers/map/focus';
-import type { RenderState } from '@/renderers/renderState';
+import { drawKeyOf, type RenderState } from '@/renderers/renderState';
 import type { RendererProps } from '@/renderers/types';
 
 const MapView = lazy(() => import('@/renderers/map/MapView'));
@@ -95,7 +95,7 @@ function LoadedView({ target, read, check, reply, selected, focus, nav }: { targ
 
   // What the renderer last reported, for the view, source and theme it was reported for: a report for another is stale, so the stage reads pending.
   const theme = useTheme();
-  const drawKey = useMemo(() => `${reply.status.id}:${hashString(reply.source ?? '')}:${hashString(JSON.stringify(reply.view))}:${theme}`, [reply, theme]);
+  const drawKey = useMemo(() => drawKeyOf(reply, theme), [reply, theme]);
   const [reported, setReported] = useState<{ key: string; state: RenderState }>({ key: '', state: 'pending' });
   const onRenderState = useCallback((state: RenderState) => setReported((p) => (p.key === drawKey && p.state === state ? p : { key: drawKey, state })), [drawKey]);
   const renderState: RenderState = !reply.view ? 'error' : reported.key === drawKey ? reported.state : 'pending';

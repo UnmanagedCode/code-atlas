@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import type { ViewReply } from '@/lib/types';
+import { hashString } from '@/lib/utils';
 
 /** Whether a renderer has finished drawing its view; the stage carries it as `data-atlas-render` (docs/architecture.md → The viewer). */
 export type RenderState = 'pending' | 'ready' | 'error';
@@ -16,3 +18,6 @@ export function useReportRender(report: (state: RenderState) => void, state: Ren
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
   }, [report, state]);
 }
+
+/** What a render report is for: the view, its source, its document and the theme. A report made for another key is stale. */
+export const drawKeyOf = (reply: ViewReply, theme: 'light' | 'dark') => `${reply.status.id}:${hashString(reply.source ?? '')}:${hashString(JSON.stringify(reply.view))}:${theme}`;

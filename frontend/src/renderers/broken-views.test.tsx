@@ -1,5 +1,5 @@
 // A view that parses but breaks the schema (missing lists) still renders: a message or what is usable, never a crash.
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ViewProblems } from '@/components/ViewProblems';
 import { viewContext } from '@/lib/context';
@@ -25,10 +25,18 @@ describe('schema-invalid views', () => {
     expect(screen.getByRole('heading', { name: 'This map shows no elements' })).toBeTruthy();
   });
 
-  it('a map with no nodes reports an error render state', () => {
+  it('a map with no nodes and schema problems reports an error render state', () => {
     const p = props({ id: 'v', title: 'Broken map', tier: 'schema', type: 'map' });
     render(<MapView {...p} />);
     expect(p.onRenderState).toHaveBeenCalledWith('error');
+  });
+
+  it('a valid map with no nodes is drawn as intended: its empty state reports ready, like an empty flow', async () => {
+    const p = props({ id: 'v', title: 'Empty map', tier: 'schema', type: 'map', nodes: [], edges: [] });
+    p.reply.status.problems = [];
+    render(<MapView {...p} />);
+    expect(screen.getByRole('heading', { name: 'This map shows no elements' })).toBeTruthy();
+    await waitFor(() => expect(p.onRenderState).toHaveBeenLastCalledWith('ready'));
   });
 
   it('a flow with no steps still draws its participants', () => {

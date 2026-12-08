@@ -1,37 +1,63 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RendererProps } from '@/renderers/types';
 import { AtlasStore } from '@/state/atlasStore';
 import { App } from '../App';
 import { fakeFetch } from '../test/fixtures';
 
-// The stage's `data-atlas-render` is what a headless render waits for (docs/architecture.md → The viewer).
-const stage = () => document.querySelector<HTMLElement>('.atlas-view-stage');
+// The stage's `data-atlas-render` is what a headless render waits for (docs/architecture.md → The viewer). The renderers
+// are stubbed to report only when a test clicks their button, so a marker that is not reset by the page itself shows.
+const latest: { report?: RendererProps['onRenderState'] } = {};
+vi.mock('@/renderers/flow/FlowView', () => ({
+  FlowView: (p: RendererProps) => { latest.report = p.onRenderState; return <button type="button" onClick={() => latest.report?.('ready')}>flow drawn</button>; },
+}));
+vi.mock('@/renderers/map/MapView', () => ({
+  default: (p: RendererProps) => { latest.report = p.onRenderState; return <button type="button" onClick={() => latest.report?.('ready')}>map drawn</button>; },
+}));
+
+const marker = () => document.querySelector<HTMLElement>('.atlas-view-stage')?.getAttribute('data-atlas-render');
 
 describe('the view stage render marker', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', fakeFetch());
-    history.replaceState(null, '', '/');
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('a flow stage is pending, then ready once drawn', async () => {
     history.replaceState(null, '', '/?project=shop&view=flow');
+    document.documentElement.classList.remove('dark');
+  });
+  afterEach(() => { vi.unstubAllGlobals(); document.documentElement.classList.remove('dark'); });
+
+  it('is pending until the renderer reports, then shows what it reported', async () => {
     render(<App store={new AtlasStore()} />);
-    await waitFor(() => expect(stage()).toBeTruthy());
-    await waitFor(() => expect(stage()!.getAttribute('data-atlas-render')).toBe('ready'));
+    fireEvent.click(await screen.findByRole('button', { name: 'flow drawn' }));
+    await waitFor(() => expect(marker()).toBe('ready'));
   });
 
-  it('switching to another view resets the marker to pending until that view reports', async () => {
+  it('a renderer error report shows as error', async () => {
+    render(<App store={new AtlasStore()} />);
+    await screen.findByRole('button', { name: 'flow drawn' });
+    act(() => latest.report?.('error'));
+    expect(marker()).toBe('error');
+  });
+
+  it('goes back to pending when the theme flips, until the renderer reports again', async () => {
+    render(<App store={new AtlasStore()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'flow drawn' }));
+    await waitFor(() => expect(marker()).toBe('ready'));
+    await act(async () => { document.documentElement.classList.add('dark'); });
+    await waitFor(() => expect(marker()).toBe('pending'));
+    fireEvent.click(screen.getByRole('button', { name: 'flow drawn' }));
+    await waitFor(() => expect(marker()).toBe('ready'));
+  });
+
+  it('goes back to pending on a switch to another view, until that view reports', async () => {
     const user = userEvent.setup();
-    history.replaceState(null, '', '/?project=shop&view=flow');
     render(<App store={new AtlasStore()} />);
-    await waitFor(() => expect(stage()?.getAttribute('data-atlas-render')).toBe('ready'));
-    // Freeze animation frames so the next view cannot report ready before the assertion.
-    vi.stubGlobal('requestAnimationFrame', () => 1);
+    fireEvent.click(await screen.findByRole('button', { name: 'flow drawn' }));
+    await waitFor(() => expect(marker()).toBe('ready'));
     await user.click(within(screen.getByRole('navigation', { name: 'Views' })).getByRole('button', { name: /System map/ }));
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'System map', level: 2 })).toBeTruthy());
-    expect(stage()!.getAttribute('data-atlas-render')).toBe('pending');
-    await act(async () => {});
+    await screen.findByRole('button', { name: 'map drawn' });
+    expect(marker()).toBe('pending');
+    fireEvent.click(screen.getByRole('button', { name: 'map drawn' }));
+    await waitFor(() => expect(marker()).toBe('ready'));
   });
 });

@@ -159,7 +159,8 @@ export default function MapView(props: RendererProps) {
 }
 
 function NoNodes(props: RendererProps) {
-  useReportRender(props.onRenderState, 'error');
+  // A valid map with no nodes is drawn as intended (its empty-state message); only one with schema problems is a failure.
+  useReportRender(props.onRenderState, props.reply.status.problems.length ? 'error' : 'ready');
   return <EmptyState icon={TriangleAlert} title="This map shows no elements">{props.reply.status.problems.length ? 'Its problems are listed above.' : 'Its nodes list is empty.'}</EmptyState>;
 }
 
