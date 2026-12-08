@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { makeRepo, mkTmp, startApp } from './_fixtures.js';
+import { RENDER_MAX_EDGE, RENDER_MAX_TOKENS, RENDER_MIN_SCALE } from '../src/limits.js';
+import { launchChromium } from '../src/render/browser.js';
+import { visualTokens } from '../src/render/budget.js';
 import { RENDER_VIEWPORTS } from '../src/render/renderView.js';
 
 // render_view with a real Chromium and the real built viewer. Needs `npm run prepare` and a Chromium on this machine:
@@ -20,6 +23,23 @@ const VIEWS = [
   [{ id: 'short', title: 'Short canvas', tier: 'canvas' }, '<h1>Short</h1><p>One paragraph.</p>'],
   [{ id: 'tall', title: 'Tall canvas', tier: 'canvas' }, `<h1>Tall</h1>${'<p>A paragraph of canvas text that fills a line.</p>'.repeat(200)}`],
 ];
+
+/** A map of `n` elements in four groups side by side, each a chain, the chains started from the first element: a
+ *  roughly upright picture that grows with `n` (32 needs a zoom below 100%, 80 one below RENDER_MIN_SCALE). */
+function bigMap(id, n) {
+  const ids = Array.from({ length: n }, (_, i) => `e${i}`);
+  const per = Math.ceil(n / 4);
+  const edges = [];
+  for (let g = 0; g < 4; g++) for (let k = 1; k < per; k++) edges.push({ from: ids[g * per + k - 1], to: ids[g * per + k], label: `calls ${g}.${k}` });
+  for (let g = 1; g < 4; g++) edges.push({ from: ids[0], to: ids[g * per], label: `starts ${g}` });
+  return {
+    elements: ids.map((e, i) => ({ id: e, kind: i % 3 ? 'service' : 'store', name: `Element number ${i}` })),
+    view: {
+      id, title: `Map of ${n}`, tier: 'schema', type: 'map', nodes: ids, edges,
+      groups: [0, 1, 2, 3].map((g) => ({ id: `g${g}`, label: `Group ${g}`, kind: 'layer', members: ids.slice(g * per, (g + 1) * per) })),
+    },
+  };
+}
 
 async function seed(t, options = {}) {
   const repo = makeRepo(t);
@@ -49,7 +69,8 @@ test('every tier renders ready, in both themes, as a PNG of the reported size', 
       assert.ok(r, `${id} ${theme}`);
       assert.equal(r.state, 'ready', `${id} ${theme}`);
       assert.deepEqual(pngDims(r.path), { width: r.width, height: r.height }, `${id} ${theme}`);
-      assert.ok(r.width > 400 && r.height > 300, `${id} ${theme}: ${r.width}x${r.height}`);
+      if (id === 'short') assert.ok(r.width > 400 && r.height > 300, `${id} ${theme}: ${r.width}x${r.height}`);
+      else assert.ok(r.width <= RENDER_MAX_EDGE && r.height <= RENDER_MAX_EDGE, `${id} ${theme}: ${r.width}x${r.height}`);
       bytes[`${id}-${theme}`] = fs.readFileSync(r.path);
     }
     assert.notDeepEqual(bytes[`${id}-light`], bytes[`${id}-dark`], `${id}: light and dark differ`);
@@ -78,4 +99,76 @@ test('fonts are "fallback" against a cc without a theme, and "cc" against one se
   assert.equal((await plain.render({ view: 'map' })).structured.fonts, 'fallback');
   const themed = await seed(t, { pluginTheme: true });
   assert.equal((await themed.render({ view: 'map' })).structured.fonts, 'cc');
+});
+
+/** A page of the app's own origin in a fresh Chromium, closed with the test. */
+async function openPage(t, app, viewport = { width: 1920, height: 1080 }) {
+  const browser = await launchChromium({});
+  t.after(() => browser.close());
+  const page = await (await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: 'light' })).newPage();
+  return async (query) => {
+    await page.goto(`${app.base}/?${query}`, { waitUntil: 'load' });
+    await page.waitForSelector('.atlas-view-stage[data-atlas-render="ready"]');
+    return page;
+  };
+}
+
+// Invariant: a render-mode page draws no chrome for any tier (no Legend, no zoom controls); the interactive viewer keeps them.
+test('render mode draws no chrome, the interactive viewer does', real, async (t) => {
+  const { app } = await seed(t);
+  const open = await openPage(t, app);
+  const chrome = async (q) => {
+    const page = await open(q);
+    return [await page.locator('.atlas-stage-controls').count(), await page.getByRole('button', { name: 'Legend', exact: true }).count()];
+  };
+  for (const id of ['map', 'flow', 'sketch']) {
+    assert.deepEqual(await chrome(`project=app&view=${id}&render=1`), [0, 0], `${id} render mode`);
+    const [controls, legends] = await chrome(`project=app&view=${id}`);
+    assert.equal(controls, 1, `${id} interactive controls`);
+    assert.ok(legends >= 1, `${id} interactive Legend`);
+  }
+  assert.deepEqual(await chrome('project=app&view=short&render=1'), [0, 0], 'canvas render mode');
+  const page = await open('project=app&view=short');
+  assert.equal(await page.locator('.atlas-view-stage .atlas-stage-controls, .atlas-view-stage button').count(), 0, 'canvas interactive: nothing over the stage');
+});
+
+/** The smallest rendered element-name size (px) on a render-mode map page: computed font size × the map's zoom. */
+async function smallestNamePx(page) {
+  return page.evaluate(`(() => {
+    const zoom = new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')).transform).a;
+    return Math.min(...[...document.querySelectorAll('.atlas-node-name')].map((n) => parseFloat(getComputedStyle(n).fontSize) * zoom));
+  })()`);
+}
+
+// Invariant: a large map is drawn within the image budget at a legible scale; a small one at 100%, in a smaller image than a display-size frame.
+test('a large map is drawn within the budget at a legible scale; a small one at 100% in a smaller image', real, async (t) => {
+  const { app, render } = await seed(t);
+  const big = bigMap('big', 32);
+  await app.call('put_elements', { elements: big.elements }, { caller: { project: 'app' } });
+  assert.equal((await app.call('put_view', { view: big.view }, { caller: { project: 'app' } })).structured?.view, 'big');
+  const r = (await render({ view: 'big' })).structured;
+  assert.equal(r.state, 'ready');
+  assert.deepEqual(pngDims(r.path), { width: r.width, height: r.height });
+  assert.ok(r.width <= RENDER_MAX_EDGE && r.height <= RENDER_MAX_EDGE, `${r.width}x${r.height}`);
+  assert.ok(visualTokens(r.width, r.height) <= RENDER_MAX_TOKENS, `${visualTokens(r.width, r.height)} tokens`);
+  assert.ok(r.scale >= RENDER_MIN_SCALE && r.scale < 1, `scale ${r.scale}`);
+  const open = await openPage(t, app, { width: r.width, height: r.height });
+  const px = await smallestNamePx(await open('project=app&view=big&render=1'));
+  assert.ok(px >= 11, `names drawn at ${px} px`);
+
+  const small = (await render({ view: 'map' })).structured;
+  assert.equal(small.scale, 1);
+  assert.ok(small.width < 1632 && small.height < 939, `${small.width}x${small.height}`);
+});
+
+// Invariant: a map too large for RENDER_MIN_SCALE within the budget says so, telling the agent to split it.
+test('a map too large for the floor warns', real, async (t) => {
+  const { app } = await seed(t);
+  const big = bigMap('huge', 80);
+  await app.call('put_elements', { elements: big.elements }, { caller: { project: 'app' } });
+  assert.equal((await app.call('put_view', { view: big.view }, { caller: { project: 'app' } })).structured?.view, 'huge');
+  const r = await app.call('render_view', { view: 'huge' }, { caller: { project: 'app' } });
+  assert.ok(r.structured.scale < RENDER_MIN_SCALE, `scale ${r.structured.scale}`);
+  const text = (await app.call('render_view', { view: 'huge' }, { caller: { project: 'app' }, format: 'text' })).text;
+  assert.match(text, /too large to draw legibly.*Split the view into drill views/);
 });
