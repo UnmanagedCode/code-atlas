@@ -8,12 +8,12 @@ import { fakeFetch } from '../test/fixtures';
 
 // The stage's `data-atlas-render` is what a headless render waits for (docs/architecture.md → The viewer). The renderers
 // are stubbed to report only when a test clicks their button, so a marker that is not reset by the page itself shows.
-const latest: { report?: RendererProps['onRenderState'] } = {};
+const latest: { report?: RendererProps['onRenderState']; chrome?: boolean } = {};
 vi.mock('@/renderers/flow/FlowView', () => ({
-  FlowView: (p: RendererProps) => { latest.report = p.onRenderState; return <button type="button" onClick={() => latest.report?.('ready')}>flow drawn</button>; },
+  FlowView: (p: RendererProps) => { latest.report = p.onRenderState; latest.chrome = p.chrome; return <button type="button" onClick={() => latest.report?.('ready')}>flow drawn</button>; },
 }));
 vi.mock('@/renderers/map/MapView', () => ({
-  default: (p: RendererProps) => { latest.report = p.onRenderState; return <button type="button" onClick={() => latest.report?.('ready')}>map drawn</button>; },
+  default: (p: RendererProps) => { latest.report = p.onRenderState; latest.chrome = p.chrome; return <button type="button" onClick={() => latest.report?.('ready')}>map drawn</button>; },
 }));
 
 const marker = () => document.querySelector<HTMLElement>('.atlas-view-stage')?.getAttribute('data-atlas-render');
@@ -59,5 +59,33 @@ describe('the view stage render marker', () => {
     expect(marker()).toBe('pending');
     fireEvent.click(screen.getByRole('button', { name: 'map drawn' }));
     await waitFor(() => expect(marker()).toBe('ready'));
+  });
+});
+
+// Invariant: chrome is dropped only in render mode.
+describe('render mode', () => {
+  beforeEach(() => { vi.stubGlobal('fetch', fakeFetch()); latest.chrome = undefined; });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('render mode draws the stage alone', async () => {
+    history.replaceState(null, '', '/?project=shop&view=flow&render=1');
+    render(<App store={new AtlasStore()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'flow drawn' }));
+    await waitFor(() => expect(marker()).toBe('ready'));
+    expect(screen.queryByRole('button', { name: /Legend/ })).toBeNull();
+    expect(screen.queryByRole('banner')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Checkout' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Atlases' })).toBeNull();
+    expect(latest.chrome).toBe(false);
+  });
+
+  it('the interactive page keeps its chrome', async () => {
+    history.replaceState(null, '', '/?project=shop&view=flow');
+    render(<App store={new AtlasStore()} />);
+    await screen.findByRole('button', { name: 'flow drawn' });
+    expect(within(document.querySelector<HTMLElement>('.atlas-view-stage')!).getByRole('button', { name: /Legend/ })).toBeTruthy();
+    expect(screen.getByRole('banner')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Checkout' })).toBeTruthy();
+    expect(latest.chrome).toBe(true);
   });
 });

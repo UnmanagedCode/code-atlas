@@ -72,10 +72,11 @@ export function ViewPage({ target, read, viewId }: { target: Target; read: Atlas
     }
     return <div className="flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Loading view…</div>;
   }
-  return <LoadedView target={target} read={read} check={state.checks[targetKey(target)]?.data} reply={reply} selected={route.el} focus={route.focus === true} nav={nav} />;
+  return <LoadedView target={target} read={read} check={state.checks[targetKey(target)]?.data} reply={reply} selected={route.el} focus={route.focus === true} render={route.render === true} nav={nav} />;
 }
 
-function LoadedView({ target, read, check, reply, selected, focus, nav }: { target: Target; read: AtlasReply; check: CheckReply | undefined; reply: ViewReply; selected: string | undefined; focus: boolean; nav: ReturnType<typeof useApp>['nav'] }) {
+/** `render`: render mode (`render=1`): the stage alone, filling the page, and renderers draw no chrome. */
+function LoadedView({ target, read, check, reply, selected, focus, render, nav }: { target: Target; read: AtlasReply; check: CheckReply | undefined; reply: ViewReply; selected: string | undefined; focus: boolean; render: boolean; nav: ReturnType<typeof useApp>['nav'] }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const stage = useSize(stageRef);
   const focusAvailable = !!stage && focusFits(stage);
@@ -100,10 +101,10 @@ function LoadedView({ target, read, check, reply, selected, focus, nav }: { targ
   const onRenderState = useCallback((state: RenderState) => setReported((p) => (p.key === drawKey && p.state === state ? p : { key: drawKey, state })), [drawKey]);
   const renderState: RenderState = !reply.view ? 'error' : reported.key === drawKey ? reported.state : 'pending';
 
-  const props: RendererProps = { reply, onRenderState, ctx, docs, selected, focus: focus && focusAvailable, focusAvailable, onFocusChange: (on) => setFocus(on, nav), onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle };
+  const props: RendererProps = { reply, onRenderState, ctx, docs, selected, focus: focus && focusAvailable, focusAvailable, onFocusChange: (on) => setFocus(on, nav), onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle, chrome: !render };
 
   let inspector: InspectorData | null = null;
-  if (selected && selected in ctx.elements) {
+  if (!render && selected && selected in ctx.elements) {
     const d = docs.get(selected);
     inspector = {
       ref: selected, doc: d, status: ctx.elements[selected].status,
@@ -112,6 +113,39 @@ function LoadedView({ target, read, check, reply, selected, focus, nav }: { targ
       shownIn: viewsShowing(check, selected).filter((id) => id !== reply.status.id).map((id) => ({ id, title: titleOf(id) })),
     };
   }
+
+  const picture = (
+    <div ref={stageRef} className={cn('atlas-view-stage relative', render ? 'h-full' : 'min-h-0 flex-1')} data-atlas-render={renderState} data-inspector-open={inspector ? '' : undefined}>
+      {!doc ? (
+        <div className="h-full overflow-y-auto">
+          <EmptyState icon={OctagonAlert} tone="destructive" title="This view can't be read">Its file does not parse or is over its size cap.</EmptyState>
+          <ul className="mx-auto max-w-xl space-y-2 px-6 pb-10">
+            {reply.status.problems.map((p, i) => <li key={i} className="rounded-lg border bg-card px-3 py-2 text-sm"><code className="mr-2 rounded bg-muted px-1 font-mono text-xs">{p.code}</code>{p.message}<div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{p.file}</div></li>)}
+          </ul>
+        </div>
+      ) : doc.tier === 'schema' && doc.type === 'map' ? (
+        <Suspense fallback={<div className="atlas-stage flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Loading map…</div>}>
+          <MapView {...props} />
+        </Suspense>
+      ) : doc.tier === 'schema' && doc.type === 'flow' ? (
+        <FlowView {...props} />
+      ) : doc.tier === 'sketch' ? (
+        <SketchView {...props} />
+      ) : (
+        <CanvasView {...props} target={target} />
+      )}
+      {!render && doc && doc.tier !== 'canvas' && <DockedLegend tier={tier === 'map' || tier === 'flow' ? tier : null} />}
+      {inspector && (
+        <Inspector
+          data={inspector}
+          onClose={() => select(undefined, nav)}
+          onDrill={() => drill(inspector!.ref, ctx, nav)}
+          onView={(id) => nav.go({ ...routeOf(target), view: id })}
+        />
+      )}
+    </div>
+  );
+  if (render) return picture;
 
   const verified = reply.status.verifiedAt;
   return (
@@ -129,35 +163,7 @@ function LoadedView({ target, read, check, reply, selected, focus, nav }: { targ
         {doc?.description && <p className="mt-1 line-clamp-2 max-w-4xl text-sm text-muted-foreground">{doc.description}</p>}
       </div>
       {doc && <ViewProblems problems={reply.status.problems} />}
-      <div ref={stageRef} className="atlas-view-stage relative min-h-0 flex-1" data-atlas-render={renderState} data-inspector-open={inspector ? '' : undefined}>
-        {!doc ? (
-          <div className="h-full overflow-y-auto">
-            <EmptyState icon={OctagonAlert} tone="destructive" title="This view can't be read">Its file does not parse or is over its size cap.</EmptyState>
-            <ul className="mx-auto max-w-xl space-y-2 px-6 pb-10">
-              {reply.status.problems.map((p, i) => <li key={i} className="rounded-lg border bg-card px-3 py-2 text-sm"><code className="mr-2 rounded bg-muted px-1 font-mono text-xs">{p.code}</code>{p.message}<div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{p.file}</div></li>)}
-            </ul>
-          </div>
-        ) : doc.tier === 'schema' && doc.type === 'map' ? (
-          <Suspense fallback={<div className="atlas-stage flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Loading map…</div>}>
-            <MapView {...props} />
-          </Suspense>
-        ) : doc.tier === 'schema' && doc.type === 'flow' ? (
-          <FlowView {...props} />
-        ) : doc.tier === 'sketch' ? (
-          <SketchView {...props} />
-        ) : (
-          <CanvasView {...props} target={target} />
-        )}
-        {doc && doc.tier !== 'canvas' && <DockedLegend tier={tier === 'map' || tier === 'flow' ? tier : null} />}
-        {inspector && (
-          <Inspector
-            data={inspector}
-            onClose={() => select(undefined, nav)}
-            onDrill={() => drill(inspector!.ref, ctx, nav)}
-            onView={(id) => nav.go({ ...routeOf(target), view: id })}
-          />
-        )}
-      </div>
+      {picture}
     </div>
   );
 }

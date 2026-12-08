@@ -5,7 +5,7 @@ import { Loader2, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { NodeBox } from '@/components/NodeBox';
-import { StageControls, type FocusControl } from '@/components/ZoomStage';
+import { StageControls, runsPast, type FocusControl } from '@/components/ZoomStage';
 import type { MapDoc } from '@/lib/types';
 import { cn, hashString, str } from '@/lib/utils';
 import { useReportRender } from '../renderState';
@@ -102,14 +102,21 @@ const fitIn = (layout: MapLayout, el: HTMLElement, clearOverlays: boolean) => {
   return fitted(layout, el.clientWidth, el.clientHeight, inspector?.offsetWidth ?? 0, banner ? banner.offsetTop + banner.offsetHeight + BANNER_GAP : 0);
 };
 
-/** Fits on first show and on every resize until the user pans or zooms; the controls zoom or re-fit. */
-function Controls({ layout, box, clearOverlays, focus }: { layout: MapLayout; box: React.RefObject<HTMLDivElement | null>; clearOverlays: boolean; focus: FocusControl | undefined }) {
+/** Fits on first show and on every resize until the user pans or zooms; the controls (drawn only with `chrome`) zoom or re-fit. */
+function Controls({ layout, box, clearOverlays, focus, chrome }: { layout: MapLayout; box: React.RefObject<HTMLDivElement | null>; clearOverlays: boolean; focus: FocusControl | undefined; chrome: boolean }) {
   const rf = useReactFlow();
   const touched = useRef(false);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const fit = () => { if (!touched.current) void rf.setViewport(fitIn(layout, el, clearOverlays)); };
+    const fit = () => {
+      if (touched.current) return;
+      const v = fitIn(layout, el, clearOverlays);
+      // For render_view, beside `data-atlas-picture`: the zoom this fit drew at, and whether it could not show the whole map (MIN_ZOOM).
+      el.dataset.atlasZoom = String(v.zoom);
+      el.toggleAttribute('data-atlas-cropped', runsPast(v.x, v.y, v.zoom, layout.width, layout.height, el.clientWidth, el.clientHeight));
+      void rf.setViewport(v);
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
@@ -118,6 +125,7 @@ function Controls({ layout, box, clearOverlays, focus }: { layout: MapLayout; bo
     el.addEventListener('pointerdown', touch);
     return () => { ro.disconnect(); el.removeEventListener('wheel', touch); el.removeEventListener('pointerdown', touch); };
   }, [layout, rf, box, clearOverlays]);
+  if (!chrome) return null;
   return (
     <StageControls
       focus={focus}
@@ -201,7 +209,7 @@ function MapCanvas(props: RendererProps) {
 
   return (
     <ReactFlowProvider>
-      <div ref={box} className="atlas-map atlas-stage h-full w-full" role="region" aria-label={`${whole.title}: map`}>
+      <div ref={box} className="atlas-map atlas-stage h-full w-full" role="region" aria-label={`${whole.title}: map`} data-atlas-picture={`${Math.ceil(layout.width)}x${Math.ceil(layout.height)}`}>
         <svg width="0" height="0" className="absolute" aria-hidden>
           <defs>
             <marker id="atlas-map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0.5 L10 5 L0 9.5 Z" style={{ fill: 'var(--atlas-edge)' }} /></marker>
@@ -232,7 +240,7 @@ function MapCanvas(props: RendererProps) {
           onNodeMouseLeave={() => setHovered(null)}
           zoomOnDoubleClick={false}
         >
-          <Controls layout={layout} box={box} clearOverlays={focusRef !== null} focus={props.focusAvailable ? { active: focusRef !== null, enabled: !!props.selected && mapNodes(whole).includes(props.selected), onToggle: () => props.onFocusChange(focusRef === null) } : undefined} />
+          <Controls layout={layout} box={box} clearOverlays={focusRef !== null} focus={props.focusAvailable ? { active: focusRef !== null, enabled: !!props.selected && mapNodes(whole).includes(props.selected), onToggle: () => props.onFocusChange(focusRef === null) } : undefined} chrome={props.chrome} />
         </ReactFlow>
       </div>
     </ReactFlowProvider>

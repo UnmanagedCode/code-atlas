@@ -18,6 +18,17 @@ describe('route', () => {
     expect(parseRoute('?project=shop&el=api&focus=yes').focus).toBeUndefined();
   });
 
+  // Invariant: render mode is URL state named only by `render=1`.
+  it('render=1 is render mode, kept only with a view, and round-trips', () => {
+    expect(parseRoute('?project=p&view=v&render=1').render).toBe(true);
+    expect(parseRoute('?project=p&view=v&render=0').render).toBeUndefined();
+    expect(parseRoute('?project=p&view=v&render=true').render).toBeUndefined();
+    expect(parseRoute('?project=p&render=1').render).toBeUndefined();
+    const s = '?project=p&view=v&el=x&focus=1&render=1';
+    expect(buildSearch(parseRoute(s))).toBe(s);
+    expect(buildSearch({ project: 'p', render: true })).toBe('?project=p');
+  });
+
   it('percent-encodes values', () => {
     const s = buildSearch({ project: 'a b&c', view: 'v' });
     expect(s).toBe('?project=a+b%26c&view=v');

@@ -34,7 +34,7 @@ Details: [storage.md](storage.md).
 | `code-atlas__get_view` | read one view with its elements and live status |
 | `code-atlas__delete` | remove elements and views (refused while still referenced) |
 | `code-atlas__check` | validate and check drift; text lists only what needs action, `verbose: true` for every anchor; `stamp: true` records "I reviewed these against the code" |
-| `code-atlas__render_view` | see a view as the viewer draws it, in light or dark at 1920×1080, 2560×1440 or 3440×1440: a PNG path to open with Read. Shows what `check` cannot: overlapping or clipped labels, crossing edges, a collapsed canvas grid, colours that fail in one theme. For a canvas the reply says when it is larger than its frame. Needs a Chromium on the host running the backend |
+| `code-atlas__render_view` | see a view as the viewer draws it, without the viewer's controls, in light or dark: maps, flows and sketches drawn whole at a readable zoom (with a warning to split a view too large for that; one too large even for the viewer's minimum zoom is cropped), canvases at 1920×1080, 2560×1440 or 3440×1440: a PNG path to open with Read. Shows what `check` cannot: overlapping or clipped labels, crossing edges, a collapsed canvas grid, colours that fail in one theme. The reply says (`overflow`) when the image shows only part of the view: a canvas larger than its frame, or a cropped map, flow or sketch. Needs a Chromium on the host running the backend |
 
 Writes are refused only when they make the atlas worse (new error problems), so one broken file never blocks other work.
 

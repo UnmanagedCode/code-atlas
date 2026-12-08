@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { addWorktree, makeRepo, mkTmp, startApp } from './_fixtures.js';
 import { validate } from './_jsonSchemaSubset.js';
+import { RENDER_MIN_SCALE } from '../src/limits.js';
 import { Refusal } from '../src/refusals.js';
 
 // render_view through the app: the capture step is a fake, so no browser runs. The real browser: render-real.test.js.
@@ -13,11 +14,14 @@ const OUTPUT = manifest.mcp.tools.find((t) => t.name === 'render_view').outputSc
 
 // A 1×1 PNG.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-const SHOT = { png: PNG, width: 1, height: 1, state: 'ready', fonts: 'cc', overflow: null };
+const SHOT = { png: PNG, width: 1, height: 1, state: 'ready', fonts: 'cc', overflow: null, scale: 1 };
+const CANVAS_SHOT = { ...SHOT, scale: null, overflow: false };
 const SKETCH = { id: 'sk', title: 'Sketch', tier: 'sketch', nodes: {}, edges: [] };
 const MAP = { id: 'main', title: 'Main', tier: 'schema', type: 'map', nodes: ['api'], edges: [] };
+const FLOW = { id: 'steps', title: 'Steps', tier: 'schema', type: 'flow', participants: ['api'], steps: [] };
+const CANVAS = { id: 'board', title: 'Board', tier: 'canvas' };
 
-/** An app over one repo `app` with a sketch and a map; `capture` records its calls and answers `shot()` (a fake). */
+/** An app over one repo `app` with a sketch, a map, a flow and a canvas; `capture` records its calls and answers `shot()` (a fake). */
 async function setup(t, { shot = () => SHOT, dataDir = mkTmp(t), distDir } = {}) {
   const calls = [];
   const capture = async (a) => { calls.push(a); return shot(a); };
@@ -26,6 +30,8 @@ async function setup(t, { shot = () => SHOT, dataDir = mkTmp(t), distDir } = {})
   await app.call('put_elements', { elements: [{ id: 'api', kind: 'module', name: 'API' }] }, { caller: { project: 'app' } });
   await app.call('put_view', { view: SKETCH, source: 'flowchart LR\n  A --> B\n' }, { caller: { project: 'app' } });
   await app.call('put_view', { view: MAP }, { caller: { project: 'app' } });
+  await app.call('put_view', { view: FLOW }, { caller: { project: 'app' } });
+  await app.call('put_view', { view: CANVAS, source: '<p>board</p>' }, { caller: { project: 'app' } });
   const render = (args = {}, opts = {}) => app.call('render_view', { view: 'sk', ...args }, { caller: { project: 'app' }, ...opts });
   return { app, calls, dataDir, render };
 }
@@ -39,16 +45,58 @@ test('the json reply matches the outputSchema and names a PNG under <dataDir>/re
   assert.ok(path.isAbsolute(d.path));
   assert.deepEqual(fs.readFileSync(d.path), PNG);
   assert.equal(d.bytes, PNG.length);
-  assert.deepEqual([d.view, d.tier, d.theme, d.viewport], ['sk', 'sketch', 'dark', { width: 1920, height: 1080 }]);
+  assert.deepEqual([d.view, d.tier, d.theme], ['sk', 'sketch', 'dark']);
   assert.deepEqual([calls[0].theme, calls[0].viewport], ['dark', { width: 1920, height: 1080 }]);
 });
 
-test('theme defaults to light and viewport is passed through as numbers', async (t) => {
+test('the reply matches the outputSchema: viewport null and scale from capture for a diagram; a viewport object and scale null for a canvas', async (t) => {
+  const { render } = await setup(t, { shot: (a) => (new URL(a.url).searchParams.get('view') === 'board' ? CANVAS_SHOT : { ...SHOT, scale: 0.765 }) });
+  for (const view of ['sk', 'main', 'steps']) {
+    const d = (await render({ view, viewport: '3440x1440' })).structured;
+    assert.deepEqual(validate(OUTPUT, d), [], view);
+    assert.deepEqual([d.viewport, d.scale], [null, 0.765], view);
+  }
+  const c = (await render({ view: 'board', viewport: '3440x1440' })).structured;
+  assert.deepEqual(validate(OUTPUT, c), []);
+  assert.deepEqual([c.tier, c.viewport, c.scale], ['canvas', { width: 3440, height: 1440 }, null]);
+});
+
+// Invariant: only diagrams use render mode.
+test('map, flow and sketch captures carry render=1; a canvas capture does not, and keeps the requested viewport', async (t) => {
   const { render, calls } = await setup(t);
-  const r = await render({ viewport: '3440x1440' });
+  for (const view of ['sk', 'main', 'steps']) {
+    await render({ view, viewport: '3440x1440' });
+    const call = calls.at(-1);
+    assert.equal(new URL(call.url).searchParams.get('render'), '1', view);
+    assert.deepEqual(call.viewport, { width: 1920, height: 1080 }, `${view}: first pass at the default size`);
+  }
+  const r = await render({ view: 'board', viewport: '3440x1440' });
   assert.equal(r.structured.theme, 'light');
-  assert.deepEqual(calls[0].viewport, { width: 3440, height: 1440 });
-  assert.deepEqual(r.structured.viewport, { width: 3440, height: 1440 });
+  assert.equal(new URL(calls.at(-1).url).searchParams.get('render'), null);
+  assert.deepEqual(calls.at(-1).viewport, { width: 3440, height: 1440 });
+});
+
+test('the text reply warns below RENDER_MIN_SCALE and not at or above it', async (t) => {
+  let scale = 0.6;
+  const { render } = await setup(t, { shot: () => ({ ...SHOT, scale }) });
+  const low = (await render({}, { format: 'text' })).text;
+  assert.match(low, /^scale: 0\.600 — too large/m);
+  assert.match(low, /\(sketch, light, scale 0\.600\)/);
+  // Just below the threshold: the shown scale is truncated, never rounded up to read as RENDER_MIN_SCALE.
+  scale = 0.745;
+  const edge = (await render({}, { format: 'text' })).text;
+  assert.match(edge, /^scale: 0\.745 — too large/m);
+  assert.match(edge, /\(sketch, light, scale 0\.745\)/);
+  for (scale of [RENDER_MIN_SCALE, 1]) assert.doesNotMatch((await render({}, { format: 'text' })).text, /^scale:/m, String(scale));
+});
+
+// Invariant: a diagram the viewer could not draw whole says so, in its own words; a canvas keeps its frame wording.
+test('the text reply says a cropped diagram shows only part of it, and a canvas overflow names its frame', async (t) => {
+  const { render } = await setup(t, { shot: (a) => (new URL(a.url).searchParams.get('view') === 'board' ? { ...CANVAS_SHOT, overflow: true } : { ...SHOT, scale: 0.2, overflow: true }) });
+  const diagram = (await render({ view: 'steps' }, { format: 'text' })).text;
+  assert.match(diagram, /^overflow: the picture is too large for the viewer to draw whole even at its minimum zoom/m);
+  assert.match(diagram, /^scale: 0\.200 — too large/m);
+  assert.match((await render({ view: 'board' }, { format: 'text' })).text, /^overflow: the canvas is larger than its frame/m);
 });
 
 test('the text reply is one text part naming the path, with an optional line per state, fonts and overflow', async (t) => {

@@ -8,6 +8,9 @@ const MIN = 0.2;
 const MAX = 2.5;
 const PAD = 40;
 const clamp = (k: number) => Math.min(MAX, Math.max(MIN, k));
+/** Whether a `w`×`h` picture drawn at `k` from (`x`, `y`) runs past a `cw`×`ch` stage (half a pixel of rounding allowed). */
+export const runsPast = (x: number, y: number, k: number, w: number, h: number, cw: number, ch: number) =>
+  x < -0.5 || y < -0.5 || x + w * k > cw + 0.5 || y + h * k > ch + 0.5;
 
 /** The optional neighbourhood-focus toggle of a map's controls: `enabled` when an element of the map is selected. */
 export interface FocusControl { active: boolean; enabled: boolean; onToggle: () => void }
@@ -26,9 +29,13 @@ export function StageControls({ onZoomIn, onZoomOut, onFit, focus }: { onZoomIn:
   );
 }
 
-export function ZoomStage({ width, height, children, className, label }: { width: number; height: number; children: ReactNode; className?: string; label: string }) {
+/** `controls`: draw the zoom controls (false in a headless render). For render_view the root publishes the picture's
+ *  natural size, the size `fit` uses, as `data-atlas-picture` (`<w>x<h>`); the zoom the last fit drew at as
+ *  `data-atlas-zoom`; and `data-atlas-cropped` when that fit could not show the whole picture (its MIN zoom). */
+export function ZoomStage({ width, height, children, className, label, controls }: { width: number; height: number; children: ReactNode; className?: string; label: string; controls: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [t, setT] = useState({ x: 0, y: 0, k: 1 });
+  const [fitted, setFitted] = useState<{ k: number; cropped: boolean } | null>(null);
   const touched = useRef(false);
   const drag = useRef<{ x: number; y: number; tx: number; ty: number; moved: boolean; id: number } | null>(null);
   const dragged = useRef(false);
@@ -40,7 +47,10 @@ export function ZoomStage({ width, height, children, className, label }: { width
     const cw = el.clientWidth;
     const ch = el.clientHeight;
     const k = clamp(Math.min(1, (cw - PAD * 2) / width, (ch - PAD * 2) / height));
-    setT({ k, x: Math.max(PAD, (cw - width * k) / 2), y: height * k > ch - PAD * 2 ? PAD : (ch - height * k) / 2 });
+    const x = Math.max(PAD, (cw - width * k) / 2);
+    const y = height * k > ch - PAD * 2 ? PAD : (ch - height * k) / 2;
+    setT({ k, x, y });
+    setFitted({ k, cropped: runsPast(x, y, k, width, height, cw, ch) });
   }, [width, height]);
 
   useLayoutEffect(() => {
@@ -87,6 +97,9 @@ export function ZoomStage({ width, height, children, className, label }: { width
       ref={box}
       role="region"
       aria-label={label}
+      data-atlas-picture={`${Math.ceil(width)}x${Math.ceil(height)}`}
+      data-atlas-zoom={fitted?.k}
+      data-atlas-cropped={fitted?.cropped ? '' : undefined}
       className={cn('atlas-stage relative h-full w-full touch-none overflow-hidden select-none', className)}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
@@ -119,7 +132,7 @@ export function ZoomStage({ width, height, children, className, label }: { width
       <div className="absolute top-0 left-0 origin-top-left" style={{ width, height, transform: `translate(${t.x}px, ${t.y}px) scale(${t.k})` }}>
         {children}
       </div>
-      <StageControls onZoomIn={() => zoomBy(1.25)} onZoomOut={() => zoomBy(0.8)} onFit={() => { touched.current = false; fit(); }} />
+      {controls && <StageControls onZoomIn={() => zoomBy(1.25)} onZoomOut={() => zoomBy(0.8)} onFit={() => { touched.current = false; fit(); }} />}
     </div>
   );
 }

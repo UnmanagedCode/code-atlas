@@ -112,6 +112,17 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
     </div>
   );
 
+  // Render mode (render_view's headless page): the view alone, without the header and the sidebar.
+  if (route.render) {
+    return (
+      <AppContext.Provider value={ctx}>
+        <TooltipProvider>
+          <div className="relative h-dvh overflow-hidden"><Main target={target} /></div>
+        </TooltipProvider>
+      </AppContext.Provider>
+    );
+  }
+
   return (
     <AppContext.Provider value={ctx}>
       <TooltipProvider>

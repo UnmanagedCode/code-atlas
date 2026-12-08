@@ -11,7 +11,7 @@ function props(source: string, onRenderState = vi.fn()): RendererProps {
     view: { id: 'cv', title: 'Canvas', tier: 'canvas' } as ViewDoc, source, elements: [],
     status: { id: 'cv', status: 'ok', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], anchors: [], problems: [] },
   };
-  return { reply, ctx: viewContext(reply), docs: new Map(), selected: undefined, focus: false, focusAvailable: false, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null, onRenderState };
+  return { reply, ctx: viewContext(reply), docs: new Map(), selected: undefined, focus: false, focusAvailable: false, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null, onRenderState, chrome: true };
 }
 const target = { scope: 'project', project: 'shop', worktree: null } as const;
 

@@ -11,7 +11,7 @@ const FRAGMENTS: Fragment[] = [
   { kind: 'alt', label: 'ok', first: 1, last: 2, else: [{ at: 2, label: ELSE_LABEL }] },
 ];
 
-function props(style: 'sequence' | 'swimlane'): RendererProps {
+function props(style: 'sequence' | 'swimlane', chrome = true): RendererProps {
   const view = {
     id: 'v', title: 'Flow', tier: 'schema', type: 'flow', style, participants: ['a', 'b'], fragments: FRAGMENTS,
     steps: [{ from: 'a', to: 'b', label: 'one' }, { from: 'b', to: 'a', label: 'two' }, { from: 'a', to: 'b', label: 'three' }],
@@ -21,7 +21,7 @@ function props(style: 'sequence' | 'swimlane'): RendererProps {
     atlas: { scope: 'project', project: 'shop', worktree: null, root: '/srv/shop', mode: 'in-tree' }, view, source: null, elements,
     status: { id: 'v', status: 'ok', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], anchors: [], problems: [] },
   };
-  return { reply, ctx: viewContext(reply), docs: new Map(elements.map((e) => [e.id, e])), selected: undefined, focus: false, focusAvailable: true, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null, onRenderState: vi.fn() };
+  return { reply, ctx: viewContext(reply), docs: new Map(elements.map((e) => [e.id, e])), selected: undefined, focus: false, focusAvailable: true, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null, onRenderState: vi.fn(), chrome };
 }
 
 describe('FlowView fragments', () => {
@@ -70,5 +70,25 @@ describe('FlowView render state', () => {
     expect(p.onRenderState).not.toHaveBeenCalledWith('ready');
     loaded();
     await waitFor(() => expect(p.onRenderState).toHaveBeenLastCalledWith('ready'));
+  });
+});
+
+describe('FlowView chrome and picture', () => {
+  // Invariant: a headless render (chrome false) draws no zoom controls; the interactive viewer does.
+  it('zoom controls follow chrome', () => {
+    const { unmount } = render(<FlowView {...props('sequence', false)} />);
+    expect(screen.queryByRole('group', { name: 'Zoom' })).toBeNull();
+    unmount();
+    render(<FlowView {...props('sequence', true)} />);
+    expect(screen.getByRole('group', { name: 'Zoom' })).toBeTruthy();
+  });
+
+  // Invariant: diagrams publish their natural size, the contract the backend sizes the image from.
+  it('the stage advertises its picture size', () => {
+    render(<FlowView {...props('swimlane', false)} />);
+    const stage = screen.getByRole('region', { name: 'Flow: flow' });
+    const picture = stage.firstElementChild as HTMLElement;
+    expect(stage.getAttribute('data-atlas-picture')).toBe(`${Math.ceil(parseFloat(picture.style.width))}x${Math.ceil(parseFloat(picture.style.height))}`);
+    expect(stage.getAttribute('data-atlas-picture')).toMatch(/^[1-9]\d*x[1-9]\d*$/);
   });
 });

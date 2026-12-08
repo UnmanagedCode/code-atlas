@@ -3,7 +3,9 @@ import { wrapLines } from '@/lib/measureText';
 import { analyzeFragments } from '@shared/model/fragments.js';
 import type { FlowDoc, Fragment, Step } from '@/lib/types';
 
-export const SEQ = { COL: 200, HEADER_H: 56, TOP_GAP: 30, LINE: 16, PAD_BELOW: 26, SELF_W: 34, SELF_H: 20, FOOT: 30 } as const;
+export const SEQ = { COL: 200, HEADER_H: 56, TOP_GAP: 30, LINE: 16, PAD_BELOW: 26, SELF_W: 34, SELF_H: 20, FOOT: 30, FOOTERS_AFTER: 6, FOOT_GAP: 4, HEAD_BOX: 36 } as const;
+// FOOTERS_AFTER: a flow with more steps repeats its headers below the lifelines, FOOT_GAP under them. HEAD_BOX: the
+// tallest header box (a store's small node box), which the layout's height reserves for those footers.
 /** The label div's horizontal padding (`.atlas-flow-label`), which the text wraps inside. */
 const LABEL_PAD_W = 8;
 /** The `[` and `]` the viewer puts round a guard's text. */
@@ -65,6 +67,8 @@ export interface SequenceLayout {
   /** Where the lifelines start and end. */
   lifeTop: number;
   lifeBottom: number;
+  /** The headers are repeated below the lifelines (more than `SEQ.FOOTERS_AFTER` steps). */
+  footers: boolean;
 }
 
 export interface LaneCard { index: number; step: Step; lane: number; x: number; y: number; w: number; h: number }
@@ -183,8 +187,12 @@ function sequence(doc: FlowDoc, measure: FlowTextWidth): SequenceLayout {
   });
   const fragments = [...placed.values()];
   const lifeBottom = top + 8;
-  const width = Math.max(Math.max(1, parts.length) * SEQ.COL, ...fragments.map((f) => f.x + f.w + FRAG.PAD));
-  return { style: 'sequence', width, height: lifeBottom + SEQ.FOOT, columns, steps, fragments, lifeTop: SEQ.HEADER_H, lifeBottom };
+  const footers = steps.length > SEQ.FOOTERS_AFTER;
+  // The reported size encloses everything drawn: a self-label (left-aligned) can reach past its own column.
+  const labelRight = (s: SeqStep) => (s.self ? s.labelX + s.labelW : s.labelX + s.labelW / 2);
+  const width = Math.max(Math.max(1, parts.length) * SEQ.COL, ...fragments.map((f) => f.x + f.w + FRAG.PAD), ...steps.map(labelRight));
+  const height = lifeBottom + Math.max(SEQ.FOOT, footers ? SEQ.FOOT_GAP + SEQ.HEAD_BOX : 0);
+  return { style: 'sequence', width, height, columns, steps, fragments, lifeTop: SEQ.HEADER_H, lifeBottom, footers };
 }
 
 function swimlane(doc: FlowDoc): SwimlaneLayout {
