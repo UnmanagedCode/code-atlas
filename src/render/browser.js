@@ -50,6 +50,17 @@ export async function launchChromium({ loadPlaywright = () => import('playwright
   }
 }
 
+/** `promise`, or a rejection with `signal.reason` as soon as `signal` aborts. */
+function raceAbort(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    if (signal.aborted) return onAbort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 /**
  * One shared browser for the backend. `run(fn, {onPhase, signal})` serialises renders: `fn(browser)` runs when the
  * ones before it have finished, with the browser launched on first use. The browser closes `idleMs` after the last
@@ -57,6 +68,7 @@ export async function launchChromium({ loadPlaywright = () => import('playwright
  */
 export function createBrowserPool({ launch, idleMs = RENDER_IDLE_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let browser = null;
+  let launching = null;
   let timer = null;
   let chain = Promise.resolve();
 
@@ -67,25 +79,31 @@ export function createBrowserPool({ launch, idleMs = RENDER_IDLE_MS, setTimer = 
     browser = null;
     if (b) await b.close().catch(() => {});
   };
-  const get = async () => {
-    if (browser) return browser;
-    const b = await launch();
-    b.on?.('disconnected', () => { if (browser === b) browser = null; });
-    browser = b;
-    return b;
+  // One launch at a time, even when the run that asked for it gave up: the next run joins it.
+  const get = () => {
+    if (browser) return Promise.resolve(browser);
+    launching ??= launch().then((b) => {
+      b.on?.('disconnected', () => { if (browser === b) browser = null; });
+      browser = b;
+      return b;
+    }).finally(() => { launching = null; });
+    return launching;
   };
 
   return {
-    /** Runs `fn(browser)` after the queued ones; rejects with `signal.reason` without running it when `signal` aborted while queued. */
+    /**
+     * Runs `fn(browser)` after the queued ones. `signal` aborting rejects the run with `signal.reason`, and frees the queue
+     * at once even when the launch or `fn` is stuck: `fn` must then end its own work (a run that gave up is abandoned, not awaited).
+     */
     run(fn, { onPhase = (_phase) => {}, signal = undefined } = {}) {
       onPhase('queue');
       const result = chain.then(async () => {
         stopTimer();
         signal?.throwIfAborted();
         onPhase('launch');
-        const b = await get();
+        const b = await raceAbort(get(), signal);
         try {
-          return await fn(b);
+          return await raceAbort(fn(b), signal);
         } finally {
           stopTimer();
           timer = setTimer(() => { chain = chain.then(dispose); }, idleMs);

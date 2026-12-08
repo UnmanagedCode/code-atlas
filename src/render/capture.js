@@ -1,5 +1,5 @@
 // One screenshot of one view's stage, as the viewer draws it in a headless Chromium (docs/architecture.md → Rendering).
-import { RENDER_TIMEOUT_MS } from '../limits.js';
+import { CC_FETCH_TIMEOUT_MS, RENDER_TIMEOUT_MS } from '../limits.js';
 import { Refusal } from '../refusals.js';
 import { HOST_ASSET_RE, hostAssetUrl } from './hostAssets.js';
 
@@ -12,16 +12,25 @@ const CANVAS_OVERFLOWS = 'document.documentElement.scrollHeight > innerHeight ||
 /** Width and height from a PNG's IHDR chunk. */
 export const pngSize = (png) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
-/** True when cc answers its theme sheet with 200: only then are cc's tokens and fonts borrowed. */
-async function ccServesTheme(fetchHost, ccUrl) {
-  try { return (await fetchHost(hostAssetUrl(ccUrl, '/pluginTheme.css'))).status === 200; } catch { return false; }
+/** One GET of a host asset from cc, abandoned after `ms` (a cc that accepts but never answers must not stall a render). */
+function ccGet(fetchHost, url, ms) {
+  const signal = AbortSignal.timeout(ms);
+  return new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    fetchHost(url, { signal }).then(resolve, reject);
+  });
 }
 
-/** Fulfils the page's requests for cc's host assets from cc itself; any failure there falls through to the backend's 404. */
-async function routeHostAssets(context, origin, ccUrl, fetchHost) {
+/** True when cc answers its theme sheet with 200 in time: only then are cc's tokens and fonts borrowed. */
+async function ccServesTheme(fetchHost, ccUrl, ms) {
+  try { return (await ccGet(fetchHost, hostAssetUrl(ccUrl, '/pluginTheme.css'), ms)).status === 200; } catch { return false; }
+}
+
+/** Fulfils the page's requests for cc's host assets from cc itself; any failure or delay there falls through to the backend's 404. */
+async function routeHostAssets(context, origin, ccUrl, fetchHost, ms) {
   await context.route((u) => u.origin === origin && HOST_ASSET_RE.test(u.pathname), async (route) => {
     try {
-      const res = await fetchHost(hostAssetUrl(ccUrl, new URL(route.request().url()).pathname));
+      const res = await ccGet(fetchHost, hostAssetUrl(ccUrl, new URL(route.request().url()).pathname), ms);
       if (res.status !== 200) return await route.fallback();
       return await route.fulfill({ status: 200, headers: { 'content-type': res.headers.get('content-type') ?? 'application/octet-stream' }, body: Buffer.from(await res.arrayBuffer()) });
     } catch {
@@ -33,9 +42,10 @@ async function routeHostAssets(context, origin, ccUrl, fetchHost) {
 /**
  * `capture({url, viewport: {width, height}, theme, ccUrl})` → `{png, width, height, state, overflow, fonts}`: the stage
  * of the viewer page at `url`, once it reports `ready` or `error`. `overflow` is for a canvas only (null otherwise).
- * Refuses RENDER_FAILED (`details.phase`) when `timeoutMs` runs out or the browser fails mid-render.
+ * Refuses RENDER_FAILED (`details.phase`) when `timeoutMs` runs out or the browser fails mid-render. A cc that does not
+ * answer within `hostTimeoutMs` counts as not serving its theme.
  */
-export function createCapture({ pool, fetchHost = fetch, timeoutMs = RENDER_TIMEOUT_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
+export function createCapture({ pool, fetchHost = fetch, timeoutMs = RENDER_TIMEOUT_MS, hostTimeoutMs = CC_FETCH_TIMEOUT_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
   return async function capture({ url, viewport, theme, ccUrl }) {
     const abort = new AbortController();
     let phase = 'queue';
@@ -50,26 +60,33 @@ export function createCapture({ pool, fetchHost = fetch, timeoutMs = RENDER_TIME
     const render = async (browser) => {
       phase = 'load';
       const origin = new URL(url).origin;
-      const fonts = ccUrl && (await ccServesTheme(fetchHost, ccUrl)) ? 'cc' : 'fallback';
-      context = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: theme, reducedMotion: 'reduce' });
-      context.setDefaultTimeout(0);
-      if (fonts === 'cc') await routeHostAssets(context, origin, ccUrl, fetchHost);
-      const page = await context.newPage();
-      await page.goto(url, { waitUntil: 'load' });
-      phase = 'settle';
-      const stage = page.locator(STAGE);
-      await page.waitForSelector(SETTLED);
-      const state = await stage.getAttribute('data-atlas-render');
-      const canvas = page.frames().find((f) => f.url().includes('/canvas?'));
-      await page.evaluate(FONTS_READY);
-      let overflow = null;
-      if (canvas) {
-        await canvas.evaluate(FONTS_READY);
-        overflow = await canvas.evaluate(CANVAS_OVERFLOWS);
+      const fonts = ccUrl && (await ccServesTheme(fetchHost, ccUrl, hostTimeoutMs)) ? 'cc' : 'fallback';
+      // This render owns its context: it closes it however it ends, including when the budget ran out while it was being made.
+      const own = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: theme, reducedMotion: 'reduce' });
+      context = own;
+      try {
+        abort.signal.throwIfAborted();
+        own.setDefaultTimeout(0);
+        if (fonts === 'cc') await routeHostAssets(own, origin, ccUrl, fetchHost, hostTimeoutMs);
+        const page = await own.newPage();
+        await page.goto(url, { waitUntil: 'load' });
+        phase = 'settle';
+        const stage = page.locator(STAGE);
+        await page.waitForSelector(SETTLED);
+        const state = await stage.getAttribute('data-atlas-render');
+        const canvas = page.frames().find((f) => f.url().includes('/canvas?'));
+        await page.evaluate(FONTS_READY);
+        let overflow = null;
+        if (canvas) {
+          await canvas.evaluate(FONTS_READY);
+          overflow = await canvas.evaluate(CANVAS_OVERFLOWS);
+        }
+        phase = 'capture';
+        const png = await stage.screenshot({ animations: 'disabled', caret: 'hide' });
+        return { png, ...pngSize(png), state, overflow, fonts };
+      } finally {
+        await own.close().catch(() => {});
       }
-      phase = 'capture';
-      const png = await stage.screenshot({ animations: 'disabled', caret: 'hide' });
-      return { png, ...pngSize(png), state, overflow, fonts };
     };
 
     try {
@@ -79,7 +96,6 @@ export function createCapture({ pool, fetchHost = fetch, timeoutMs = RENDER_TIME
       throw new Refusal('RENDER_FAILED', `the render failed while ${phase}: ${String(e?.message ?? e).split('\n')[0]}`, { phase });
     } finally {
       clearTimer(timer);
-      await context?.close().catch(() => {});
     }
   };
 }

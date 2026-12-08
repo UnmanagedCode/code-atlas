@@ -212,18 +212,18 @@ test('pngSize reads the IHDR dimensions', () => {
 });
 
 // A fake Chromium page/context for capture: records what it was asked and answers from `script`.
-function fakeStack({ ccStatus = 200, settle = async () => {}, frames = [], state = 'ready' } = {}) {
-  const log = { context: null, closed: 0, routes: 0, gotos: [], screenshots: 0 };
+function fakeStack({ ccStatus = 200, settle = async () => {}, frames = [], state = 'ready', newContext = null } = {}) {
+  const log = { context: null, closed: 0, routes: 0, handlers: [], pages: 0, gotos: [], screenshots: 0 };
   const stage = { getAttribute: async () => state, screenshot: async () => { log.screenshots++; const b = Buffer.alloc(33); b.writeUInt32BE(10, 16); b.writeUInt32BE(20, 20); return b; } };
   const page = {
     goto: async (u) => { log.gotos.push(u); }, locator: () => stage, waitForSelector: settle, evaluate: async () => true,
     frames: () => frames,
   };
-  const context = { setDefaultTimeout() {}, route: async () => { log.routes++; }, newPage: async () => page, close: async () => { log.closed++; } };
-  const browser = { newContext: async (o) => { log.context = o; return context; } };
+  const context = { setDefaultTimeout() {}, route: async (_match, handler) => { log.routes++; log.handlers.push(handler); }, newPage: async () => { log.pages++; return page; }, close: async () => { log.closed++; } };
+  const browser = { newContext: async (o) => { log.context = o; return newContext ? newContext(context) : context; } };
   const pool = { run: (fn, { onPhase, signal } = {}) => { onPhase?.('queue'); onPhase?.('launch'); return fn(browser); } };
   const fetchHost = async () => ({ status: ccStatus, headers: new Headers(), arrayBuffer: async () => new ArrayBuffer(0) });
-  return { log, pool, fetchHost };
+  return { log, pool, fetchHost, browser, context };
 }
 const ARGS = { url: 'http://127.0.0.1:9/?project=p&view=v', viewport: { width: 1920, height: 1080 }, theme: 'dark', ccUrl: 'http://cc' };
 
@@ -271,4 +271,88 @@ test('capture: a render that outlasts its budget is RENDER_FAILED naming the pha
 test('capture: a browser error mid-render is RENDER_FAILED with the phase', async () => {
   const s = fakeStack({ settle: async () => { throw new Error('Target closed'); } });
   await assert.rejects(createCapture({ pool: s.pool, fetchHost: s.fetchHost })(ARGS), (e) => e.code === 'RENDER_FAILED' && e.details.phase === 'settle' && /Target closed/.test(e.message));
+});
+
+/** A real pool over a fake browser, with timers that never fire on their own. */
+const poolOver = (browser) => { const m = manualTimers(); return createBrowserPool({ launch: async () => ({ ...browser, on() {}, close: async () => {} }), idleMs: 5, setTimer: m.set, clearTimer: m.clear }); };
+const never = () => new Promise(() => {});
+
+test('capture: a cc that never answers the theme sheet gives fonts "fallback", and the next render is not stuck behind it', async () => {
+  const s = fakeStack();
+  const pool = poolOver(s.browser);
+  const capture = createCapture({ pool, fetchHost: never, hostTimeoutMs: 5 });
+  const first = await capture(ARGS);
+  assert.deepEqual([first.fonts, s.log.routes], ['fallback', 0]);
+  const second = await capture(ARGS);
+  assert.equal(second.fonts, 'fallback');
+});
+
+test('capture: a cc that stops answering after its theme sheet makes a page request fall through, not hang', async () => {
+  const s = fakeStack();
+  let calls = 0;
+  const fetchHost = (u, o) => (++calls === 1 ? s.fetchHost(u, o) : never());
+  const out = await createCapture({ pool: s.pool, fetchHost, hostTimeoutMs: 5 })(ARGS);
+  assert.equal(out.fonts, 'cc');
+  const fell = [];
+  const route = { request: () => ({ url: () => 'http://127.0.0.1:9/pluginTheme.css' }), fallback: async () => { fell.push('fallback'); }, fulfill: async () => { fell.push('fulfill'); } };
+  await s.log.handlers[0](route);
+  assert.deepEqual(fell, ['fallback']);
+});
+
+test('capture: a context made after the budget ran out is closed by its own render, and the pool is not wedged', async () => {
+  let release;
+  let first = true;
+  const s = fakeStack({ newContext: (context) => (first ? (first = false, new Promise((r) => { release = () => r(context); })) : context) });
+  const pool = poolOver(s.browser);
+  let fire;
+  const stuck = createCapture({ pool, fetchHost: s.fetchHost, setTimer: (fn) => { fire = fn; return 1; }, clearTimer: () => {} })(ARGS);
+  await flush();
+  fire();
+  await assert.rejects(stuck, (e) => e.code === 'RENDER_FAILED' && e.details.phase === 'load');
+  const next = await createCapture({ pool, fetchHost: s.fetchHost })(ARGS);
+  assert.equal(next.state, 'ready', 'the next render ran while the abandoned one was still pending');
+  const closedBefore = s.log.closed;
+  const pagesBefore = s.log.pages;
+  release();
+  await flush();
+  assert.equal(s.log.closed, closedBefore + 1, 'the late context is closed');
+  assert.equal(s.log.pages, pagesBefore, 'and never used');
+});
+
+test('pool: an aborted run frees the queue even when its work never settles', async () => {
+  const m = manualTimers();
+  const pool = createBrowserPool({ launch: async () => fakeBrowser(), idleMs: 5, setTimer: m.set, clearTimer: m.clear });
+  const abort = new AbortController();
+  const stuck = pool.run(never, { signal: abort.signal });
+  await flush();
+  abort.abort(new Error('gave up'));
+  await assert.rejects(stuck, /gave up/);
+  assert.equal(await pool.run(async () => 'next'), 'next');
+});
+
+test('pool: a launch the caller gave up on is joined by the next run, never started twice', async () => {
+  let launches = 0;
+  let finish;
+  const m = manualTimers();
+  const pool = createBrowserPool({ launch: () => { launches++; return new Promise((r) => { finish = () => r(fakeBrowser()); }); }, idleMs: 5, setTimer: m.set, clearTimer: m.clear });
+  const abort = new AbortController();
+  const first = pool.run(async () => {}, { signal: abort.signal });
+  await flush();
+  abort.abort(new Error('gave up'));
+  await assert.rejects(first, /gave up/);
+  const second = pool.run(async () => 'ok');
+  await flush();
+  finish();
+  assert.equal(await second, 'ok');
+  assert.equal(launches, 1);
+});
+
+test('writeRender: a failed write leaves no file matching RENDER_FILE_RE and no partial file', async (t) => {
+  const dataDir = mkTmp(t);
+  const fsp = (await import('node:fs/promises')).default;
+  const real = fsp.writeFile;
+  const spy = t.mock.method(fsp, 'writeFile', async (file, data) => { await real(file, Buffer.from(data).subarray(0, 1)); throw new Error('disk full'); });
+  await assert.rejects(writeRender(dataDir, { view: 'v', theme: 'light', png: Buffer.from('abcdef'), nowMs: 1_700_000_000_000 }), /disk full/);
+  assert.equal(spy.mock.callCount(), 1);
+  assert.deepEqual(fs.readdirSync(path.join(dataDir, 'renders')), []);
 });

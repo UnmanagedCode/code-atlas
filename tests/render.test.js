@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { makeRepo, mkTmp, startApp } from './_fixtures.js';
+import { addWorktree, makeRepo, mkTmp, startApp } from './_fixtures.js';
 import { validate } from './_jsonSchemaSubset.js';
 import { Refusal } from '../src/refusals.js';
 
@@ -75,6 +75,20 @@ test('the capture URL carries the resolved project (and worktree), or atlas=cros
   assert.equal(u.origin, app.base);
   assert.deepEqual([u.searchParams.get('project'), u.searchParams.get('worktree'), u.searchParams.get('view'), u.searchParams.get('atlas')], ['app', null, 'sk', null]);
   assert.equal(calls[0].ccUrl, app.fake.url);
+});
+
+test('a worktree render names that worktree in the capture URL', async (t) => {
+  const calls = [];
+  const repo = makeRepo(t);
+  const wt = addWorktree(repo, path.join(mkTmp(t), 'wt'), 'b');
+  const app = await startApp(t, { projects: { app: { dir: repo, worktrees: { wt } } }, dataDir: mkTmp(t), capture: async (a) => { calls.push(a); return SHOT; } });
+  const caller = { project: 'app' };
+  const put = await app.call('put_view', { worktree: 'wt', view: SKETCH, source: 'flowchart LR\n  A --> B\n' }, { caller });
+  assert.equal(put.structured?.view, 'sk', JSON.stringify(put));
+  const r = await app.call('render_view', { view: 'sk', worktree: 'wt' }, { caller });
+  assert.equal(r.structured?.atlas.worktree, 'wt', JSON.stringify(r));
+  const u = new URL(calls[0].url);
+  assert.deepEqual([u.searchParams.get('project'), u.searchParams.get('worktree'), u.searchParams.get('view')], ['app', 'wt', 'sk']);
 });
 
 test('a cross-atlas render asks for atlas=cross', async (t) => {

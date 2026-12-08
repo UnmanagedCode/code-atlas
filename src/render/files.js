@@ -16,7 +16,15 @@ export async function writeRender(dataDir, { view, theme, png, nowMs, keep = REN
   const dir = path.join(dataDir, RENDERS_DIR);
   await fs.mkdir(dir, { recursive: true });
   const file = path.join(dir, renderFileName(view, theme, nowMs));
-  await fs.writeFile(file, png);
+  // Written under a name RENDER_FILE_RE does not match, then renamed: a failed write never leaves a truncated render.
+  const partial = `${file}.partial`;
+  try {
+    await fs.writeFile(partial, png);
+    await fs.rename(partial, file);
+  } catch (e) {
+    await fs.rm(partial, { force: true }).catch(() => {});
+    throw e;
+  }
   try {
     const names = (await fs.readdir(dir)).filter((n) => RENDER_FILE_RE.test(n)).sort();
     for (const n of names.slice(0, Math.max(0, names.length - keep))) await fs.rm(path.join(dir, n), { force: true });
