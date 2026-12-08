@@ -26,7 +26,9 @@ export function StageControls({ onZoomIn, onZoomOut, onFit, focus }: { onZoomIn:
   );
 }
 
-export function ZoomStage({ width, height, children, className, label }: { width: number; height: number; children: ReactNode; className?: string; label: string }) {
+/** `controls`: draw the zoom controls (false in a headless render). The root publishes the picture's natural size,
+ *  the size `fit` uses, as `data-atlas-picture` (`<w>x<h>`): render_view sizes its image from it. */
+export function ZoomStage({ width, height, children, className, label, controls }: { width: number; height: number; children: ReactNode; className?: string; label: string; controls: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [t, setT] = useState({ x: 0, y: 0, k: 1 });
   const touched = useRef(false);
@@ -87,6 +89,7 @@ export function ZoomStage({ width, height, children, className, label }: { width
       ref={box}
       role="region"
       aria-label={label}
+      data-atlas-picture={`${Math.ceil(width)}x${Math.ceil(height)}`}
       className={cn('atlas-stage relative h-full w-full touch-none overflow-hidden select-none', className)}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
@@ -119,7 +122,7 @@ export function ZoomStage({ width, height, children, className, label }: { width
       <div className="absolute top-0 left-0 origin-top-left" style={{ width, height, transform: `translate(${t.x}px, ${t.y}px) scale(${t.k})` }}>
         {children}
       </div>
-      <StageControls onZoomIn={() => zoomBy(1.25)} onZoomOut={() => zoomBy(0.8)} onFit={() => { touched.current = false; fit(); }} />
+      {controls && <StageControls onZoomIn={() => zoomBy(1.25)} onZoomOut={() => zoomBy(0.8)} onFit={() => { touched.current = false; fit(); }} />}
     </div>
   );
 }

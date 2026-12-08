@@ -10,13 +10,13 @@ const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), parse: vi.fn(), render:
 vi.mock('mermaid', () => ({ default: mermaid }));
 
 const SVG = '<svg viewBox="0 0 100 50"><g/></svg>';
-function props(source: string, onRenderState = vi.fn()): RendererProps {
+function props(source: string, onRenderState = vi.fn(), chrome = true): RendererProps {
   const reply: ViewReply = {
     atlas: { scope: 'project', project: 'shop', worktree: null, root: '/srv/shop', mode: 'in-tree' },
     view: { id: 'sk', title: 'Sketch', tier: 'sketch', nodes: {} } as ViewDoc, source, elements: [],
     status: { id: 'sk', status: 'ok', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], anchors: [], problems: [] },
   };
-  return { reply, ctx: viewContext(reply), docs: new Map(), selected: undefined, focus: false, focusAvailable: false, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null, onRenderState };
+  return { reply, ctx: viewContext(reply), docs: new Map(), selected: undefined, focus: false, focusAvailable: false, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null, onRenderState, chrome };
 }
 
 describe('SketchView render state', () => {
@@ -66,5 +66,36 @@ describe('SketchView render state', () => {
     expect(mermaid.render).not.toHaveBeenCalled();
     loaded();
     await waitFor(() => expect(mermaid.render).toHaveBeenCalled());
+  });
+});
+
+// Invariant: a sketch render carries no overlays: no zoom controls and no "Links aren't supported" notice without chrome.
+describe('SketchView chrome', () => {
+  beforeEach(() => {
+    mermaid.parse.mockResolvedValue({ diagramType: 'pie' });
+    mermaid.render.mockResolvedValue({ svg: SVG });
+  });
+  afterEach(() => { vi.clearAllMocks(); });
+
+  const unsupportedWithNodes = (chrome: boolean) => {
+    const p = props('pie\n  "A" : 1', vi.fn(), chrome);
+    (p.reply.view as { nodes: Record<string, string> }).nodes = { A: 'api' };
+    return p;
+  };
+
+  it('draws neither the zoom controls nor the notice without chrome', async () => {
+    const p = unsupportedWithNodes(false);
+    render(<SketchView {...p} />);
+    await waitFor(() => expect(p.onRenderState).toHaveBeenLastCalledWith('ready'));
+    expect(screen.queryByRole('group', { name: 'Zoom' })).toBeNull();
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('draws both with chrome', async () => {
+    const p = unsupportedWithNodes(true);
+    render(<SketchView {...p} />);
+    await waitFor(() => expect(p.onRenderState).toHaveBeenLastCalledWith('ready'));
+    expect(screen.getByRole('group', { name: 'Zoom' })).toBeTruthy();
+    expect(screen.getByRole('note').textContent).toMatch(/pie/);
   });
 });

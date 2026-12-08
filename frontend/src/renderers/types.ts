@@ -18,4 +18,6 @@ export interface RendererProps {
   drillTitle: (ref: string) => string | null;
   /** Reports whether the view has finished drawing (see `useReportRender`). */
   onRenderState: (state: RenderState) => void;
+  /** Viewer chrome (zoom controls, notices) is drawn over the picture; false in a headless render (`render=1`). */
+  chrome: boolean;
 }

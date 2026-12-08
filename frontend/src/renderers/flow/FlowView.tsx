@@ -129,7 +129,7 @@ export function FlowView(props: RendererProps) {
   const layout = useMemo(() => layoutFlow(doc, measure), [doc, measure]);
   const stepAnchors = useStepAnchors(doc, props.reply.status.anchors);
   return (
-    <ZoomStage width={layout.width} height={layout.height} label={`${doc.title}: flow`}>
+    <ZoomStage width={layout.width} height={layout.height} label={`${doc.title}: flow`} controls={props.chrome}>
       {layout.style === 'sequence' ? <Sequence layout={layout} stepAnchors={stepAnchors} {...props} /> : <Swimlanes layout={layout} stepAnchors={stepAnchors} {...props} />}
     </ZoomStage>
   );
