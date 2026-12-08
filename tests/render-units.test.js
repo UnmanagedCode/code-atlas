@@ -213,13 +213,18 @@ test('pngSize reads the IHDR dimensions', () => {
 });
 
 // A fake Chromium page/context for capture: records what it was asked (`log.steps` in order) and answers from its options.
-// `picture` is the stage's `data-atlas-picture` (null: none, as for a canvas).
+// `picture` is the stage's `data-atlas-picture` (null: none, as for a canvas); an array gives one value per read, the last repeating.
 function fakeStack({ ccStatus = 200, settle = async () => {}, frames = [], state = 'ready', newContext = null, picture = null } = {}) {
   const log = { context: null, closed: 0, routes: 0, handlers: [], pages: 0, gotos: [], screenshots: 0, steps: [] };
   const stage = { getAttribute: async () => state, screenshot: async () => { log.screenshots++; log.steps.push('screenshot'); const b = Buffer.alloc(33); b.writeUInt32BE(10, 16); b.writeUInt32BE(20, 20); return b; } };
   const page = {
     goto: async (u) => { log.gotos.push(u); }, locator: () => stage, waitForSelector: async (...a) => { log.steps.push('settle'); return settle(...a); },
-    evaluate: async (expr) => (/data-atlas-picture/.test(String(expr)) ? picture : true),
+    evaluate: async (expr) => {
+      if (!/data-atlas-picture/.test(String(expr))) return true;
+      if (!Array.isArray(picture)) return picture;
+      log.pictureReads = (log.pictureReads ?? 0) + 1;
+      return picture[Math.min(log.pictureReads, picture.length) - 1];
+    },
     setViewportSize: async (size) => { log.steps.push(['viewport', size]); },
     reload: async () => { log.steps.push('reload'); },
     frames: () => frames,
@@ -271,6 +276,26 @@ test('capture: a stage with a picture is resized to renderSize and reloaded befo
   assert.equal(r.scale, fit.scale);
 });
 
+// Invariant: the reported scale is the one the image was sized for, even when the picture changes size between loads.
+test('capture: a picture whose size changed after the reload is resized for once more; one that keeps changing is RENDER_FAILED', async () => {
+  const s = fakeStack({ picture: ['2453x2316', '2000x2000'] });
+  const r = await createCapture({ pool: s.pool, fetchHost: s.fetchHost })(ARGS);
+  const a = renderSize({ width: 2453, height: 2316 });
+  const b = renderSize({ width: 2000, height: 2000 });
+  assert.deepEqual(s.log.steps, ['settle', ['viewport', { width: a.width, height: a.height }], 'reload', 'settle', ['viewport', { width: b.width, height: b.height }], 'reload', 'settle', 'screenshot']);
+  assert.equal(r.scale, b.scale);
+  const unstable = fakeStack({ picture: ['2453x2316', '2000x2000', '1800x1800'] });
+  await assert.rejects(createCapture({ pool: unstable.pool, fetchHost: unstable.fetchHost })(ARGS), (e) => e.code === 'RENDER_FAILED' && e.details.phase === 'settle');
+  assert.equal(unstable.log.screenshots, 0);
+});
+
+// Invariant: a page that shows no picture after the reload reports no scale.
+test('capture: a picture gone after the reload reports scale null', async () => {
+  const s = fakeStack({ picture: ['2453x2316', null] });
+  const r = await createCapture({ pool: s.pool, fetchHost: s.fetchHost })(ARGS);
+  assert.equal(r.scale, null);
+});
+
 // Invariant: the image is taken at budget size after a fresh fit (only a stage that publishes a picture is resized).
 test('capture: no picture means no resize', async () => {
   for (const opts of [{ picture: null }, { picture: '640x480', state: 'error' }]) {
@@ -281,14 +306,17 @@ test('capture: no picture means no resize', async () => {
   }
 });
 
-const PICTURES = [[50, 30], [300, 200], [2453, 2316], [6000, 300], [400, 9000], [10000, 10000]];
+// The last three are past the 0.005 grid: a ~1000-self-step flow, a square whose grid floor breaks the token cap, a strip.
+const PICTURES = [[50, 30], [300, 200], [2453, 2316], [6000, 300], [400, 9000], [10000, 10000], [490, 416000], [380800, 380800], [1e9, 3]];
 
-// Invariant: the agent receives the image unscaled.
+// Invariant: for any picture, the agent receives the image unscaled, drawn at a positive scale that is the one the size was computed for.
 test('renderSize always fits the image budget', () => {
   for (const [width, height] of PICTURES) {
     const r = renderSize({ width, height });
     assert.ok(r.width <= RENDER_MAX_EDGE && r.height <= RENDER_MAX_EDGE, `${width}x${height}: ${r.width}x${r.height}`);
     assert.ok(visualTokens(r.width, r.height) <= RENDER_MAX_TOKENS, `${width}x${height}: ${visualTokens(r.width, r.height)} tokens`);
+    assert.ok(r.scale > 0, `${width}x${height}: scale ${r.scale}`);
+    assert.deepEqual([r.width, r.height], [Math.ceil(width * r.scale + 2 * RENDER_MARGIN), Math.ceil(height * r.scale + 2 * RENDER_MARGIN)], `${width}x${height}: size drawn at scale ${r.scale}`);
   }
 });
 

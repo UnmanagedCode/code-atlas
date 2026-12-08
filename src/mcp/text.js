@@ -4,6 +4,13 @@ import { SCAFFOLD_FILE, linkRemedy } from '../linkRemedy.js';
 import { ownerLabel } from '../model/refs.js';
 import { RENDER_MIN_SCALE } from '../limits.js';
 
+/** A render scale to three significant digits, truncated: never rounded up past RENDER_MIN_SCALE (0.745 is 0.745, not 0.75). */
+function scaleText(s) {
+  const digits = 2 - Math.floor(Math.log10(s));
+  const f = 10 ** digits;
+  return (Math.floor(s * f + 1e-9) / f).toFixed(digits);
+}
+
 /** Anchor statuses a compact check counts but does not list: nothing for the agent to act on. */
 const QUIET_ANCHOR_STATUSES = ['ok', 'unverified'];
 /** What to do about a view in a status, by status; a status without an entry gets no hint. */
@@ -118,10 +125,10 @@ export const views = {
   ].join('\n'),
   renderView: (d) => [
     `${where(d.atlas)}`,
-    `rendered ${d.view} (${[d.tier, d.theme, d.viewport ? `${d.viewport.width}x${d.viewport.height}` : d.scale !== null ? `scale ${d.scale.toFixed(2)}` : ''].filter(Boolean).join(', ')}): ${d.path} (${d.width}×${d.height}, ${d.bytes} bytes). Open it with Read to see it.`,
+    `rendered ${d.view} (${[d.tier, d.theme, d.viewport ? `${d.viewport.width}x${d.viewport.height}` : d.scale !== null ? `scale ${scaleText(d.scale)}` : ''].filter(Boolean).join(', ')}): ${d.path} (${d.width}×${d.height}, ${d.bytes} bytes). Open it with Read to see it.`,
     ...(d.state === 'error' ? ['state: error — the viewer could not draw this view; the image shows its error'] : []),
     ...(d.fonts === 'fallback' ? ["fonts: fallback — cc's theme was unreachable, so text uses the system font and layout can differ from cc"] : []),
     ...(d.overflow === true ? ['overflow: the canvas is larger than its frame; the image shows its top-left part'] : []),
-    ...(d.scale !== null && d.scale < RENDER_MIN_SCALE ? [`scale: ${d.scale.toFixed(2)} — too large to draw legibly: labels are under 9 px, too small to judge overlaps or clipping. Split the view into drill views.`] : []),
+    ...(d.scale !== null && d.scale < RENDER_MIN_SCALE ? [`scale: ${scaleText(d.scale)} — too large to draw legibly: labels are under 9 px, too small to judge overlaps or clipping. Split the view into drill views.`] : []),
   ].join('\n'),
 };

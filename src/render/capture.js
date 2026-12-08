@@ -12,6 +12,8 @@ const CANVAS_OVERFLOWS = 'document.documentElement.scrollHeight > innerHeight ||
 // The natural size a map, flow or sketch publishes once drawn (`<w>x<h>`); absent for a canvas, an error, an empty map.
 const PICTURE = `document.querySelector('${STAGE} [data-atlas-picture]')?.getAttribute('data-atlas-picture') ?? null`;
 const PICTURE_RE = /^([1-9]\d*)x([1-9]\d*)$/;
+// Resize-and-reload passes a render may take: one, plus one more when the picture's size changed between loads.
+const RESIZES_MAX = 2;
 
 /** Width and height from a PNG's IHDR chunk. */
 export const pngSize = (png) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
@@ -47,7 +49,9 @@ async function routeHostAssets(context, origin, ccUrl, fetchHost, ms) {
  * `capture({url, viewport: {width, height}, theme, ccUrl})` → `{png, width, height, state, overflow, fonts, scale}`: the
  * stage of the viewer page at `url`, once it reports `ready` or `error`. A stage that publishes its picture's size is
  * then resized to `renderSize` of it and reloaded, so its first fit happens at that size; `scale` is that size's zoom
- * (null when nothing was resized). `overflow` is for a canvas only (null otherwise).
+ * (null when the final page shows no picture). The picture is read again after each reload: a changed size is resized
+ * for once more, and one still changing is RENDER_FAILED, so `scale` is always the zoom the image was drawn for.
+ * `overflow` is for a canvas only (null otherwise).
  * Refuses RENDER_FAILED (`details.phase`) when `timeoutMs` runs out or the browser fails mid-render. A cc that does not
  * answer within `hostTimeoutMs` counts as not serving its theme.
  */
@@ -80,9 +84,16 @@ export function createCapture({ pool, fetchHost = fetch, timeoutMs = RENDER_TIME
         const stage = page.locator(STAGE);
         await page.waitForSelector(SETTLED);
         let state = await stage.getAttribute('data-atlas-render');
-        const picture = state === 'ready' ? PICTURE_RE.exec((await page.evaluate(PICTURE)) ?? '') : null;
-        const fit = picture ? renderSize({ width: Number(picture[1]), height: Number(picture[2]) }) : null;
-        if (fit) {
+        let fit = null;
+        let sizedFor = null;
+        for (let resizes = 0; ; resizes++) {
+          const picture = state === 'ready' ? (await page.evaluate(PICTURE)) ?? '' : '';
+          const m = PICTURE_RE.exec(picture);
+          if (!m) { fit = null; break; }
+          if (picture === sizedFor) break;
+          if (resizes === RESIZES_MAX) throw new Refusal('RENDER_FAILED', `the picture's size kept changing between loads (${sizedFor}, then ${picture})`, { phase: 'settle' });
+          fit = renderSize({ width: Number(m[1]), height: Number(m[2]) });
+          sizedFor = picture;
           await page.setViewportSize({ width: fit.width, height: fit.height });
           await page.reload({ waitUntil: 'load' });
           await page.waitForSelector(SETTLED);

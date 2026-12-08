@@ -194,8 +194,10 @@ describe('layoutFlow', () => {
     expect(l.connectors.map((c) => [c.from, c.to])).toEqual([[0, 1], [1, 2], [2, 3]]);
   });
 
-  // Invariant: a flow's reported size encloses every label it draws (and its footer headers), so a fit to that size clips nothing.
-  it('sequence: the reported size encloses every label, a self-step note on the last participant included, and the footer headers', () => {
+  // Invariant: a flow's reported size encloses every label it draws, so a fit to that size clips nothing. The footer
+  // headers' height comes from CSS, so render-real.test.js ("a flow's drawn labels and headers lie inside its reported
+  // picture") pins that they fit too.
+  it('sequence: the reported size encloses every label, a self-step note on the last participant included', () => {
     const steps = [
       ...fdoc('sequence').steps,
       { from: 'db', to: 'db', label: 'pick local or remote exec, apply the timeout and cap output', note: 'cold sessions only' },
@@ -211,8 +213,8 @@ describe('layoutFlow', () => {
       expect(left, `step ${s.index}`).toBeGreaterThanOrEqual(0);
       expect(right, `step ${s.index}`).toBeLessThanOrEqual(l.width);
       expect(top, `step ${s.index}`).toBeGreaterThanOrEqual(0);
+      expect(s.self ? s.labelY + h / 2 : s.labelY, `step ${s.index}`).toBeLessThanOrEqual(l.height);
     }
-    expect(l.lifeBottom + SEQ.FOOT_GAP + SEQ.HEAD_BOX).toBeLessThanOrEqual(l.height);
   });
 
   describe('sequence labels wrap', () => {

@@ -80,8 +80,13 @@ test('the text reply warns below RENDER_MIN_SCALE and not at or above it', async
   let scale = 0.6;
   const { render } = await setup(t, { shot: () => ({ ...SHOT, scale }) });
   const low = (await render({}, { format: 'text' })).text;
-  assert.match(low, /^scale: 0\.60 — too large/m);
-  assert.match(low, /\(sketch, light, scale 0\.60\)/);
+  assert.match(low, /^scale: 0\.600 — too large/m);
+  assert.match(low, /\(sketch, light, scale 0\.600\)/);
+  // Just below the threshold: the shown scale is truncated, never rounded up to read as RENDER_MIN_SCALE.
+  scale = 0.745;
+  const edge = (await render({}, { format: 'text' })).text;
+  assert.match(edge, /^scale: 0\.745 — too large/m);
+  assert.match(edge, /\(sketch, light, scale 0\.745\)/);
   for (scale of [RENDER_MIN_SCALE, 1]) assert.doesNotMatch((await render({}, { format: 'text' })).text, /^scale:/m, String(scale));
 });
 
