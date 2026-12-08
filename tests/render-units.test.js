@@ -132,7 +132,7 @@ test('pool: close() closes the browser and cancels the idle timer; a second clos
   assert.equal(m.pending.size, 0);
 });
 
-test('pool: runs are serialised, and a queued run whose signal aborted never runs', async () => {
+test('pool: runs are serialised, and a queued run whose signal aborted never runs', { timeout: 3000 }, async () => {
   const m = manualTimers();
   const pool = createBrowserPool({ launch: async () => fakeBrowser(), idleMs: 5, setTimer: m.set, clearTimer: m.clear });
   const order = [];
@@ -257,7 +257,7 @@ test('capture: the stage state is reported as the page marks it, and a canvas fr
   }
 });
 
-test('capture: a render that outlasts its budget is RENDER_FAILED naming the phase, and the context is closed', async () => {
+test('capture: a render that outlasts its budget is RENDER_FAILED naming the phase, and the context is closed', { timeout: 3000 }, async () => {
   const s = fakeStack({ settle: () => new Promise(() => {}) });
   let fire;
   const setTimer = (fn) => { fire = fn; return 1; };
@@ -277,7 +277,7 @@ test('capture: a browser error mid-render is RENDER_FAILED with the phase', asyn
 const poolOver = (browser) => { const m = manualTimers(); return createBrowserPool({ launch: async () => ({ ...browser, on() {}, close: async () => {} }), idleMs: 5, setTimer: m.set, clearTimer: m.clear }); };
 const never = () => new Promise(() => {});
 
-test('capture: a cc that never answers the theme sheet gives fonts "fallback", and the next render is not stuck behind it', async () => {
+test('capture: a cc that never answers the theme sheet gives fonts "fallback", and the next render is not stuck behind it', { timeout: 3000 }, async () => {
   const s = fakeStack();
   const pool = poolOver(s.browser);
   const capture = createCapture({ pool, fetchHost: never, hostTimeoutMs: 5 });
@@ -287,7 +287,7 @@ test('capture: a cc that never answers the theme sheet gives fonts "fallback", a
   assert.equal(second.fonts, 'fallback');
 });
 
-test('capture: a cc that stops answering after its theme sheet makes a page request fall through, not hang', async () => {
+test('capture: a cc that stops answering after its theme sheet makes a page request fall through, not hang', { timeout: 3000 }, async () => {
   const s = fakeStack();
   let calls = 0;
   const fetchHost = (u, o) => (++calls === 1 ? s.fetchHost(u, o) : never());
@@ -299,7 +299,7 @@ test('capture: a cc that stops answering after its theme sheet makes a page requ
   assert.deepEqual(fell, ['fallback']);
 });
 
-test('capture: a context made after the budget ran out is closed by its own render, and the pool is not wedged', async () => {
+test('capture: a context made after the budget ran out is closed by its own render, and the pool is not wedged', { timeout: 3000 }, async () => {
   let release;
   let first = true;
   const s = fakeStack({ newContext: (context) => (first ? (first = false, new Promise((r) => { release = () => r(context); })) : context) });
@@ -319,7 +319,7 @@ test('capture: a context made after the budget ran out is closed by its own rend
   assert.equal(s.log.pages, pagesBefore, 'and never used');
 });
 
-test('pool: an aborted run frees the queue even when its work never settles', async () => {
+test('pool: an aborted run frees the queue even when its work never settles', { timeout: 3000 }, async () => {
   const m = manualTimers();
   const pool = createBrowserPool({ launch: async () => fakeBrowser(), idleMs: 5, setTimer: m.set, clearTimer: m.clear });
   const abort = new AbortController();
@@ -330,7 +330,7 @@ test('pool: an aborted run frees the queue even when its work never settles', as
   assert.equal(await pool.run(async () => 'next'), 'next');
 });
 
-test('pool: a launch the caller gave up on is joined by the next run, never started twice', async () => {
+test('pool: a launch the caller gave up on is joined by the next run, never started twice', { timeout: 3000 }, async () => {
   let launches = 0;
   let finish;
   const m = manualTimers();
@@ -355,4 +355,46 @@ test('writeRender: a failed write leaves no file matching RENDER_FILE_RE and no 
   await assert.rejects(writeRender(dataDir, { view: 'v', theme: 'light', png: Buffer.from('abcdef'), nowMs: 1_700_000_000_000 }), /disk full/);
   assert.equal(spy.mock.callCount(), 1);
   assert.deepEqual(fs.readdirSync(path.join(dataDir, 'renders')), []);
+});
+
+test('pool: a launch abandoned by its run still gets an idle timer, which ends the browser', { timeout: 3000 }, async () => {
+  const launched = [];
+  let finish;
+  const m = manualTimers();
+  const pool = createBrowserPool({ launch: () => new Promise((r) => { finish = () => { const b = fakeBrowser(); launched.push(b); r(b); }; }), idleMs: 5, setTimer: m.set, clearTimer: m.clear });
+  const abort = new AbortController();
+  const run = pool.run(async () => {}, { signal: abort.signal });
+  await flush();
+  abort.abort(new Error('gave up'));
+  await assert.rejects(run, /gave up/);
+  assert.equal(m.pending.size, 0, 'no timer while the launch is in flight');
+  finish();
+  await flush();
+  assert.equal(m.pending.size, 1, 'the late browser has an idle timer');
+  m.fire();
+  await flush();
+  assert.equal(launched[0].closed, 1);
+});
+
+test('pool: a launch still in flight when the pool closes is closed when it resolves, and a later run launches a fresh browser', { timeout: 3000 }, async () => {
+  const launched = [];
+  const finishers = [];
+  const m = manualTimers();
+  const pool = createBrowserPool({ launch: () => new Promise((r) => { finishers.push(() => { const b = fakeBrowser(); launched.push(b); r(b); }); }), idleMs: 5, setTimer: m.set, clearTimer: m.clear });
+  const abort = new AbortController();
+  const first = pool.run(async () => {}, { signal: abort.signal });
+  await flush();
+  abort.abort(new Error('gave up'));
+  await assert.rejects(first, /gave up/);
+  await pool.close();
+  const later = pool.run(async (b) => b);
+  await flush();
+  assert.equal(finishers.length, 2, 'a run after close starts its own launch instead of joining the old one');
+  finishers[0]();
+  await flush();
+  assert.equal(launched[0].closed, 1, 'the launch begun before the close is closed');
+  assert.equal(m.pending.size, 0, 'and arms nothing');
+  finishers[1]();
+  assert.equal(await later, launched[1]);
+  assert.equal(launched[1].closed, 0);
 });

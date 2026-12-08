@@ -69,25 +69,47 @@ function raceAbort(promise, signal) {
 export function createBrowserPool({ launch, idleMs = RENDER_IDLE_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let browser = null;
   let launching = null;
+  let generation = 0; // bumped by every dispose: a launch that resolves for an earlier one is closed, not installed
   let timer = null;
+  let busy = false; // a run's work is in progress
+  let waiting = 0; // runs awaiting a browser
   let chain = Promise.resolve();
 
   const stopTimer = () => { if (timer !== null) { clearTimer(timer); timer = null; } };
+  const armIdle = () => {
+    stopTimer();
+    timer = setTimer(() => { chain = chain.then(dispose); }, idleMs);
+    timer.unref?.();
+  };
   const dispose = async () => {
+    generation++;
     stopTimer();
     const b = browser;
     browser = null;
     if (b) await b.close().catch(() => {});
   };
-  // One launch at a time, even when the run that asked for it gave up: the next run joins it.
+  // One launch at a time, even when the run that asked for it gave up: the next run joins it. A launch begun before a
+  // dispose is never joined: it is closed when it resolves.
   const get = () => {
     if (browser) return Promise.resolve(browser);
-    launching ??= launch().then((b) => {
+    if (launching && launching.generation === generation) return launching.promise;
+    const mine = generation;
+    const promise = launch().then(async (b) => {
+      if (mine !== generation) {
+        await b.close().catch(() => {});
+        throw new Error('the browser pool was closed while this browser launched');
+      }
       b.on?.('disconnected', () => { if (browser === b) browser = null; });
       browser = b;
+      // Nobody may be running (the run that asked gave up): the idle timer still has to end this browser.
+      if (!busy && waiting === 0) armIdle();
       return b;
-    }).finally(() => { launching = null; });
-    return launching;
+    });
+    const entry = { generation: mine, promise };
+    launching = entry;
+    const clear = () => { if (launching === entry) launching = null; };
+    promise.then(clear, clear);
+    return promise;
   };
 
   return {
@@ -101,13 +123,16 @@ export function createBrowserPool({ launch, idleMs = RENDER_IDLE_MS, setTimer = 
         stopTimer();
         signal?.throwIfAborted();
         onPhase('launch');
-        const b = await raceAbort(get(), signal);
+        waiting++;
+        let b;
+        try { b = await raceAbort(get(), signal); } finally { waiting--; }
+        stopTimer();
+        busy = true;
         try {
           return await raceAbort(fn(b), signal);
         } finally {
-          stopTimer();
-          timer = setTimer(() => { chain = chain.then(dispose); }, idleMs);
-          timer.unref?.();
+          busy = false;
+          armIdle();
         }
       });
       chain = result.catch(() => {});
