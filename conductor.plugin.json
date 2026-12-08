@@ -1876,7 +1876,7 @@
       },
       {
         "name": "render_view",
-        "description": "See a view as the viewer draws it, in a headless browser: the view area alone as a PNG, without the viewer's controls, in the light or dark theme. It shows what `check` cannot: overlapping or clipped labels, crossing edges, a canvas grid collapsed to one column, colours that fail in one theme. A map, flow or sketch is drawn whole, at the largest zoom up to 100% (`scale`) whose image stays readable without downscaling; when even that is below 0.75, its labels are too small to judge and the reply says to split the view into drill views. A canvas is drawn at the chosen display size, and the reply says whether it is larger than its frame (`overflow`), since the image then shows only part of it. Returns the absolute path of the PNG: open it with Read to see the image. `state: error` means the viewer could not draw the view and the image shows its error. Refused RENDER_UNAVAILABLE when no Chromium is installed on the host (details.install names the command), a launch failed, or the viewer is not built; RENDER_FAILED (details.phase) when a render did not finish in time, or a picture kept changing size between loads.",
+        "description": "See a view as the viewer draws it, in a headless browser: the view area alone as a PNG, without the viewer's controls, in the light or dark theme. It shows what `check` cannot: overlapping or clipped labels, crossing edges, a canvas grid collapsed to one column, colours that fail in one theme. A map, flow or sketch is drawn whole, at the largest zoom up to 100% (`scale`) whose image stays readable without downscaling; when even that is below 0.75, its labels are too small to judge and the reply says to split the view into drill views, and when it is too large to draw whole even at the viewer's minimum zoom, the reply says so (`overflow`). A canvas is drawn at the chosen display size, and the reply says whether it is larger than its frame (`overflow`), since the image then shows only part of it. Returns the absolute path of the PNG: open it with Read to see the image. `state: error` means the viewer could not draw the view and the image shows its error. Refused RENDER_UNAVAILABLE when no Chromium is installed on the host (details.install names the command), a launch failed, or the viewer is not built; RENDER_FAILED (details.phase) when a render did not finish in time, or a picture kept changing size between loads.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2110,14 +2110,14 @@
                 "boolean",
                 "null"
               ],
-              "description": "Canvas only: the canvas is larger than its frame, so the image shows only its top-left part. null for other tiers."
+              "description": "The image shows only part of the view: a canvas larger than its frame (its top-left part), or a map, flow or sketch too large to draw whole even at the viewer's minimum zoom. null for a view drawn without either (its error, an empty map)."
             },
             "scale": {
               "type": [
                 "number",
                 "null"
               ],
-              "description": "The zoom the picture is drawn at (at most 1); below 0.75 its labels are too small to judge. null for a canvas or a view drawn without a picture."
+              "description": "The zoom the viewer drew the picture at (at most 1, and never below the viewer's minimum zoom: a picture too large for that has overflow true); below 0.75 its labels are too small to judge. null for a canvas or a view drawn without a picture."
             }
           }
         }

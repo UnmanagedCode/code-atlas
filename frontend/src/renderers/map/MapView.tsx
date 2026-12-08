@@ -5,7 +5,7 @@ import { Loader2, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { NodeBox } from '@/components/NodeBox';
-import { StageControls, type FocusControl } from '@/components/ZoomStage';
+import { StageControls, runsPast, type FocusControl } from '@/components/ZoomStage';
 import type { MapDoc } from '@/lib/types';
 import { cn, hashString, str } from '@/lib/utils';
 import { useReportRender } from '../renderState';
@@ -109,7 +109,14 @@ function Controls({ layout, box, clearOverlays, focus, chrome }: { layout: MapLa
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const fit = () => { if (!touched.current) void rf.setViewport(fitIn(layout, el, clearOverlays)); };
+    const fit = () => {
+      if (touched.current) return;
+      const v = fitIn(layout, el, clearOverlays);
+      // For render_view, beside `data-atlas-picture`: the zoom this fit drew at, and whether it could not show the whole map (MIN_ZOOM).
+      el.dataset.atlasZoom = String(v.zoom);
+      el.toggleAttribute('data-atlas-cropped', runsPast(v.x, v.y, v.zoom, layout.width, layout.height, el.clientWidth, el.clientHeight));
+      void rf.setViewport(v);
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);

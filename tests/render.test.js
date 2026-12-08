@@ -90,6 +90,15 @@ test('the text reply warns below RENDER_MIN_SCALE and not at or above it', async
   for (scale of [RENDER_MIN_SCALE, 1]) assert.doesNotMatch((await render({}, { format: 'text' })).text, /^scale:/m, String(scale));
 });
 
+// Invariant: a diagram the viewer could not draw whole says so, in its own words; a canvas keeps its frame wording.
+test('the text reply says a cropped diagram shows only part of it, and a canvas overflow names its frame', async (t) => {
+  const { render } = await setup(t, { shot: (a) => (new URL(a.url).searchParams.get('view') === 'board' ? { ...CANVAS_SHOT, overflow: true } : { ...SHOT, scale: 0.2, overflow: true }) });
+  const diagram = (await render({ view: 'steps' }, { format: 'text' })).text;
+  assert.match(diagram, /^overflow: the picture is too large for the viewer to draw whole even at its minimum zoom/m);
+  assert.match(diagram, /^scale: 0\.200 — too large/m);
+  assert.match((await render({ view: 'board' }, { format: 'text' })).text, /^overflow: the canvas is larger than its frame/m);
+});
+
 test('the text reply is one text part naming the path, with an optional line per state, fonts and overflow', async (t) => {
   const plain = await setup(t);
   const ok = await plain.render({}, { format: 'text' });

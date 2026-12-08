@@ -128,7 +128,7 @@ export const views = {
     `rendered ${d.view} (${[d.tier, d.theme, d.viewport ? `${d.viewport.width}x${d.viewport.height}` : d.scale !== null ? `scale ${scaleText(d.scale)}` : ''].filter(Boolean).join(', ')}): ${d.path} (${d.width}×${d.height}, ${d.bytes} bytes). Open it with Read to see it.`,
     ...(d.state === 'error' ? ['state: error — the viewer could not draw this view; the image shows its error'] : []),
     ...(d.fonts === 'fallback' ? ["fonts: fallback — cc's theme was unreachable, so text uses the system font and layout can differ from cc"] : []),
-    ...(d.overflow === true ? ['overflow: the canvas is larger than its frame; the image shows its top-left part'] : []),
+    ...(d.overflow === true ? [d.tier === 'canvas' ? 'overflow: the canvas is larger than its frame; the image shows its top-left part' : "overflow: the picture is too large for the viewer to draw whole even at its minimum zoom; the image shows only part of it"] : []),
     ...(d.scale !== null && d.scale < RENDER_MIN_SCALE ? [`scale: ${scaleText(d.scale)} — too large to draw legibly: labels are under 9 px, too small to judge overlaps or clipping. Split the view into drill views.`] : []),
   ].join('\n'),
 };

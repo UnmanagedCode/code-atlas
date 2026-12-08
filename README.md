@@ -41,7 +41,7 @@ As a cc plugin: add this repo as a cc project, Rescan in Settings → Plugins, e
 - An out-of-tree (untracked) `.atlas` is shared by every worktree, so its views do not travel with a branch.
 - `read_atlas` does not check the cross atlas's `project:id` refs; `get_view`, the puts and `check` do.
 - `render_view` needs a Chromium on the host running the backend (`RENDER_UNAVAILABLE` names the install command), and the PNG it returns is readable only by sessions on that host.
-- `render_view` sizes map, flow and sketch images to Claude's image budget (`RENDER_MAX_EDGE`, `RENDER_MAX_TOKENS` in `src/limits.js`): a view too large to draw at `RENDER_MIN_SCALE` within it comes back with smaller labels and a warning to split it; a model on the standard vision tier (1568 px) sees the image downscaled; a map, flow or sketch needing a zoom below the viewer's minimum (`MIN_ZOOM` in `MapView.tsx`, `MIN` in `ZoomStage.tsx`) is drawn at that minimum, so the image shows only part of it.
+- `render_view` sizes map, flow and sketch images to Claude's image budget (`RENDER_MAX_EDGE`, `RENDER_MAX_TOKENS` in `src/limits.js`): a view too large to draw at `RENDER_MIN_SCALE` within it comes back with smaller labels and a warning to split it; a model on the standard vision tier (1568 px) sees the image downscaled; a map, flow or sketch needing a zoom below the viewer's minimum (`MIN_ZOOM` in `MapView.tsx`, `MIN` in `ZoomStage.tsx`) is drawn at that minimum, so the image shows only part of it (the reply says so with `overflow`).
 - Elements shown in the cross atlas are stamped from their own project's atlas, not by a cross-atlas stamp.
 
 ## Stack

@@ -9,8 +9,12 @@ const SETTLED = `${STAGE}[data-atlas-render="ready"], ${STAGE}[data-atlas-render
 // Expressions run in the page (this module has no DOM types).
 const FONTS_READY = 'document.fonts.ready.then(() => true)';
 const CANVAS_OVERFLOWS = 'document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth';
-// The natural size a map, flow or sketch publishes once drawn (`<w>x<h>`); absent for a canvas, an error, an empty map.
-const PICTURE = `document.querySelector('${STAGE} [data-atlas-picture]')?.getAttribute('data-atlas-picture') ?? null`;
+// What a drawn map, flow or sketch publishes: its natural size (`<w>x<h>`), the zoom its fit drew at, and whether that
+// fit could not show it whole (the viewer's minimum zoom). null for a canvas, an error, an empty map.
+const PICTURE = `(() => {
+  const e = document.querySelector('${STAGE} [data-atlas-picture]');
+  return e ? { picture: e.getAttribute('data-atlas-picture'), zoom: e.getAttribute('data-atlas-zoom'), cropped: e.hasAttribute('data-atlas-cropped') } : null;
+})()`;
 const PICTURE_RE = /^([1-9]\d*)x([1-9]\d*)$/;
 // Resize-and-reload passes a render may take: one, plus one more when the picture's size changed between loads.
 const RESIZES_MAX = 2;
@@ -48,10 +52,10 @@ async function routeHostAssets(context, origin, ccUrl, fetchHost, ms) {
 /**
  * `capture({url, viewport: {width, height}, theme, ccUrl})` → `{png, width, height, state, overflow, fonts, scale}`: the
  * stage of the viewer page at `url`, once it reports `ready` or `error`. A stage that publishes its picture's size is
- * then resized to `renderSize` of it and reloaded, so its first fit happens at that size; `scale` is that size's zoom
- * (null when the final page shows no picture). The picture is read again after each reload: a changed size is resized
- * for once more, and one still changing is RENDER_FAILED, so `scale` is always the zoom the image was drawn for.
- * `overflow` is for a canvas only (null otherwise).
+ * then resized to `renderSize` of it and reloaded, so its first fit happens at that size. The picture is read again
+ * after each reload: a changed size is resized for once more, and one still changing is RENDER_FAILED. `scale` is the
+ * zoom the page reports its fit drew at (null when the final page shows no picture). `overflow`: a canvas larger than
+ * its frame, or a picture the fit could not show whole; null for a view with neither.
  * Refuses RENDER_FAILED (`details.phase`) when `timeoutMs` runs out or the browser fails mid-render. A cc that does not
  * answer within `hostTimeoutMs` counts as not serving its theme.
  */
@@ -84,15 +88,16 @@ export function createCapture({ pool, fetchHost = fetch, timeoutMs = RENDER_TIME
         const stage = page.locator(STAGE);
         await page.waitForSelector(SETTLED);
         let state = await stage.getAttribute('data-atlas-render');
-        let fit = null;
+        let drawn = null;
         let sizedFor = null;
         for (let resizes = 0; ; resizes++) {
-          const picture = state === 'ready' ? (await page.evaluate(PICTURE)) ?? '' : '';
+          drawn = state === 'ready' ? await page.evaluate(PICTURE) : null;
+          const picture = drawn?.picture ?? '';
           const m = PICTURE_RE.exec(picture);
-          if (!m) { fit = null; break; }
+          if (!m) { drawn = null; break; }
           if (picture === sizedFor) break;
           if (resizes === RESIZES_MAX) throw new Refusal('RENDER_FAILED', `the picture's size kept changing between loads (${sizedFor}, then ${picture})`, { phase: 'settle' });
-          fit = renderSize({ width: Number(m[1]), height: Number(m[2]) });
+          const fit = renderSize({ width: Number(m[1]), height: Number(m[2]) });
           sizedFor = picture;
           await page.setViewportSize({ width: fit.width, height: fit.height });
           await page.reload({ waitUntil: 'load' });
@@ -101,14 +106,16 @@ export function createCapture({ pool, fetchHost = fetch, timeoutMs = RENDER_TIME
         }
         const canvas = page.frames().find((f) => f.url().includes('/canvas?'));
         await page.evaluate(FONTS_READY);
-        let overflow = null;
+        const scale = drawn ? Number(drawn.zoom) : null;
+        if (drawn && !(scale > 0)) throw new Error(`the picture published no zoom (data-atlas-zoom ${JSON.stringify(drawn.zoom)})`);
+        let overflow = drawn ? drawn.cropped : null;
         if (canvas) {
           await canvas.evaluate(FONTS_READY);
           overflow = await canvas.evaluate(CANVAS_OVERFLOWS);
         }
         phase = 'capture';
         const png = await stage.screenshot({ animations: 'disabled', caret: 'hide' });
-        return { png, ...pngSize(png), state, overflow, fonts, scale: fit?.scale ?? null };
+        return { png, ...pngSize(png), state, overflow, fonts, scale };
       } finally {
         await own.close().catch(() => {});
       }

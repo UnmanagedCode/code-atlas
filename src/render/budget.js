@@ -2,7 +2,9 @@
 // agent reads without downscaling (docs/architecture.md → Rendering). Pure.
 import { RENDER_MAX_EDGE, RENDER_MAX_TOKENS } from '../limits.js';
 
-/** Margin (px) around the picture on each side: at least the viewer's fit padding (`FIT_PAD` in MapView, `PAD` in ZoomStage), so the fit at this size draws at the planned scale. */
+/** Margin (px) around the picture on each side: at least the viewer's fit padding (`FIT_PAD` in MapView, `PAD` in
+ *  ZoomStage), so the viewer's fit at this size draws the picture whole at `scale` or slightly above it (a smaller
+ *  padding leaves it more room). The zoom actually drawn is what the page reports and the reply carries. */
 export const RENDER_MARGIN = 48;
 const STEP = 0.005;
 const TILE = 28;
@@ -11,7 +13,7 @@ const TILE = 28;
 export const visualTokens = (w, h) => Math.ceil(w / TILE) * Math.ceil(h / TILE);
 
 /**
- * `renderSize({width, height})` → `{width, height, scale}`: the page size that draws a picture of that natural size at
+ * `renderSize({width, height})` → `{width, height, scale}`: the page size that holds a picture of that natural size at
  * `scale` (0 < scale ≤ 1) with `RENDER_MARGIN` around it, within RENDER_MAX_EDGE and RENDER_MAX_TOKENS. The scale is
  * the largest multiple of 0.005 that fits; a picture too large for 0.005 gets the largest scale below it that fits.
  */

@@ -213,7 +213,8 @@ test('pngSize reads the IHDR dimensions', () => {
 });
 
 // A fake Chromium page/context for capture: records what it was asked (`log.steps` in order) and answers from its options.
-// `picture` is the stage's `data-atlas-picture` (null: none, as for a canvas); an array gives one value per read, the last repeating.
+// `picture` is what the stage publishes: null (none, as for a canvas), `<w>x<h>` (drawn at zoom 0.5, whole) or
+// `{picture, zoom, cropped}`; an array gives one value per read, the last repeating.
 function fakeStack({ ccStatus = 200, settle = async () => {}, frames = [], state = 'ready', newContext = null, picture = null } = {}) {
   const log = { context: null, closed: 0, routes: 0, handlers: [], pages: 0, gotos: [], screenshots: 0, steps: [] };
   const stage = { getAttribute: async () => state, screenshot: async () => { log.screenshots++; log.steps.push('screenshot'); const b = Buffer.alloc(33); b.writeUInt32BE(10, 16); b.writeUInt32BE(20, 20); return b; } };
@@ -221,9 +222,9 @@ function fakeStack({ ccStatus = 200, settle = async () => {}, frames = [], state
     goto: async (u) => { log.gotos.push(u); }, locator: () => stage, waitForSelector: async (...a) => { log.steps.push('settle'); return settle(...a); },
     evaluate: async (expr) => {
       if (!/data-atlas-picture/.test(String(expr))) return true;
-      if (!Array.isArray(picture)) return picture;
       log.pictureReads = (log.pictureReads ?? 0) + 1;
-      return picture[Math.min(log.pictureReads, picture.length) - 1];
+      const p = Array.isArray(picture) ? picture[Math.min(log.pictureReads, picture.length) - 1] : picture;
+      return typeof p === 'string' ? { picture: p, zoom: '0.5', cropped: false } : p;
     },
     setViewportSize: async (size) => { log.steps.push(['viewport', size]); },
     reload: async () => { log.steps.push('reload'); },
@@ -270,20 +271,33 @@ test('capture: the stage state is reported as the page marks it, and a canvas fr
 // Invariant: the image is taken at budget size after a fresh fit.
 test('capture: a stage with a picture is resized to renderSize and reloaded before the screenshot', async () => {
   const s = fakeStack({ picture: '2453x2316' });
-  const r = await createCapture({ pool: s.pool, fetchHost: s.fetchHost })(ARGS);
+  await createCapture({ pool: s.pool, fetchHost: s.fetchHost })(ARGS);
   const fit = renderSize({ width: 2453, height: 2316 });
   assert.deepEqual(s.log.steps, ['settle', ['viewport', { width: fit.width, height: fit.height }], 'reload', 'settle', 'screenshot']);
-  assert.equal(r.scale, fit.scale);
 });
 
-// Invariant: the reported scale is the one the image was sized for, even when the picture changes size between loads.
+// Invariant: the reported scale is the zoom the picture is drawn at (what the page's fit reports), and overflow says
+// whether that fit could show it whole.
+test('capture: scale is the zoom the page drew at; overflow is whether the picture was cropped', async () => {
+  const whole = fakeStack({ picture: { picture: '1400x1132', zoom: '0.8875', cropped: false } });
+  const a = await createCapture({ pool: whole.pool, fetchHost: whole.fetchHost })(ARGS);
+  assert.deepEqual([a.scale, a.overflow], [0.8875, false]);
+  assert.notEqual(a.scale, renderSize({ width: 1400, height: 1132 }).scale, 'the drawn zoom, not the planned one');
+  const huge = fakeStack({ picture: { picture: '1600x12000', zoom: '0.2', cropped: true } });
+  const b = await createCapture({ pool: huge.pool, fetchHost: huge.fetchHost })(ARGS);
+  assert.deepEqual([b.scale, b.overflow], [0.2, true]);
+  const silent = fakeStack({ picture: { picture: '1400x1132', zoom: null, cropped: false } });
+  await assert.rejects(createCapture({ pool: silent.pool, fetchHost: silent.fetchHost })(ARGS), (e) => e.code === 'RENDER_FAILED');
+});
+
+// Invariant: the reported scale is the zoom of the final load, even when the picture changes size between loads.
 test('capture: a picture whose size changed after the reload is resized for once more; one that keeps changing is RENDER_FAILED', async () => {
-  const s = fakeStack({ picture: ['2453x2316', '2000x2000'] });
+  const s = fakeStack({ picture: ['2453x2316', '2000x2000', { picture: '2000x2000', zoom: '0.95', cropped: false }] });
   const r = await createCapture({ pool: s.pool, fetchHost: s.fetchHost })(ARGS);
   const a = renderSize({ width: 2453, height: 2316 });
   const b = renderSize({ width: 2000, height: 2000 });
   assert.deepEqual(s.log.steps, ['settle', ['viewport', { width: a.width, height: a.height }], 'reload', 'settle', ['viewport', { width: b.width, height: b.height }], 'reload', 'settle', 'screenshot']);
-  assert.equal(r.scale, b.scale);
+  assert.equal(r.scale, 0.95);
   const unstable = fakeStack({ picture: ['2453x2316', '2000x2000', '1800x1800'] });
   await assert.rejects(createCapture({ pool: unstable.pool, fetchHost: unstable.fetchHost })(ARGS), (e) => e.code === 'RENDER_FAILED' && e.details.phase === 'settle');
   assert.equal(unstable.log.screenshots, 0);
@@ -302,21 +316,21 @@ test('capture: no picture means no resize', async () => {
     const s = fakeStack(opts);
     const r = await createCapture({ pool: s.pool, fetchHost: s.fetchHost })(ARGS);
     assert.deepEqual(s.log.steps, ['settle', 'screenshot']);
-    assert.equal(r.scale, null);
+    assert.deepEqual([r.scale, r.overflow], [null, null]);
   }
 });
 
 // The last three are past the 0.005 grid: a ~1000-self-step flow, a square whose grid floor breaks the token cap, a strip.
 const PICTURES = [[50, 30], [300, 200], [2453, 2316], [6000, 300], [400, 9000], [10000, 10000], [490, 416000], [380800, 380800], [1e9, 3]];
 
-// Invariant: for any picture, the agent receives the image unscaled, drawn at a positive scale that is the one the size was computed for.
+// Invariant: for any picture, the agent receives the image unscaled, sized to hold the picture at a positive scale.
 test('renderSize always fits the image budget', () => {
   for (const [width, height] of PICTURES) {
     const r = renderSize({ width, height });
     assert.ok(r.width <= RENDER_MAX_EDGE && r.height <= RENDER_MAX_EDGE, `${width}x${height}: ${r.width}x${r.height}`);
     assert.ok(visualTokens(r.width, r.height) <= RENDER_MAX_TOKENS, `${width}x${height}: ${visualTokens(r.width, r.height)} tokens`);
     assert.ok(r.scale > 0, `${width}x${height}: scale ${r.scale}`);
-    assert.deepEqual([r.width, r.height], [Math.ceil(width * r.scale + 2 * RENDER_MARGIN), Math.ceil(height * r.scale + 2 * RENDER_MARGIN)], `${width}x${height}: size drawn at scale ${r.scale}`);
+    assert.deepEqual([r.width, r.height], [Math.ceil(width * r.scale + 2 * RENDER_MARGIN), Math.ceil(height * r.scale + 2 * RENDER_MARGIN)], `${width}x${height}: size for scale ${r.scale}`);
   }
 });
 

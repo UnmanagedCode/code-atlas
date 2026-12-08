@@ -77,13 +77,13 @@ test('every tier renders ready, in both themes, as a PNG of the reported size', 
   }
 });
 
-test('overflow is true for a canvas taller than its frame, false for a short one, null for other tiers', real, async (t) => {
+test('overflow is true for a canvas taller than its frame, false for a short one, false for a diagram drawn whole', real, async (t) => {
   const { render } = await seed(t);
   const overflow = async (view) => (await render({ view })).structured.overflow;
   assert.equal(await overflow('tall'), true);
   assert.equal(await overflow('short'), false);
-  assert.equal(await overflow('map'), null);
-  assert.equal(await overflow('sketch'), null);
+  assert.equal(await overflow('map'), false);
+  assert.equal(await overflow('sketch'), false);
 });
 
 test('each viewport gives a larger image than the one before', real, async (t) => {
@@ -199,4 +199,49 @@ test("a flow's drawn labels and headers lie inside its reported picture", real, 
   })()`));
   assert.ok(out.some((x) => x.what.startsWith('atlas-flow-label:pick local')), 'the self-step label is drawn');
   for (const x of out) assert.ok(x.l >= -0.5 && x.t >= -0.5 && x.r <= x.w + 0.5 && x.b <= x.h + 0.5, `${x.what} at [${x.l}, ${x.t}, ${x.r}, ${x.b}] outside ${x.w}x${x.h}`);
+});
+
+/** A sequence flow of `n` steps between two participants. */
+const longFlow = (id, n) => ({ id, title: `Flow of ${n}`, tier: 'schema', type: 'flow', participants: ['api', 'db'], steps: Array.from({ length: n }, (_, i) => ({ from: i % 2 ? 'db' : 'api', to: i % 2 ? 'api' : 'db', label: `step ${i}` })) });
+
+/** The zoom a render-mode page of `view` draws its picture at, opened at the reply's size: the map's viewport or the flow's picture transform. */
+async function drawnZoom(t, app, view, r) {
+  const open = await openPage(t, app, { width: r.width, height: r.height });
+  const page = await open(`project=app&view=${view}&render=1`);
+  return page.evaluate(`(() => {
+    const e = document.querySelector('.react-flow__viewport') ?? document.querySelector('[data-atlas-picture]').firstElementChild;
+    return new DOMMatrix(getComputedStyle(e).transform).a;
+  })()`);
+}
+
+// Invariant: the reported scale is the zoom the picture is drawn at, for a map and for a flow (whose fit padding is not RENDER_MARGIN).
+test('the reported scale is the zoom the picture is drawn at', real, async (t) => {
+  const { app, render } = await seed(t);
+  const caller = { project: 'app' };
+  const big = bigMap('big', 32);
+  await app.call('put_elements', { elements: big.elements }, { caller });
+  assert.equal((await app.call('put_view', { view: big.view }, { caller })).structured?.view, 'big');
+  assert.equal((await app.call('put_view', { view: longFlow('long', 45) }, { caller })).structured?.view, 'long');
+  for (const view of ['big', 'long']) {
+    const r = (await render({ view })).structured;
+    assert.ok(r.scale < 1 && r.overflow === false, `${view}: scale ${r.scale}, overflow ${r.overflow}`);
+    const k = await drawnZoom(t, app, view, r);
+    assert.ok(Math.abs(k - r.scale) < 1e-6, `${view}: reported ${r.scale}, drawn ${k}`);
+  }
+});
+
+// Invariant: the reported scale is the zoom the picture is drawn at, also below the viewer's minimum zoom, where the
+// image shows only part of the picture and the reply says so.
+test("a picture too large for the viewer's minimum zoom reports that zoom and overflow, and the text says it is cropped", real, async (t) => {
+  const { app, render } = await seed(t);
+  const caller = { project: 'app' };
+  assert.equal((await app.call('put_view', { view: longFlow('huge', 250) }, { caller })).structured?.view, 'huge');
+  const r = (await render({ view: 'huge' })).structured;
+  assert.equal(r.overflow, true);
+  const k = await drawnZoom(t, app, 'huge', r);
+  assert.ok(Math.abs(k - r.scale) < 1e-6, `reported ${r.scale}, drawn ${k}`);
+  const [, ph] = (await (await openPage(t, app, { width: r.width, height: r.height }))('project=app&view=huge&render=1').then((p) => p.getAttribute('[data-atlas-picture]', 'data-atlas-picture'))).split('x').map(Number);
+  assert.ok(ph * r.scale > r.height, `the drawn picture (${ph} × ${r.scale}) is taller than the image (${r.height})`);
+  const text = (await app.call('render_view', { view: 'huge' }, { caller, format: 'text' })).text;
+  assert.match(text, /^overflow: the picture is too large for the viewer to draw whole/m);
 });
