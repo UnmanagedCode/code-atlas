@@ -1876,7 +1876,7 @@
       },
       {
         "name": "render_view",
-        "description": "See a view as the viewer draws it, in a headless browser: the view area as a PNG, in the light or dark theme, at a chosen display size. It shows what `check` cannot: overlapping or clipped labels, crossing edges, a canvas grid collapsed to one column, colours that fail in one theme. Returns the absolute path of the PNG: open it with Read to see the image. For a canvas the reply says whether it is larger than its frame (`overflow`), since the image then shows only part of it. `state: error` means the viewer could not draw the view and the image shows its error. Refused RENDER_UNAVAILABLE when no Chromium is installed on the host (details.install names the command), a launch failed, or the viewer is not built; RENDER_FAILED (details.phase) when a render did not finish in time.",
+        "description": "See a view as the viewer draws it, in a headless browser: the view area alone as a PNG, without the viewer's controls, in the light or dark theme. It shows what `check` cannot: overlapping or clipped labels, crossing edges, a canvas grid collapsed to one column, colours that fail in one theme. A map, flow or sketch is drawn whole, at the largest zoom up to 100% (`scale`) whose image stays readable without downscaling; when even that is below 0.75, its labels are too small to judge and the reply says to split the view into drill views. A canvas is drawn at the chosen display size, and the reply says whether it is larger than its frame (`overflow`), since the image then shows only part of it. Returns the absolute path of the PNG: open it with Read to see the image. `state: error` means the viewer could not draw the view and the image shows its error. Refused RENDER_UNAVAILABLE when no Chromium is installed on the host (details.install names the command), a launch failed, or the viewer is not built; RENDER_FAILED (details.phase) when a render did not finish in time.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1903,7 +1903,7 @@
                 "3440x1440"
               ],
               "default": "1920x1080",
-              "description": "The size of the viewer page, in pixels, on a display of that size (cc's own frame on such a display is slightly smaller). The image is the view area alone, smaller than this."
+              "description": "Canvas only: the size of the viewer page, in pixels, on a display of that size (cc's own frame on such a display is slightly smaller); the image is the canvas's view area, smaller than this. Maps, flows and sketches ignore it: they are sized to their picture."
             },
             "atlas": {
               "type": "string",
@@ -1945,7 +1945,8 @@
             "viewport",
             "state",
             "fonts",
-            "overflow"
+            "overflow",
+            "scale"
           ],
           "properties": {
             "atlas": {
@@ -2069,7 +2070,10 @@
               ]
             },
             "viewport": {
-              "type": "object",
+              "type": [
+                "object",
+                "null"
+              ],
               "additionalProperties": false,
               "required": [
                 "width",
@@ -2083,7 +2087,7 @@
                   "type": "integer"
                 }
               },
-              "description": "The viewer page size the render used."
+              "description": "Canvas only: the viewer page size the render used; null for other tiers."
             },
             "state": {
               "type": "string",
@@ -2107,6 +2111,13 @@
                 "null"
               ],
               "description": "Canvas only: the canvas is larger than its frame, so the image shows only its top-left part. null for other tiers."
+            },
+            "scale": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "The zoom the picture is drawn at (at most 1); below 0.75 its labels are too small to judge. null for a canvas or a view drawn without a picture."
             }
           }
         }

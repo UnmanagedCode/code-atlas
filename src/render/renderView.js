@@ -29,12 +29,16 @@ export function createRenderer({ ops, origin, ccUrl, dataDir, distDir, capture, 
       const { atlas } = read;
       const query = new URLSearchParams(atlas.scope === 'cross' ? { atlas: 'cross' } : { project: atlas.project, ...(atlas.worktree ? { worktree: atlas.worktree } : {}) });
       query.set('view', args.view);
-      const [width, height] = viewport.split('x').map(Number);
+      // A map, flow or sketch is drawn in render mode and sized to its picture (capture's first pass loads it at the
+      // default size); a canvas reflows at the display's real view area inside the viewer, so it keeps the page.
+      const canvas = listed.tier === 'canvas';
+      if (!canvas) query.set('render', '1');
+      const [width, height] = (canvas ? viewport : RENDER_VIEWPORTS[0]).split('x').map(Number);
       const shot = await capture({ url: `${origin()}/?${query}`, viewport: { width, height }, theme, ccUrl });
       const path = await writeRender(dataDir, { view: args.view, theme, png: shot.png, nowMs: now() });
       return {
         atlas, view: args.view, tier: listed.tier, path, width: shot.width, height: shot.height, bytes: shot.png.length, theme,
-        viewport: { width, height }, state: shot.state, fonts: shot.fonts, overflow: shot.overflow,
+        viewport: canvas ? { width, height } : null, state: shot.state, fonts: shot.fonts, overflow: shot.overflow, scale: shot.scale,
       };
     },
   };

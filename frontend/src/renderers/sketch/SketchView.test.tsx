@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { viewContext } from '@/lib/context';
-import type { ViewDoc, ViewReply } from '@/lib/types';
+import type { SketchDoc, ViewDoc, ViewReply } from '@/lib/types';
 import type { RendererProps } from '../types';
 import { SketchView } from './SketchView';
 
@@ -79,7 +79,7 @@ describe('SketchView chrome', () => {
 
   const unsupportedWithNodes = (chrome: boolean) => {
     const p = props('pie\n  "A" : 1', vi.fn(), chrome);
-    (p.reply.view as { nodes: Record<string, string> }).nodes = { A: 'api' };
+    (p.reply.view as SketchDoc).nodes = { A: { element: 'api' } };
     return p;
   };
 
