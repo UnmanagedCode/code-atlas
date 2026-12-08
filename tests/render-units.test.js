@@ -4,10 +4,11 @@ import path from 'node:path';
 import test from 'node:test';
 import { mkTmp } from './_fixtures.js';
 import { INSTALL_HINT, PATH_BROWSERS, createBrowserPool, launchChromium, resolveOnPath } from '../src/render/browser.js';
+import { RENDER_MARGIN, renderSize, visualTokens } from '../src/render/budget.js';
 import { createCapture, pngSize } from '../src/render/capture.js';
 import { RENDER_FILE_RE, writeRender } from '../src/render/files.js';
 import { HOST_ASSET_RE, hostAssetUrl } from '../src/render/hostAssets.js';
-import { RENDERS_KEEP } from '../src/limits.js';
+import { RENDERS_KEEP, RENDER_MAX_EDGE, RENDER_MAX_TOKENS, RENDER_MIN_SCALE } from '../src/limits.js';
 
 const sep = path.delimiter;
 
@@ -211,12 +212,16 @@ test('pngSize reads the IHDR dimensions', () => {
   assert.deepEqual(pngSize(png), { width: 1630, height: 950 });
 });
 
-// A fake Chromium page/context for capture: records what it was asked and answers from `script`.
-function fakeStack({ ccStatus = 200, settle = async () => {}, frames = [], state = 'ready', newContext = null } = {}) {
-  const log = { context: null, closed: 0, routes: 0, handlers: [], pages: 0, gotos: [], screenshots: 0 };
-  const stage = { getAttribute: async () => state, screenshot: async () => { log.screenshots++; const b = Buffer.alloc(33); b.writeUInt32BE(10, 16); b.writeUInt32BE(20, 20); return b; } };
+// A fake Chromium page/context for capture: records what it was asked (`log.steps` in order) and answers from its options.
+// `picture` is the stage's `data-atlas-picture` (null: none, as for a canvas).
+function fakeStack({ ccStatus = 200, settle = async () => {}, frames = [], state = 'ready', newContext = null, picture = null } = {}) {
+  const log = { context: null, closed: 0, routes: 0, handlers: [], pages: 0, gotos: [], screenshots: 0, steps: [] };
+  const stage = { getAttribute: async () => state, screenshot: async () => { log.screenshots++; log.steps.push('screenshot'); const b = Buffer.alloc(33); b.writeUInt32BE(10, 16); b.writeUInt32BE(20, 20); return b; } };
   const page = {
-    goto: async (u) => { log.gotos.push(u); }, locator: () => stage, waitForSelector: settle, evaluate: async () => true,
+    goto: async (u) => { log.gotos.push(u); }, locator: () => stage, waitForSelector: async (...a) => { log.steps.push('settle'); return settle(...a); },
+    evaluate: async (expr) => (/data-atlas-picture/.test(String(expr)) ? picture : true),
+    setViewportSize: async (size) => { log.steps.push(['viewport', size]); },
+    reload: async () => { log.steps.push('reload'); },
     frames: () => frames,
   };
   const context = { setDefaultTimeout() {}, route: async (_match, handler) => { log.routes++; log.handlers.push(handler); }, newPage: async () => { log.pages++; return page; }, close: async () => { log.closed++; } };
@@ -255,6 +260,56 @@ test('capture: the stage state is reported as the page marks it, and a canvas fr
     const r = await createCapture({ pool: s.pool, fetchHost: s.fetchHost })(ARGS);
     assert.deepEqual([r.state, r.overflow], ['error', overflows]);
   }
+});
+
+// Invariant: the image is taken at budget size after a fresh fit.
+test('capture: a stage with a picture is resized to renderSize and reloaded before the screenshot', async () => {
+  const s = fakeStack({ picture: '2453x2316' });
+  const r = await createCapture({ pool: s.pool, fetchHost: s.fetchHost })(ARGS);
+  const fit = renderSize({ width: 2453, height: 2316 });
+  assert.deepEqual(s.log.steps, ['settle', ['viewport', { width: fit.width, height: fit.height }], 'reload', 'settle', 'screenshot']);
+  assert.equal(r.scale, fit.scale);
+});
+
+// Invariant: the image is taken at budget size after a fresh fit (only a stage that publishes a picture is resized).
+test('capture: no picture means no resize', async () => {
+  for (const opts of [{ picture: null }, { picture: '640x480', state: 'error' }]) {
+    const s = fakeStack(opts);
+    const r = await createCapture({ pool: s.pool, fetchHost: s.fetchHost })(ARGS);
+    assert.deepEqual(s.log.steps, ['settle', 'screenshot']);
+    assert.equal(r.scale, null);
+  }
+});
+
+const PICTURES = [[50, 30], [300, 200], [2453, 2316], [6000, 300], [400, 9000], [10000, 10000]];
+
+// Invariant: the agent receives the image unscaled.
+test('renderSize always fits the image budget', () => {
+  for (const [width, height] of PICTURES) {
+    const r = renderSize({ width, height });
+    assert.ok(r.width <= RENDER_MAX_EDGE && r.height <= RENDER_MAX_EDGE, `${width}x${height}: ${r.width}x${r.height}`);
+    assert.ok(visualTokens(r.width, r.height) <= RENDER_MAX_TOKENS, `${width}x${height}: ${visualTokens(r.width, r.height)} tokens`);
+  }
+});
+
+// Invariant: small views are no worse, with no blank frame.
+test('renderSize never upscales and adds only the margin', () => {
+  assert.deepEqual(renderSize({ width: 300, height: 200 }), { width: 300 + 2 * RENDER_MARGIN, height: 200 + 2 * RENDER_MARGIN, scale: 1 });
+  for (const [width, height] of PICTURES) assert.ok(renderSize({ width, height }).scale <= 1);
+});
+
+// Invariant: it never shrinks more than needed.
+test('renderSize is maximal', () => {
+  const r = renderSize({ width: 2453, height: 2316 });
+  const s = r.scale + 0.005;
+  const w = Math.ceil(2453 * s + 2 * RENDER_MARGIN);
+  const h = Math.ceil(2316 * s + 2 * RENDER_MARGIN);
+  assert.ok(w > RENDER_MAX_EDGE || h > RENDER_MAX_EDGE || visualTokens(w, h) > RENDER_MAX_TOKENS);
+});
+
+// Invariant: today's largest real view stays legible (2453×2316 is the ELK layout of code-conductor's system-map).
+test("a map the size of code-conductor's system-map draws at or above RENDER_MIN_SCALE", () => {
+  assert.ok(renderSize({ width: 2453, height: 2316 }).scale >= RENDER_MIN_SCALE);
 });
 
 test('capture: a render that outlasts its budget is RENDER_FAILED naming the phase, and the context is closed', { timeout: 3000 }, async () => {

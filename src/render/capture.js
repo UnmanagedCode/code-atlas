@@ -1,6 +1,7 @@
 // One screenshot of one view's stage, as the viewer draws it in a headless Chromium (docs/architecture.md → Rendering).
 import { CC_FETCH_TIMEOUT_MS, RENDER_TIMEOUT_MS } from '../limits.js';
 import { Refusal } from '../refusals.js';
+import { renderSize } from './budget.js';
 import { HOST_ASSET_RE, hostAssetUrl } from './hostAssets.js';
 
 const STAGE = '.atlas-view-stage';
@@ -8,6 +9,9 @@ const SETTLED = `${STAGE}[data-atlas-render="ready"], ${STAGE}[data-atlas-render
 // Expressions run in the page (this module has no DOM types).
 const FONTS_READY = 'document.fonts.ready.then(() => true)';
 const CANVAS_OVERFLOWS = 'document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth';
+// The natural size a map, flow or sketch publishes once drawn (`<w>x<h>`); absent for a canvas, an error, an empty map.
+const PICTURE = `document.querySelector('${STAGE} [data-atlas-picture]')?.getAttribute('data-atlas-picture') ?? null`;
+const PICTURE_RE = /^([1-9]\d*)x([1-9]\d*)$/;
 
 /** Width and height from a PNG's IHDR chunk. */
 export const pngSize = (png) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
@@ -40,8 +44,10 @@ async function routeHostAssets(context, origin, ccUrl, fetchHost, ms) {
 }
 
 /**
- * `capture({url, viewport: {width, height}, theme, ccUrl})` → `{png, width, height, state, overflow, fonts}`: the stage
- * of the viewer page at `url`, once it reports `ready` or `error`. `overflow` is for a canvas only (null otherwise).
+ * `capture({url, viewport: {width, height}, theme, ccUrl})` → `{png, width, height, state, overflow, fonts, scale}`: the
+ * stage of the viewer page at `url`, once it reports `ready` or `error`. A stage that publishes its picture's size is
+ * then resized to `renderSize` of it and reloaded, so its first fit happens at that size; `scale` is that size's zoom
+ * (null when nothing was resized). `overflow` is for a canvas only (null otherwise).
  * Refuses RENDER_FAILED (`details.phase`) when `timeoutMs` runs out or the browser fails mid-render. A cc that does not
  * answer within `hostTimeoutMs` counts as not serving its theme.
  */
@@ -73,7 +79,15 @@ export function createCapture({ pool, fetchHost = fetch, timeoutMs = RENDER_TIME
         phase = 'settle';
         const stage = page.locator(STAGE);
         await page.waitForSelector(SETTLED);
-        const state = await stage.getAttribute('data-atlas-render');
+        let state = await stage.getAttribute('data-atlas-render');
+        const picture = state === 'ready' ? PICTURE_RE.exec((await page.evaluate(PICTURE)) ?? '') : null;
+        const fit = picture ? renderSize({ width: Number(picture[1]), height: Number(picture[2]) }) : null;
+        if (fit) {
+          await page.setViewportSize({ width: fit.width, height: fit.height });
+          await page.reload({ waitUntil: 'load' });
+          await page.waitForSelector(SETTLED);
+          state = await stage.getAttribute('data-atlas-render');
+        }
         const canvas = page.frames().find((f) => f.url().includes('/canvas?'));
         await page.evaluate(FONTS_READY);
         let overflow = null;
@@ -83,7 +97,7 @@ export function createCapture({ pool, fetchHost = fetch, timeoutMs = RENDER_TIME
         }
         phase = 'capture';
         const png = await stage.screenshot({ animations: 'disabled', caret: 'hide' });
-        return { png, ...pngSize(png), state, overflow, fonts };
+        return { png, ...pngSize(png), state, overflow, fonts, scale: fit?.scale ?? null };
       } finally {
         await own.close().catch(() => {});
       }

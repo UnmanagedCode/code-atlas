@@ -52,3 +52,7 @@ export const MCP_BODY_MAX_BYTES = 8 * 1024 * 1024;
 export const RENDER_TIMEOUT_MS = 30_000; // queue, launch, load, settle and screenshot together; under the manifest's mcp.timeoutMs
 export const RENDER_IDLE_MS = 60_000; // the pooled browser closes after this long without a render
 export const RENDERS_KEEP = 50; // the newest render PNGs kept in the data dir's renders/
+// The image a map, flow or sketch render is sized to (src/render/budget.js).
+export const RENDER_MAX_EDGE = 2000; // Claude Code's Read rejects a larger side when a request carries many images
+export const RENDER_MAX_TOKENS = 4784; // the model's high-resolution image tier, in visual tokens; a larger image is downscaled first
+export const RENDER_MIN_SCALE = 0.75; // the viewer's 12 px labels draw at 9 px or more, the smallest size measured legible when Read
