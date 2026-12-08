@@ -144,14 +144,14 @@ function Header({ ref_, x, y, props }: { ref_: string; x: number; y: number; pro
 }
 
 function Sequence({ layout, stepAnchors, ...props }: { layout: SequenceLayout; stepAnchors: (AnchorStatus | null)[] } & RendererProps) {
-  const footers = layout.steps.length > 6;
+  const { footers } = layout;
   return (
     <>
       <svg className="absolute inset-0 overflow-visible" width={layout.width} height={layout.height} aria-hidden>
         <Markers />
         <FragmentFrames boxes={layout.fragments} dividers={(f) => (f as SeqFragment).elses.map((e) => ({ at: e.at, x1: f.x, x2: f.x + f.w, y1: e.y, y2: e.y }))} />
         {layout.columns.map((c) => (
-          <line key={c.ref} x1={c.x} x2={c.x} y1={layout.lifeTop} y2={footers ? layout.lifeBottom + 4 : layout.lifeBottom} style={{ stroke: LIFE }} strokeWidth="1.25" strokeDasharray="4 4" />
+          <line key={c.ref} x1={c.x} x2={c.x} y1={layout.lifeTop} y2={footers ? layout.lifeBottom + SEQ.FOOT_GAP : layout.lifeBottom} style={{ stroke: LIFE }} strokeWidth="1.25" strokeDasharray="4 4" />
         ))}
         {layout.steps.map((s) => {
           const dir = s.x2 >= s.x1 ? 1 : -1;
@@ -169,7 +169,7 @@ function Sequence({ layout, stepAnchors, ...props }: { layout: SequenceLayout; s
         })}
       </svg>
       {layout.columns.map((c) => <Header key={c.ref} ref_={c.ref} x={c.x} y={8} props={props} />)}
-      {footers && layout.columns.map((c) => <Header key={`f-${c.ref}`} ref_={c.ref} x={c.x} y={layout.lifeBottom + 4} props={props} />)}
+      {footers && layout.columns.map((c) => <Header key={`f-${c.ref}`} ref_={c.ref} x={c.x} y={layout.lifeBottom + SEQ.FOOT_GAP} props={props} />)}
       {layout.fragments.map((f) => <SeqFragmentLabels key={f.index} f={f} />)}
       {layout.steps.map((s) => (
         <div

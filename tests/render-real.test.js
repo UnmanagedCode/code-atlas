@@ -172,3 +172,31 @@ test('a map too large for the floor warns', real, async (t) => {
   const text = (await app.call('render_view', { view: 'huge' }, { caller: { project: 'app' }, format: 'text' })).text;
   assert.match(text, /too large to draw legibly.*Split the view into drill views/);
 });
+
+// Invariant: a flow's reported size (data-atlas-picture) encloses every label and header box it draws, so a render
+// sized to it clips nothing: a self-step note on the last participant and footer headers (a store's is the tallest) included.
+test("a flow's drawn labels and headers lie inside its reported picture", real, async (t) => {
+  const { app } = await seed(t);
+  const caller = { project: 'app' };
+  const steps = [
+    ...Array.from({ length: 7 }, (_, i) => ({ from: i % 2 ? 'db' : 'api', to: i % 2 ? 'api' : 'db', label: `step ${i}` })),
+    { from: 'db', to: 'db', label: 'pick local or remote exec, apply the timeout and cap output', note: 'cold sessions only' },
+  ];
+  const put = await app.call('put_view', { view: { id: 'edge', title: 'Edge', tier: 'schema', type: 'flow', participants: ['api', 'db'], steps } }, { caller });
+  assert.equal(put.structured?.view, 'edge', JSON.stringify(put));
+  const open = await openPage(t, app);
+  const page = await open('project=app&view=edge&render=1');
+  const out = JSON.parse(await page.evaluate(`(() => {
+    const stage = document.querySelector('[data-atlas-picture]');
+    const [w, h] = stage.dataset.atlasPicture.split('x').map(Number);
+    const inner = stage.firstElementChild;
+    const k = new DOMMatrix(getComputedStyle(inner).transform).a;
+    const o = inner.getBoundingClientRect();
+    return JSON.stringify([...inner.querySelectorAll('.atlas-flow-label, .atlas-node')].map((n) => {
+      const b = n.getBoundingClientRect();
+      return { what: n.className.split(' ')[0] + ':' + (n.textContent || '').slice(0, 20), l: (b.left - o.left) / k, t: (b.top - o.top) / k, r: (b.right - o.left) / k, b: (b.bottom - o.top) / k, w, h };
+    }));
+  })()`));
+  assert.ok(out.some((x) => x.what.startsWith('atlas-flow-label:pick local')), 'the self-step label is drawn');
+  for (const x of out) assert.ok(x.l >= -0.5 && x.t >= -0.5 && x.r <= x.w + 0.5 && x.b <= x.h + 0.5, `${x.what} at [${x.l}, ${x.t}, ${x.r}, ${x.b}] outside ${x.w}x${x.h}`);
+});

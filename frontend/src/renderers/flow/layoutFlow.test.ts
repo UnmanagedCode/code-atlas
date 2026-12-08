@@ -194,6 +194,27 @@ describe('layoutFlow', () => {
     expect(l.connectors.map((c) => [c.from, c.to])).toEqual([[0, 1], [1, 2], [2, 3]]);
   });
 
+  // Invariant: a flow's reported size encloses every label it draws (and its footer headers), so a fit to that size clips nothing.
+  it('sequence: the reported size encloses every label, a self-step note on the last participant included, and the footer headers', () => {
+    const steps = [
+      ...fdoc('sequence').steps,
+      { from: 'db', to: 'db', label: 'pick local or remote exec, apply the timeout and cap output', note: 'cold sessions only' },
+    ];
+    const l = layoutFlow({ ...fdoc('sequence'), steps }, width) as SequenceLayout;
+    expect(steps.length).toBeGreaterThan(SEQ.FOOTERS_AFTER);
+    expect(l.footers).toBe(true);
+    for (const s of l.steps) {
+      const left = s.self ? s.labelX : s.labelX - s.labelW / 2;
+      const right = s.self ? s.labelX + s.labelW : s.labelX + s.labelW / 2;
+      const h = (s.lines.length + s.noteLines.length) * SEQ.LINE;
+      const top = s.self ? s.labelY - h / 2 : s.labelY - h;
+      expect(left, `step ${s.index}`).toBeGreaterThanOrEqual(0);
+      expect(right, `step ${s.index}`).toBeLessThanOrEqual(l.width);
+      expect(top, `step ${s.index}`).toBeGreaterThanOrEqual(0);
+    }
+    expect(l.lifeBottom + SEQ.FOOT_GAP + SEQ.HEAD_BOX).toBeLessThanOrEqual(l.height);
+  });
+
   describe('sequence labels wrap', () => {
     const width = (t: string) => t.length * 8;
     const long = (label: string): FlowDoc => ({ ...doc('sequence'), steps: [{ from: 'api', to: 'api', label }, { from: 'api', to: 'db', label: 'next' }] });
