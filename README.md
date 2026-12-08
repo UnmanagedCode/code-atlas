@@ -40,13 +40,14 @@ As a cc plugin: add this repo as a cc project, Rescan in Settings → Plugins, e
 - The viewer re-checks on demand (Re-check, or a link from cc); it does not watch the code.
 - An out-of-tree (untracked) `.atlas` is shared by every worktree, so its views do not travel with a branch.
 - `read_atlas` does not check the cross atlas's `project:id` refs; `get_view`, the puts and `check` do.
+- `render_view` needs a Chromium on the host running the backend (`RENDER_UNAVAILABLE` names the install command), and the PNG it returns is readable only by sessions on that host.
 - Elements shown in the cross atlas are stamped from their own project's atlas, not by a cross-atlas stamp.
 
 ## Stack
 
 Node (version in `package.json` `engines`), ES modules, `node:http`, no framework. tree-sitter runs in the backend as WASM (`@vscode/tree-sitter-wasm`). Project trees are read and written only through cc's `POST /api/exec`, so remote projects work like local ones.
 
-The viewer (`frontend/`) is React, Vite, Tailwind and radix-ui, as in cc's other plugins, with React Flow and elkjs for maps and Mermaid for sketches; the viewer's libraries are bundled at build time. Mermaid also runs in a backend worker thread (over happy-dom) to validate sketch sources, so `mermaid` and `happy-dom` are runtime dependencies; the rest of the viewer's libraries are devDependencies.
+The viewer (`frontend/`) is React, Vite, Tailwind and radix-ui, as in cc's other plugins, with React Flow and elkjs for maps and Mermaid for sketches; the viewer's libraries are bundled at build time. Mermaid also runs in a backend worker thread (over happy-dom) to validate sketch sources, so `mermaid` and `happy-dom` are runtime dependencies, as is `playwright-core`, which drives a headless Chromium for `render_view`; the rest of the viewer's libraries are devDependencies.
 
 ## Docs
 

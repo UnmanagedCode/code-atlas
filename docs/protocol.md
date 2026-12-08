@@ -31,6 +31,7 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 | `put_view` | `view: object`, `source?: string`, common | `{atlas, view: id, created: boolean}`. `source` required for sketch and canvas, refused for schema; a tier change removes the old source file. `anchors` is the view's own anchors only (flow steps, sketch nodes and edges, canvas attributes), resolved as in `put_elements`; its elements' anchors were reported when they were put |
 | `delete` | `elements?: id[]`, `views?: id[]`, common | `{atlas, deleted: {elements, views}}` |
 | `check` | `views?: id[]` (default all), `stamp?: boolean`, `verbose?: boolean` (text replies only; a non-boolean is `INVALID_ARGUMENT`), common | `{atlas, valid, problems, views: ViewStatus[], stamped: null \| {views, anchors, commit, at, notice: string \| null}}` |
+| `render_view` | `view` (a view id), `theme?: "light" \| "dark"` (default `light`), `viewport?: "1920x1080" \| "2560x1440" \| "3440x1440"` (default `1920x1080`; `RENDER_THEMES`, `RENDER_VIEWPORTS` in `src/render/renderView.js`), common (`worktree: "@main"` allowed: a read tool) | `{atlas, view, tier, path, width, height, bytes, theme, viewport: {width, height}, state: "ready" \| "error", fonts: "cc" \| "fallback", overflow: boolean \| null}`. `path` is the absolute path of a PNG of the view's stage (not the header or sidebar) under `$CONDUCTOR_PLUGIN_DATA_DIR/renders/`, on the host running the backend; the agent opens it with Read (cc has no image channel). `state: error`: the viewer could not draw the view and the image shows its error. `fonts: fallback`: cc did not answer its theme sheet, so text uses the system font. `overflow` is for a canvas only: it is larger than its frame, so the image shows its top-left part (null for other tiers). One store read; refusals as for `get_view`, plus `RENDER_UNAVAILABLE` and `RENDER_FAILED` |
 
 **Write rules:**
 
@@ -66,6 +67,7 @@ Resolution: [storage.md → Target resolution](storage.md#target-resolution--res
 - **`get_view`** always shows that full table; **put replies** list every anchor written, worst first, after `anchors (<n>): <histogram>` (`anchors: none` for none).
 - **`read_atlas`** adds a line naming the convention scaffold (`SCAFFOLD_FILE`) when a project atlas is `absent` and `atlas.link` is null (a main checkout not yet set up included); a worktree with `link` gets the hint instead.
 - **Link hint:** when `atlas.link` is set, `read_atlas` and `check` print a line after the header: no atlas link, run the project's `post-worktree-create.sh`, then (`linkRemedy`, `src/linkRemedy.js`) the `command` that links `.atlas` by hand, or, when the main checkout has no `.atlas` directory yet, that checkout's path and the scaffold; nothing more when `main` is null.
+- **`render_view`:** the header, then `rendered <view> (<tier>, <theme>, <w>x<h>): <path> (<w>×<h>, <n> bytes). Open it with Read to see it.`, then a line each when `state` is `error` (`state: error — …`), `fonts` is `fallback` (`fonts: fallback — …`) and `overflow` is true (`overflow: …`).
 - **Stamp notice:** a `check` that stamped prints `notice: <stamped.notice>` on the line after `stamped …` when the notice is set.
 
 ### Shapes
@@ -95,6 +97,8 @@ Owned by `CODES` (`src/refusals.js`).
 | `REFERENCED` | delete would leave a dangling reference |
 | `STAMP_REFUSED` | stamp with an invalid view or a missing/ambiguous anchor; `details.causes` has one cause per view and status, and each anchor entry reads `<ref>: <status> — <reason> (<owner>)` |
 | `LINK_MISSING` | a project-atlas write (`put_elements`, `put_view`, `delete`, `check` with `stamp: true`) from a worktree whose `atlas.link` is set (`absent`, `ignored`): the message names the remedy (run the project's `.code-conductor/post-worktree-create.sh` by hand, then the link command when there is one) and `details.link` is the reply's `atlas.link`. The main checkout is never refused |
+| `RENDER_UNAVAILABLE` | `render_view` has no browser or no viewer: no Chromium (`details: {tried, install}`: the managed build, then `PATH_BROWSERS` on `PATH`; `install` is the command to run in the plugin checkout), a launch that failed (`details.log` has the error's tail), or an unbuilt viewer (`frontend/dist/index.html` missing: run `npm run prepare`) |
+| `RENDER_FAILED` | a render did not finish within `RENDER_TIMEOUT_MS`, or the browser failed mid-render; `details.phase` is `queue`, `launch`, `load`, `settle` or `capture` |
 | `TIMEOUT` | the exec did not finish within `EXEC_TIMEOUT_MS` |
 | `TOOL_UNKNOWN` | no such tool |
 | `INTERNAL` | a bug; logged |
