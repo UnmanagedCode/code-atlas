@@ -16,13 +16,19 @@ function props(view: unknown, elements: ViewReply['elements'] = []): RendererPro
     view: view as ViewDoc, source: null, elements,
     status: { id: 'v', status: 'invalid', verifiedAt: null, rearranged: false, commitReachable: null, elements: elements.map((e) => ({ ref: e.id, status: 'ok' })), anchors: [], problems: [PROBLEM] },
   };
-  return { reply, ctx: viewContext(reply), docs: new Map(elements.map((e) => [e.id, e])), selected: undefined, focus: false, focusAvailable: true, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null };
+  return { reply, ctx: viewContext(reply), docs: new Map(elements.map((e) => [e.id, e])), selected: undefined, focus: false, focusAvailable: true, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null, onRenderState: vi.fn() };
 }
 
 describe('schema-invalid views', () => {
   it('a map with no nodes shows a message instead of crashing', () => {
     render(<MapView {...props({ id: 'v', title: 'Broken map', tier: 'schema', type: 'map' })} />);
     expect(screen.getByRole('heading', { name: 'This map shows no elements' })).toBeTruthy();
+  });
+
+  it('a map with no nodes reports an error render state', () => {
+    const p = props({ id: 'v', title: 'Broken map', tier: 'schema', type: 'map' });
+    render(<MapView {...p} />);
+    expect(p.onRenderState).toHaveBeenCalledWith('error');
   });
 
   it('a flow with no steps still draws its participants', () => {

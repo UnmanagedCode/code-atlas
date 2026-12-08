@@ -8,6 +8,7 @@ import { NodeBox } from '@/components/NodeBox';
 import { StageControls, type FocusControl } from '@/components/ZoomStage';
 import type { MapDoc } from '@/lib/types';
 import { cn, hashString, str } from '@/lib/utils';
+import { useReportRender } from '../renderState';
 import type { RendererProps } from '../types';
 import { layout as runElk } from './elk';
 import { focusDoc } from './focus';
@@ -153,8 +154,13 @@ function useLayout(doc: MapDoc, kindOf: (ref: string) => string | undefined, var
 export default function MapView(props: RendererProps) {
   const doc = props.reply.view as MapDoc;
   // A view whose `nodes` is missing or unusable (it has schema problems) has nothing to lay out.
-  if (!mapNodes(doc).length) return <EmptyState icon={TriangleAlert} title="This map shows no elements">{props.reply.status.problems.length ? 'Its problems are listed above.' : 'Its nodes list is empty.'}</EmptyState>;
+  if (!mapNodes(doc).length) return <NoNodes {...props} />;
   return <MapCanvas {...props} />;
+}
+
+function NoNodes(props: RendererProps) {
+  useReportRender(props.onRenderState, 'error');
+  return <EmptyState icon={TriangleAlert} title="This map shows no elements">{props.reply.status.problems.length ? 'Its problems are listed above.' : 'Its nodes list is empty.'}</EmptyState>;
 }
 
 function MapCanvas(props: RendererProps) {
@@ -166,6 +172,8 @@ function MapCanvas(props: RendererProps) {
   const { layout, error } = useLayout(doc, kindOf, focusRef ? `focus:${focusRef}` : 'whole', focusRef ? FOCUS_LAYOUT_OPTIONS : LAYOUT_OPTIONS, focusRef ? FOCUS_LABEL_WRAP : LABEL_WRAP);
   const [hovered, setHovered] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  // Ready once the fonts are loaded, the ELK layout has rendered and the fit (Controls' effect, a child's, so earlier) has set the viewport.
+  useReportRender(props.onRenderState, error ? 'error' : layout ? 'ready' : 'pending');
 
   const nodes = useMemo<Node[]>(() => {
     if (!layout) return [];

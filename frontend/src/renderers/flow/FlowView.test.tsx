@@ -21,7 +21,7 @@ function props(style: 'sequence' | 'swimlane'): RendererProps {
     atlas: { scope: 'project', project: 'shop', worktree: null, root: '/srv/shop', mode: 'in-tree' }, view, source: null, elements,
     status: { id: 'v', status: 'ok', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], anchors: [], problems: [] },
   };
-  return { reply, ctx: viewContext(reply), docs: new Map(elements.map((e) => [e.id, e])), selected: undefined, focus: false, focusAvailable: true, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null };
+  return { reply, ctx: viewContext(reply), docs: new Map(elements.map((e) => [e.id, e])), selected: undefined, focus: false, focusAvailable: true, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null, onRenderState: vi.fn() };
 }
 
 describe('FlowView fragments', () => {
@@ -53,5 +53,22 @@ describe('FlowView fonts', () => {
     // The measured layout replaces the first one: still drawn, not blank.
     await new Promise((r) => setTimeout(r, 0));
     expect(screen.getByRole('group', { name: 'alt fragment: ok, steps 2–3' })).toBeTruthy();
+  });
+});
+
+describe('FlowView render state', () => {
+  afterEach(() => { Reflect.deleteProperty(document, 'fonts'); });
+
+  it('is pending while the label font loads and ready once the flow is laid out in it', async () => {
+    let loaded!: () => void;
+    const load = vi.fn(() => new Promise<void>((r) => { loaded = r; }));
+    Object.defineProperty(document, 'fonts', { value: { load, ready: Promise.resolve() }, configurable: true });
+    const p = props('sequence');
+    render(<FlowView {...p} />);
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    expect(p.onRenderState).toHaveBeenLastCalledWith('pending');
+    expect(p.onRenderState).not.toHaveBeenCalledWith('ready');
+    loaded();
+    await waitFor(() => expect(p.onRenderState).toHaveBeenLastCalledWith('ready'));
   });
 });

@@ -10,6 +10,7 @@ import { MERMAID_CONFIG } from '@shared/sketch/config.js';
 import { diagramEdges } from '@shared/sketch/edges.js';
 import { EDGE_FAMILIES } from '@shared/sketch/families.js';
 import { resolveToken, themeVariables } from '@/theme/mermaidTheme';
+import { useReportRender } from '../renderState';
 import type { RendererProps } from '../types';
 import { bindEdges } from './bindEdges';
 import { bindNodes } from './bindNodes';
@@ -17,7 +18,7 @@ import { familyOf, type Family } from './nodeIds';
 
 let renderCount = 0;
 
-type Rendered = { svg: string; width: number; height: number; family: Family | null; diagramType: string; edges: { id: string; from: string; to: string; label: string }[] };
+type Rendered = { dark: boolean; svg: string; width: number; height: number; family: Family | null; diagramType: string; edges: { id: string; from: string; to: string; label: string }[] };
 
 async function renderSketch(source: string, dark: boolean, withEdges: boolean): Promise<Rendered> {
   const mermaid = (await import('mermaid')).default;
@@ -29,7 +30,7 @@ async function renderSketch(source: string, dark: boolean, withEdges: boolean): 
   const edges = withEdges && family && (EDGE_FAMILIES as string[]).includes(family) ? (await diagramEdges(mermaid, source)).edges : [];
   const { svg } = await mermaid.render(`atlas-sketch-${++renderCount}`, source);
   const vb = /viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/.exec(svg);
-  return { svg, width: vb ? Math.ceil(Number(vb[3])) : 800, height: vb ? Math.ceil(Number(vb[4])) : 600, family, diagramType, edges };
+  return { dark, svg, width: vb ? Math.ceil(Number(vb[3])) : 800, height: vb ? Math.ceil(Number(vb[4])) : 600, family, diagramType, edges };
 }
 
 export function SketchView(props: RendererProps) {
@@ -52,6 +53,8 @@ export function SketchView(props: RendererProps) {
   }, [source, dark, withEdges]);
 
   const rendered = state.rendered;
+  // Ready once the SVG of the current theme is inserted and bound (the layout effect below runs before this report).
+  useReportRender(props.onRenderState, state.error !== undefined ? 'error' : rendered && rendered.dark === dark ? 'ready' : 'pending');
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || !rendered) return;
