@@ -8,6 +8,7 @@ import { formatAnchor } from '@shared/model/anchorString.js';
 import type { AnchorStatus, FlowDoc, Step } from '@/lib/types';
 import { str } from '@/lib/utils';
 import { isStale, STATUS_INFO } from '@/theme/status';
+import { useReportRender } from '../renderState';
 import type { RendererProps } from '../types';
 import { FRAG, LANE, SEQ, layoutFlow, type FlowTextWidth, type LaneFragment, type SeqFragment, type SequenceLayout, type SwimlaneLayout } from './layoutFlow';
 
@@ -123,6 +124,8 @@ function useLabelMeasure(): FlowTextWidth | undefined {
 export function FlowView(props: RendererProps) {
   const doc = props.reply.view as FlowDoc;
   const measure = useLabelMeasure();
+  // Drawn once the label font has loaded and the layout was measured in it.
+  useReportRender(props.onRenderState, measure ? 'ready' : 'pending');
   const layout = useMemo(() => layoutFlow(doc, measure), [doc, measure]);
   const stepAnchors = useStepAnchors(doc, props.reply.status.anchors);
   return (

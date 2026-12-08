@@ -61,6 +61,7 @@ Build a canvas from the toolkit classes that `code-atlas__put_view`'s `source` d
   - `missing`: re-anchor to the renamed or moved symbol, or delete the element if the component is gone.
   - `ambiguous`: anchor a name only one definition has.
   - `invalid`: fix the `problems` listed.
+- After you write a view, render it with `code-atlas__render_view` and Read the image; if a sketch or canvas sets its own colours (Mermaid `style`, `classDef` or `%%{init}` theme variables, or canvas CSS colours outside the toolkit tokens), render it in dark too. Fix overlapping or clipped labels, crossing edges, a crowded layout, a collapsed grid and colours that fail in either theme before you stamp it.
 - Stamp only the views you reviewed against the code: `code-atlas__check` with `stamp: true` and `views` naming them. Without `views`, a stamp marks every view as reviewed.
 - Leave stale views your change didn't cause unstamped, and name them in your hand-off.
 

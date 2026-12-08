@@ -50,9 +50,9 @@ export function addWorktree(repo, dir, branch) {
  * {caller, format})` posts an MCP envelope and resolves the parsed body; `raw` resolves `{status, body, headers}`; `now` is a
  * fixed clock.
  */
-export async function startApp(t, { projects = {}, dataDir = null, distDir = undefined, now = () => new Date('2026-01-02T03:04:05.000Z') } = {}) {
-  const fake = await fakeCc({ projects });
-  const server = createServer({ ccUrl: fake.url, dataDir, now, distDir });
+export async function startApp(t, { projects = {}, dataDir = null, distDir = undefined, capture = undefined, pluginTheme = false, now = () => new Date('2026-01-02T03:04:05.000Z') } = {}) {
+  const fake = await fakeCc({ projects, pluginTheme });
+  const server = createServer({ ccUrl: fake.url, dataDir, now, distDir, capture });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
   t.after(async () => {

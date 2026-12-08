@@ -10,5 +10,7 @@ export function readConfig() {
     port: Number.isInteger(port) && port > 0 ? port : DEFAULT_PORT,
     ccUrl: env.CONDUCTOR_URL || null,
     dataDir: env.CONDUCTOR_PLUGIN_DATA_DIR || null,
+    // Where render_view looks for a system Chromium.
+    searchPath: env.PATH ?? '',
   };
 }

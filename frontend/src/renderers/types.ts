@@ -1,5 +1,6 @@
 import type { ViewContext } from '@/lib/context';
 import type { ElementDoc, ViewReply } from '@/lib/types';
+import type { RenderState } from './renderState';
 
 /** What every renderer gets: the view, its context, the element documents, the selection, and the click rule. */
 export interface RendererProps {
@@ -15,4 +16,6 @@ export interface RendererProps {
   onActivate: (ref: string) => void;
   /** The title of the view an element drills into, when known. */
   drillTitle: (ref: string) => string | null;
+  /** Reports whether the view has finished drawing (see `useReportRender`). */
+  onRenderState: (state: RenderState) => void;
 }

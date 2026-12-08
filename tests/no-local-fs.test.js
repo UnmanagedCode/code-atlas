@@ -11,8 +11,8 @@ const sources = walk(SRC).filter((f) => f.endsWith('.js'));
 const rel = (f) => path.relative(SRC, f).split(path.sep).join('/');
 const importsFs = (text) => /from\s+['"](?:node:)?fs(?:\/promises)?['"]|require\(\s*['"](?:node:)?fs/.test(text);
 
-test('only the cross store, the helper loader and the viewer\'s static server import node:fs', () => {
-  assert.deepEqual(sources.filter((f) => importsFs(fs.readFileSync(f, 'utf8'))).map(rel).sort(), ['http/static.js', 'store/fsStore.js', 'store/opsScript.js']);
+test('only the cross store, the helper loader, the viewer\'s static server and the render files and browser lookup import node:fs', () => {
+  assert.deepEqual(sources.filter((f) => importsFs(fs.readFileSync(f, 'utf8'))).map(rel).sort(), ['http/static.js', 'render/browser.js', 'render/files.js', 'store/fsStore.js', 'store/opsScript.js']);
 });
 
 test('the static server only reads, and only under the real dist directory', () => {

@@ -115,4 +115,11 @@ export const views = {
     ...(args.verbose === true ? d.views.flatMap(viewStatusBlock) : compactCheck(d)),
     ...problemsBlock(d.problems),
   ].join('\n'),
+  renderView: (d) => [
+    `${where(d.atlas)}`,
+    `rendered ${d.view} (${d.tier}, ${d.theme}, ${d.viewport.width}x${d.viewport.height}): ${d.path} (${d.width}×${d.height}, ${d.bytes} bytes). Open it with Read to see it.`,
+    ...(d.state === 'error' ? ['state: error — the viewer could not draw this view; the image shows its error'] : []),
+    ...(d.fonts === 'fallback' ? ["fonts: fallback — cc's theme was unreachable, so text uses the system font and layout can differ from cc"] : []),
+    ...(d.overflow === true ? ['overflow: the canvas is larger than its frame; the image shows its top-left part'] : []),
+  ].join('\n'),
 };

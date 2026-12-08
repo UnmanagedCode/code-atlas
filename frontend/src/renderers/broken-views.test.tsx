@@ -1,5 +1,5 @@
 // A view that parses but breaks the schema (missing lists) still renders: a message or what is usable, never a crash.
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ViewProblems } from '@/components/ViewProblems';
 import { viewContext } from '@/lib/context';
@@ -16,13 +16,27 @@ function props(view: unknown, elements: ViewReply['elements'] = []): RendererPro
     view: view as ViewDoc, source: null, elements,
     status: { id: 'v', status: 'invalid', verifiedAt: null, rearranged: false, commitReachable: null, elements: elements.map((e) => ({ ref: e.id, status: 'ok' })), anchors: [], problems: [PROBLEM] },
   };
-  return { reply, ctx: viewContext(reply), docs: new Map(elements.map((e) => [e.id, e])), selected: undefined, focus: false, focusAvailable: true, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null };
+  return { reply, ctx: viewContext(reply), docs: new Map(elements.map((e) => [e.id, e])), selected: undefined, focus: false, focusAvailable: true, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null, onRenderState: vi.fn() };
 }
 
 describe('schema-invalid views', () => {
   it('a map with no nodes shows a message instead of crashing', () => {
     render(<MapView {...props({ id: 'v', title: 'Broken map', tier: 'schema', type: 'map' })} />);
     expect(screen.getByRole('heading', { name: 'This map shows no elements' })).toBeTruthy();
+  });
+
+  it('a map with no nodes and schema problems reports an error render state', () => {
+    const p = props({ id: 'v', title: 'Broken map', tier: 'schema', type: 'map' });
+    render(<MapView {...p} />);
+    expect(p.onRenderState).toHaveBeenCalledWith('error');
+  });
+
+  it('a valid map with no nodes is drawn as intended: its empty state reports ready, like an empty flow', async () => {
+    const p = props({ id: 'v', title: 'Empty map', tier: 'schema', type: 'map', nodes: [], edges: [] });
+    p.reply.status.problems = [];
+    render(<MapView {...p} />);
+    expect(screen.getByRole('heading', { name: 'This map shows no elements' })).toBeTruthy();
+    await waitFor(() => expect(p.onRenderState).toHaveBeenLastCalledWith('ready'));
   });
 
   it('a flow with no steps still draws its participants', () => {
