@@ -7,6 +7,9 @@ import { handle } from './mcp/handle.js';
 import { createTools } from './mcp/tools.js';
 import { MCP_BODY_MAX_BYTES } from './limits.js';
 import { createOps } from './ops.js';
+import { createBrowserPool, launchChromium } from './render/browser.js';
+import { createCapture } from './render/capture.js';
+import { createRenderer } from './render/renderView.js';
 
 /** Writes one response; every response carries SECURITY_HEADERS (`headers` may override the CSP). HEAD gets no body. */
 function send(res, status, headers, body) {
@@ -40,13 +43,19 @@ function readBody(req, max) {
 
 /**
  * The backend server (not yet listening) for cc at `ccUrl`, the plugin data dir `dataDir`, the clock `now`, and the
- * built viewer in `distDir`.
+ * built viewer in `distDir`. `searchPath` is the PATH render_view searches for a Chromium. `capture` is the screenshot step of render_view: by default a pooled headless Chromium
+ * (closed when the server closes); tests inject a fake.
  */
-export function createServer({ ccUrl, dataDir, now = () => new Date(), distDir = DEFAULT_DIST }) {
+export function createServer({ ccUrl, dataDir, now = () => new Date(), distDir = DEFAULT_DIST, searchPath = '', capture = undefined }) {
   const ops = createOps({ ccUrl, dataDir, now });
-  const tools = createTools(ops);
+  const pool = capture ? null : createBrowserPool({ launch: () => launchChromium({ pathVar: searchPath }) });
+  const renderer = createRenderer({
+    ops, ccUrl, dataDir, distDir, capture: capture ?? createCapture({ pool }),
+    origin: () => `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`,
+  });
+  const tools = createTools(ops, renderer);
   const rest = restHandler(ops, send);
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
       const { pathname } = url;
@@ -76,4 +85,6 @@ export function createServer({ ccUrl, dataDir, now = () => new Date(), distDir =
       else res.end();
     }
   });
+  server.on('close', () => { void pool?.close(); });
+  return server;
 }

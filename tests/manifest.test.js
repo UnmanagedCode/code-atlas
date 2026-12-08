@@ -33,7 +33,7 @@ test('identity: id, display name, version, api', () => {
 });
 
 test('the manifest tools are exactly the tools the backend serves', () => {
-  const served = Object.keys(createTools({})).sort();
+  const served = Object.keys(createTools({}, {})).sort();
   assert.deepEqual(manifest.mcp.tools.map((t) => t.name).sort(), served);
 });
 

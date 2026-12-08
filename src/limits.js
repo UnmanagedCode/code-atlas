@@ -47,3 +47,8 @@ export const CC_FETCH_TIMEOUT_MS = 15_000;
 
 // The MCP request body (put_view carries a canvas source).
 export const MCP_BODY_MAX_BYTES = 8 * 1024 * 1024;
+
+// render_view (src/render/).
+export const RENDER_TIMEOUT_MS = 30_000; // queue, launch, load, settle and screenshot together; under the manifest's mcp.timeoutMs
+export const RENDER_IDLE_MS = 60_000; // the pooled browser closes after this long without a render
+export const RENDERS_KEEP = 50; // the newest render PNGs kept in the data dir's renders/

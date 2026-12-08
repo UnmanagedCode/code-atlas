@@ -180,9 +180,10 @@ function run(state, spec, req, res, body) {
  * Starts the fake; its base URL is `url`.
  * `projects`: {name: {dir, workspace?, system?, remoteId?, worktrees?: {name: dir}, systemUnreachable?, degraded?, hideTools?: [names]}}.
  * Knobs on the returned object: `state.instances` (the rows GET /api/instances answers), `state.instancesHook()` → `{status, body}` | `'reset'`, `state.execCalls`, `state.violations` (any form-B or shell use), `state.disconnects`,
+ * `pluginTheme: true` also serves cc's host theme: a stub `/pluginTheme.css` and `/pluginTheme/fonts/x.woff2`.
  * `state.execHook(body)` → `{status, body}` | `{status, raw}` | `'hold'` | `'reset'` | undefined, `systemDown(project, down)`.
  */
-export async function fakeCc({ projects = {} } = {}) {
+export async function fakeCc({ projects = {}, pluginTheme = false } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ce-fakecc-'));
   const state = {
     projects, home, execCalls: [], violations: [], disconnects: [], execHook: null, instances: [], instancesHook: null,
@@ -196,6 +197,14 @@ export async function fakeCc({ projects = {} } = {}) {
   };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
+    if (pluginTheme && req.method === 'GET' && url.pathname === '/pluginTheme.css') {
+      res.setHeader('content-type', 'text/css');
+      return res.end(":root { --background: oklch(0.99 0 0); --foreground: oklch(0.2 0 0); }\n.dark { --background: oklch(0.15 0 0); --foreground: oklch(0.95 0 0); }\n");
+    }
+    if (pluginTheme && req.method === 'GET' && url.pathname === '/pluginTheme/fonts/x.woff2') {
+      res.setHeader('content-type', 'font/woff2');
+      return res.end(Buffer.from([0]));
+    }
     if (req.method === 'POST' && url.pathname === '/api/exec') {
       const chunks = [];
       let size = 0;

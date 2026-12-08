@@ -1,0 +1,41 @@
+// The render_view op: validates, reads the atlas once, has the viewer's stage captured, stores the PNG, replies with its path.
+import { uiBuilt } from '../http/static.js';
+import { isId } from '../model/schema.js';
+import { Refusal } from '../refusals.js';
+import { writeRender } from './files.js';
+
+export const RENDER_THEMES = ['light', 'dark'];
+export const RENDER_VIEWPORTS = ['1920x1080', '2560x1440', '3440x1440'];
+const invalid = (msg) => new Refusal('INVALID_ARGUMENT', msg);
+
+/**
+ * `renderView(args, caller)`. `ops` is createOps's, `origin()` this backend's own base URL (read per call: tests listen
+ * on port 0), `capture` the screenshot step (render/capture.js), `distDir` the built viewer.
+ */
+export function createRenderer({ ops, origin, ccUrl, dataDir, distDir, capture, now = () => Date.now() }) {
+  return {
+    async renderView(args, caller) {
+      if (!isId(args.view)) throw invalid('view must be a view id');
+      const theme = args.theme ?? 'light';
+      if (!RENDER_THEMES.includes(theme)) throw invalid(`theme must be one of ${RENDER_THEMES.join(', ')}`);
+      const viewport = args.viewport ?? RENDER_VIEWPORTS[0];
+      if (!RENDER_VIEWPORTS.includes(viewport)) throw invalid(`viewport must be one of ${RENDER_VIEWPORTS.join(', ')}`);
+      if (!dataDir) throw new Refusal('STORE_UNCONFIGURED', 'render_view writes its image under the plugin data dir, which is not configured');
+      const read = await ops.readAtlas(args, caller);
+      const listed = read.views.find((v) => v.id === args.view);
+      if (!listed) throw new Refusal('VIEW_UNKNOWN', `no view '${args.view}' in this atlas`);
+      if (!(await uiBuilt(distDir))) throw new Refusal('RENDER_UNAVAILABLE', 'the viewer is not built: run npm run prepare in the code-atlas checkout', { install: 'npm run prepare (in the code-atlas checkout)' });
+
+      const { atlas } = read;
+      const query = new URLSearchParams(atlas.scope === 'cross' ? { atlas: 'cross' } : { project: atlas.project, ...(atlas.worktree ? { worktree: atlas.worktree } : {}) });
+      query.set('view', args.view);
+      const [width, height] = viewport.split('x').map(Number);
+      const shot = await capture({ url: `${origin()}/?${query}`, viewport: { width, height }, theme, ccUrl });
+      const path = await writeRender(dataDir, { view: args.view, theme, png: shot.png, nowMs: now() });
+      return {
+        atlas, view: args.view, tier: listed.tier, path, width: shot.width, height: shot.height, bytes: shot.png.length, theme,
+        viewport: { width, height }, state: shot.state, fonts: shot.fonts, overflow: shot.overflow,
+      };
+    },
+  };
+}

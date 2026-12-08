@@ -1873,6 +1873,243 @@
             }
           }
         }
+      },
+      {
+        "name": "render_view",
+        "description": "See a view as the viewer draws it, in a headless browser: the view area as a PNG, in the light or dark theme, at a chosen display size. It shows what `check` cannot: overlapping or clipped labels, crossing edges, a canvas grid collapsed to one column, colours that fail in one theme. Returns the absolute path of the PNG: open it with Read to see the image. For a canvas the reply says whether it is larger than its frame (`overflow`), since the image then shows only part of it. `state: error` means the viewer could not draw the view and the image shows its error. Refused RENDER_UNAVAILABLE when no Chromium is installed on the host (details.install names the command), a launch failed, or the viewer is not built; RENDER_FAILED (details.phase) when a render did not finish in time.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "view": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The id of the view to render."
+            },
+            "theme": {
+              "type": "string",
+              "enum": [
+                "light",
+                "dark"
+              ],
+              "default": "light",
+              "description": "The viewer theme to draw in. Default light."
+            },
+            "viewport": {
+              "type": "string",
+              "enum": [
+                "1920x1080",
+                "2560x1440",
+                "3440x1440"
+              ],
+              "default": "1920x1080",
+              "description": "The size of the viewer page, in pixels, on a display of that size (cc's own frame on such a display is slightly smaller). The image is the view area alone, smaller than this."
+            },
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" names the main checkout, even from a worktree session."
+            }
+          },
+          "required": [
+            "view"
+          ]
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "view",
+            "tier",
+            "path",
+            "width",
+            "height",
+            "bytes",
+            "theme",
+            "viewport",
+            "state",
+            "fonts",
+            "overflow"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode",
+                "ignored",
+                "shared",
+                "link"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "out-of-tree",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
+                }
+              }
+            },
+            "view": {
+              "type": "string",
+              "description": "The rendered view id."
+            },
+            "tier": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The view's tier: schema, sketch or canvas."
+            },
+            "path": {
+              "type": "string",
+              "description": "Absolute path of the PNG, on the host running the plugin backend. Open it with Read."
+            },
+            "width": {
+              "type": "integer",
+              "description": "Image width in pixels."
+            },
+            "height": {
+              "type": "integer",
+              "description": "Image height in pixels."
+            },
+            "bytes": {
+              "type": "integer",
+              "description": "Image file size."
+            },
+            "theme": {
+              "type": "string",
+              "enum": [
+                "light",
+                "dark"
+              ]
+            },
+            "viewport": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "width",
+                "height"
+              ],
+              "properties": {
+                "width": {
+                  "type": "integer"
+                },
+                "height": {
+                  "type": "integer"
+                }
+              },
+              "description": "The viewer page size the render used."
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "ready",
+                "error"
+              ],
+              "description": "ready: the view drew; error: the viewer could not draw it and the image shows its error."
+            },
+            "fonts": {
+              "type": "string",
+              "enum": [
+                "cc",
+                "fallback"
+              ],
+              "description": "cc: cc's theme and fonts; fallback: cc's theme was unreachable, so text uses the system font and layout can differ from cc."
+            },
+            "overflow": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Canvas only: the canvas is larger than its frame, so the image shows only its top-left part. null for other tiers."
+            }
+          }
+        }
       }
     ]
   },
