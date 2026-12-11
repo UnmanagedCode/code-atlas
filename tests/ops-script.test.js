@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { EXIT_REFUSALS, OPS_SCRIPT, opsInvocation, parseAtlasFrames, parseFileFrames } from '../src/store/opsScript.js';
 import { git, mkTmp, write } from './_fixtures.js';
+import { makeShim } from './_shim.js';
 
 // The helper run directly with `sh -c`, no HTTP: its framing, its confinement and its exit codes.
 // Every spawn goes through opsInvocation, the argv + stdin runOp sends.
@@ -392,4 +393,123 @@ test('read-atlas L frame: a main checkout path with spaces and quotes is framed 
   const wt = path.join(path.dirname(main), "wt 'y'");
   git(main, 'worktree', 'add', '-q', wt, '-b', 'feat');
   assert.deepEqual(readAtlas(fs.realpathSync(wt)).main, { root: fs.realpathSync(main), hasAtlas: true, windows: false });
+});
+
+// --- read-atlas: a constant process count, and the same bytes as the per-file read ---
+
+// The op with PATH = the shim dir only, so a tool outside the shim set fails the run.
+const runShimmed = (cwd, shim, args) => {
+  const r = spawnOp('/bin/sh', 'read-atlas', args, undefined, { cwd, env: { PATH: shim.dir, LC_ALL: 'C' } });
+  return { code: r.status, out: r.stdout, err: r.stderr.toString() };
+};
+
+// The frame contract written out from the fixture files, independent of ops.sh.
+const frameOf = (root, rel, bytes, max) => (bytes.length > max
+  ? Buffer.from(`B ${bytes.length} ${rel}\n`)
+  : Buffer.concat([Buffer.from(`F ${bytes.length} ${rel}\n`), bytes, Buffer.from('\n')]));
+const expectedReply = (root, mode, entries, max) => Buffer.concat([
+  Buffer.from(`R ${root}\nM ${mode}\nI 0\n`),
+  ...entries.map((e) => (e.x ? Buffer.from(`X ${e.rel}\n`) : frameOf(root, e.rel, e.bytes, max))),
+]);
+
+const gitRepoWithAtlas = (t, elementCount) => {
+  const d = mkTmp(t);
+  git(d, 'init', '-q');
+  write(d, '.atlas/atlas.json', '{"atlas":1}\n');
+  for (let i = 0; i < elementCount; i++) write(d, `.atlas/elements/e${i}.json`, `{"id":"e${i}"}\n`);
+  write(d, '.atlas/views/v.json', '{}');
+  write(d, '.atlas/views/s.mmd', 'flowchart LR\n  A\n');
+  return d;
+};
+
+test('read-atlas: processes per read do not grow with the atlas\'s file count', (t) => {
+  const small = gitRepoWithAtlas(t, 4);
+  const large = gitRepoWithAtlas(t, 49);
+  const shimSmall = makeShim(t);
+  const shimLarge = makeShim(t);
+  assert.equal(runShimmed(small, shimSmall, ['1000']).code, 0);
+  assert.equal(runShimmed(large, shimLarge, ['1000']).code, 0);
+  assert.deepEqual(shimLarge.counts(), shimSmall.counts(), 'the same tools run the same number of times');
+  assert.ok(Object.values(shimSmall.counts()).reduce((a, b) => a + b, 0) <= 14, 'a handful of processes in all');
+});
+
+test('read-atlas: output equals the frame contract byte for byte, links and special files included', (t) => {
+  const base = mkTmp(t);
+  const d = path.join(base, 'repo');
+  const files = {
+    'atlas.json': Buffer.from('{"atlas":1}\n'),
+    'elements/a-empty.json': Buffer.alloc(0),
+    'elements/b-nonl.json': Buffer.from('{"id":"b"}'),
+    'elements/c-crlf.json': Buffer.from('{\r\n"id":"c"\r\n}\r\n'),
+    'elements/d-nul.json': Buffer.from([0x7b, 0x00, 0x7d, 0x00]),
+    'elements/e-utf8.json': Buffer.from('{"id":"é → ✓"}\n', 'utf8'),
+    'elements/f-big.json': Buffer.from('x'.repeat(64)),
+    'elements/h-tail.json': Buffer.from('{"id":"h"}\n'),
+    'views/v.json': Buffer.from('{}'),
+    'views/s.mmd': Buffer.from('flowchart LR\n  A\n'),
+    'views/c.html': Buffer.from('<p>hi</p>\n'),
+  };
+  for (const [rel, bytes] of Object.entries(files)) write(d, `.atlas/${rel}`, bytes);
+  write(base, 'secret.json', '{"secret":1}');
+  fs.symlinkSync(path.join(d, '.atlas/elements/h-tail.json'), path.join(d, '.atlas/elements/g-inlink.json'));
+  fs.symlinkSync(path.join(base, 'secret.json'), path.join(d, '.atlas/elements/g-leak.json'));
+  fs.mkdirSync(path.join(d, '.atlas/elements/g-dir.json'));
+  execFileSync('mkfifo', [path.join(d, '.atlas/elements/g-fifo.json')]);
+  write(d, '.atlas/elements/Bad.json', '{}');
+  write(d, '.atlas/views/x y.json', '{}');
+  write(d, '.atlas/views/notes.txt', 'x');
+  const max = 40;
+  const rels = [
+    'atlas.json',
+    'elements/a-empty.json', 'elements/b-nonl.json', 'elements/c-crlf.json', 'elements/d-nul.json', 'elements/e-utf8.json',
+    'elements/f-big.json', 'elements/g-inlink.json', 'elements/g-leak.json', 'elements/h-tail.json',
+    'views/v.json', 'views/s.mmd', 'views/c.html',
+  ];
+  const entries = rels.map((rel) => {
+    if (rel === 'elements/g-leak.json') return { rel, x: true };
+    if (rel === 'elements/g-inlink.json') return { rel, bytes: files['elements/h-tail.json'] };
+    return { rel, bytes: files[rel] };
+  });
+  const got = run(d, 'read-atlas', [String(max)]).out;
+  assert.equal(got.toString('latin1'), expectedReply(d, 'in-tree', entries, max).toString('latin1'));
+
+  // A symlinked elements/ sends every element through the per-entry path; the bytes do not change.
+  const e = path.join(base, 'repo2');
+  write(e, '.atlas/atlas.json', '{"atlas":1}\n');
+  write(e, '.atlas/real/a.json', '{"id":"a"}\n');
+  write(e, '.atlas/real/b.json', '{"id":"b"}');
+  fs.symlinkSync(path.join(e, '.atlas/real'), path.join(e, '.atlas/elements'));
+  write(e, '.atlas/views/v.json', '{}');
+  const linked = [
+    { rel: 'atlas.json', bytes: Buffer.from('{"atlas":1}\n') },
+    { rel: 'elements/a.json', bytes: Buffer.from('{"id":"a"}\n') },
+    { rel: 'elements/b.json', bytes: Buffer.from('{"id":"b"}') },
+    { rel: 'views/v.json', bytes: Buffer.from('{}') },
+  ];
+  assert.equal(run(e, 'read-atlas', [String(max)]).out.toString('latin1'), expectedReply(e, 'in-tree', linked, max).toString('latin1'));
+});
+
+test('read-atlas: a failing batch step falls back to the per-file path with the same bytes', (t) => {
+  const d = gitRepoWithAtlas(t, 3);
+  const entries = [
+    { rel: 'atlas.json', bytes: Buffer.from('{"atlas":1}\n') },
+    ...[0, 1, 2].map((i) => ({ rel: `elements/e${i}.json`, bytes: Buffer.from(`{"id":"e${i}"}\n`) })),
+    { rel: 'views/v.json', bytes: Buffer.from('{}') },
+    { rel: 'views/s.mmd', bytes: Buffer.from('flowchart LR\n  A\n') },
+  ];
+  const want = expectedReply(d, 'in-tree', entries, 1000).toString('latin1');
+
+  // cp missing: the batch cannot copy.
+  const noCp = makeShim(t, ['realpath', 'cat', 'wc', 'mktemp', 'rm', 'mkdir', 'git']);
+  const r = runShimmed(d, noCp, ['1000']);
+  assert.equal(r.code, 0);
+  assert.equal(r.out.toString('latin1'), want);
+  assert.ok((noCp.counts().realpath ?? 0) > entries.length, 'the per-file path ran (a realpath per file)');
+
+  // An unreadable file: the batch's cp fails; the per-file read reports it X, as it always has.
+  if (process.getuid?.() !== 0) {
+    fs.chmodSync(path.join(d, '.atlas/elements/e1.json'), 0);
+    const got = run(d, 'read-atlas', ['1000']).out.toString('latin1');
+    assert.equal(got, expectedReply(d, 'in-tree', entries.map((e) => (e.rel === 'elements/e1.json' ? { rel: e.rel, x: true } : e)), 1000).toString('latin1'));
+  }
 });

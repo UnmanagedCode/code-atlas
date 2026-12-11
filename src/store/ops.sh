@@ -135,6 +135,104 @@ emit_atlas_file() {
   frame "$_r" " $1" || printf 'X %s\n' "$1"
 }
 
+# The per-file read of the layout files: one realpath, cat and wc per file, every confinement verdict. The fallback for read_atlas_batch.
+read_atlas_per_file() {
+  emit_atlas_file atlas.json
+  for _f in "$ATLAS"/elements/*.json; do
+    _n=${_f##*/}
+    if safe_base "${_n%.json}"; then emit_atlas_file "elements/$_n"; fi
+  done
+  for _f in "$ATLAS"/views/*.json "$ATLAS"/views/*.mmd "$ATLAS"/views/*.html; do
+    _n=${_f##*/}
+    if safe_base "${_n%.*}"; then emit_atlas_file "views/$_n"; fi
+  done
+  return 0
+}
+
+# The same frames as read_atlas_per_file with a process count that does not grow with the file count. Writes nothing to stdout until its
+# single final cat; returns 1 (nothing written) to request the per-file read. A regular file (neither it nor its directory is a link) is its
+# own realpath inside $ATLAS: it is copied (one snapshot for its size and bytes) and sized in bulk. Any other entry goes through
+# emit_atlas_file at its own position, into a part file. No $(...), pipe or subshell in a per-entry loop: forks are what this avoids.
+# Layout names are [a-z0-9-] plus the extension (safe_base), so they are safe to word-split; $ATLAS and $TMP are always quoted.
+read_atlas_batch() {
+  _cands=
+  if [ -e "$ATLAS/atlas.json" ] || [ -L "$ATLAS/atlas.json" ]; then _cands=atlas.json; fi
+  for _f in "$ATLAS"/elements/*.json; do
+    _n=${_f##*/}
+    if safe_base "${_n%.json}" && { [ -e "$_f" ] || [ -L "$_f" ]; }; then _cands="$_cands elements/$_n"; fi
+  done
+  for _f in "$ATLAS"/views/*.json "$ATLAS"/views/*.mmd "$ATLAS"/views/*.html; do
+    _n=${_f##*/}
+    if safe_base "${_n%.*}" && { [ -e "$_f" ] || [ -L "$_f" ]; }; then _cands="$_cands views/$_n"; fi
+  done
+  [ -n "$_cands" ] || return 0
+
+  mkdir -- "$TMP/c" "$TMP/c/elements" "$TMP/c/views" 2>/dev/null || return 1
+  _irr=' ' _i=0 _top= _els= _vws=
+  for _rel in $_cands; do
+    _i=$((_i + 1))
+    _reg=0
+    case $_rel in
+      */*) _d=${_rel%%/*}
+           if [ ! -L "$ATLAS/$_d" ] && [ ! -L "$ATLAS/$_rel" ] && [ -f "$ATLAS/$_rel" ]; then _reg=1; fi ;;
+      *) if [ ! -L "$ATLAS/$_rel" ] && [ -f "$ATLAS/$_rel" ]; then _reg=1; fi ;;
+    esac
+    if [ "$_reg" -eq 1 ]; then
+      case $_rel in
+        elements/*) _els="$_els $_rel" ;;
+        views/*) _vws="$_vws $_rel" ;;
+        *) _top="$_top $_rel" ;;
+      esac
+    else
+      _irr="$_irr$_i "
+      { emit_atlas_file "$_rel"; } > "$TMP/h$_i"
+    fi
+  done
+
+  for _g in "$_top:" "$_els:elements/" "$_vws:views/"; do
+    set --
+    for _rel in ${_g%%:*}; do set -- "$@" "$ATLAS/$_rel"; done
+    if [ $# -gt 0 ]; then cp -- "$@" "$TMP/c/${_g#*:}" 2>/dev/null || return 1; fi
+  done
+
+  set --
+  _i=0
+  for _rel in $_cands; do
+    _i=$((_i + 1))
+    case $_irr in *" $_i "*) continue ;; esac
+    set -- "$@" "$TMP/c/$_rel"
+  done
+  if [ $# -gt 0 ]; then
+    wc -c -- "$@" > "$TMP/sizes" 2>/dev/null || return 1
+    exec 3< "$TMP/sizes"
+  fi
+
+  printf '\n' > "$TMP/n"
+  set --
+  _i=0
+  for _rel in $_cands; do
+    _i=$((_i + 1))
+    case $_irr in *" $_i "*) set -- "$@" "$TMP/h$_i"; continue ;; esac
+    if ! read -r _s _rest <&3; then exec 3<&-; return 1; fi
+    case $_s in '' | *[!0-9]*) exec 3<&-; return 1 ;; esac
+    _s=$((_s + 0))
+    if [ "$_s" -gt "$max" ]; then
+      printf 'B %s %s\n' "$_s" "$_rel" > "$TMP/h$_i"
+      set -- "$@" "$TMP/h$_i"
+    else
+      printf 'F %s %s\n' "$_s" "$_rel" > "$TMP/h$_i"
+      set -- "$@" "$TMP/h$_i" "$TMP/c/$_rel" "$TMP/n"
+    fi
+  done
+  exec 3<&-
+  [ $# -gt 0 ] || return 0
+  cat -- "$@"
+  _rc=$?
+  # 126/127: cat never started (e.g. argv too long), nothing was written. Any other failure may have written part of the reply.
+  case $_rc in 0) return 0 ;; 126 | 127) return 1 ;; esac
+  exit 64
+}
+
 case $op in
   read-atlas)
     [ $# -ge 1 ] || exit 64
@@ -148,15 +246,7 @@ case $op in
       exit 0
     fi
     TMP=$(mktemp -d) || exit 64
-    emit_atlas_file atlas.json
-    for _f in "$ATLAS"/elements/*.json; do
-      _n=${_f##*/}
-      if safe_base "${_n%.json}"; then emit_atlas_file "elements/$_n"; fi
-    done
-    for _f in "$ATLAS"/views/*.json "$ATLAS"/views/*.mmd "$ATLAS"/views/*.html; do
-      _n=${_f##*/}
-      if safe_base "${_n%.*}"; then emit_atlas_file "views/$_n"; fi
-    done
+    read_atlas_batch || read_atlas_per_file
     ;;
 
   read-files)
