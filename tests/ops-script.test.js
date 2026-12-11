@@ -3,12 +3,17 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { EXIT_REFUSALS, OPS_SCRIPT, parseAtlasFrames, parseFileFrames } from '../src/store/opsScript.js';
+import { EXIT_REFUSALS, OPS_SCRIPT, opsInvocation, parseAtlasFrames, parseFileFrames } from '../src/store/opsScript.js';
 import { git, mkTmp, write } from './_fixtures.js';
 
 // The helper run directly with `sh -c`, no HTTP: its framing, its confinement and its exit codes.
+// Every spawn goes through opsInvocation, the argv + stdin runOp sends.
+const spawnOp = (shell, op, args, payload, options) => {
+  const { argv, stdin } = opsInvocation(OPS_SCRIPT, op, args, payload);
+  return spawnSync(shell ?? argv[0], argv.slice(1), { ...options, input: stdin });
+};
 const run = (cwd, op, args = [], input = undefined) => {
-  const r = spawnSync('sh', ['-c', OPS_SCRIPT, 'code-atlas', op, ...args], { cwd, input, env: { ...process.env, LC_ALL: 'C' } });
+  const r = spawnOp(null, op, args, input, { cwd, env: { ...process.env, LC_ALL: 'C' } });
   return { code: r.status, out: r.stdout, err: r.stderr.toString() };
 };
 const readAtlas = (cwd, max = 1000) => parseAtlasFrames(run(cwd, 'read-atlas', [String(max)]).out);
@@ -194,7 +199,7 @@ test('commits: A for an ancestor, U for a commit orphaned by a rebase, M for unk
   assert.equal(out(git(d, 'rev-parse', 'HEAD^{tree}')), 'M\n', 'a tree is not a commit');
   const blank = run(mkTmp(t), 'commits', [first]);
   assert.equal(blank.out.toString(), 'M\n', 'outside a repository nothing resolves');
-  const r = spawnSync('sh', ['-c', OPS_SCRIPT, 'code-atlas', 'commits', first, second], { cwd: d, env: { PATH: noGitPath(t), LC_ALL: 'C' } });
+  const r = spawnOp(null, 'commits', [first, second], undefined, { cwd: d, env: { PATH: noGitPath(t), LC_ALL: 'C' } });
   assert.equal(r.stdout.toString(), 'N\nN\n');
 });
 
@@ -208,7 +213,7 @@ test('read-blobs frames a blob by id; M for unknown, malformed or non-blob; B ov
   const big = git(d, 'rev-parse', 'HEAD:big.txt');
   const tree = git(d, 'rev-parse', 'HEAD^{tree}');
   const read = (args, cwd = d, env = {}) => {
-    const r = spawnSync('sh', ['-c', OPS_SCRIPT, 'code-atlas', 'read-blobs', ...args], { cwd, env: { ...process.env, LC_ALL: 'C', ...env } });
+    const r = spawnOp(null, 'read-blobs', args, undefined, { cwd, env: { ...process.env, LC_ALL: 'C', ...env } });
     return r.stdout;
   };
   const r = parseFileFrames(read(['20', f, big, tree, '0'.repeat(40), 'nothex', f]), 6, { blobs: true });
@@ -258,7 +263,7 @@ test('read-atlas I frame: an out-of-tree .atlas and a checkout without git repor
   for (const tool of ['realpath', 'mktemp', 'wc', 'cat', 'rm']) {
     fs.symlinkSync(spawnSync('sh', ['-c', `command -v ${tool}`]).stdout.toString().trim(), path.join(bin, tool));
   }
-  const noGit = spawnSync('/bin/sh', ['-c', OPS_SCRIPT, 'code-atlas', 'read-atlas', '1000'], { cwd: main, env: { PATH: bin, LC_ALL: 'C' } });
+  const noGit = spawnOp('/bin/sh', 'read-atlas', ['1000'], undefined, { cwd: main, env: { PATH: bin, LC_ALL: 'C' } });
   assert.equal(noGit.status, 0);
   assert.equal(parseAtlasFrames(noGit.stdout).ignored, false, 'git unavailable reads as not ignored');
 });
