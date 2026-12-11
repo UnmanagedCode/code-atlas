@@ -748,3 +748,14 @@ test('parseFileFrames: refuses a header count that disagrees with the argument c
   assert.throws(() => parseFileFrames(Buffer.from('R /r\nF 2\nM\nab'), 3), { code: 'INTERNAL' });
   assert.throws(() => parseFileFrames(Buffer.from('R /r\nF 2\nM\nM\nab'), 2), { code: 'INTERNAL' });
 });
+
+// Invariant: only git's own `<that argument's id> missing` line reads as a vanished blob; any other disagreement is a malformed frame.
+test('parseFileFrames: a missing line is accepted only for its own id, exactly', () => {
+  const a = 'a'.repeat(40);
+  const b = 'b'.repeat(40);
+  const parse = (tail, opts) => parseFileFrames(Buffer.from(`R /r\nF 5\nF 3\n${tail}`), 2, { blobs: true, ...opts });
+  assert.deepEqual(parse(`${a} missing\n3\nabc\n`, { ids: [a, b] }).results.map((x) => x.bytes?.toString() ?? x.status), ['missing', 'abc'], 'its own id reads as missing');
+  assert.throws(() => parse(`${b} missing\n3\nabc\n`, { ids: [a, b] }), { code: 'INTERNAL' }, 'another argument\'s id');
+  assert.throws(() => parse(`${a} missing \n3\nabc\n`, { ids: [a, b] }), { code: 'INTERNAL' }, 'a trailing space');
+  assert.throws(() => parse(`${a} missing\n3\nabc\n`), { code: 'INTERNAL' }, 'no ids passed');
+});

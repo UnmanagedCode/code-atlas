@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -135,4 +136,32 @@ test('the cross store refuses to remove through a symlinked elements/ or views/'
   fs.symlinkSync(outside, path.join(data, 'cross/elements'));
   await assert.rejects(fsStore(data).remove(['elements/a.json']), { code: 'STORE_FAILED' });
   assert.equal(fs.readFileSync(path.join(outside, 'a.json'), 'utf8'), 'keep');
+});
+
+// Invariant: readBlobs gives the parser the ids it asked for, so a blob git can no longer read comes back `missing`, not as a malformed frame.
+test('readBlobs: a blob that vanishes between the check and the read comes back missing', async (t) => {
+  const root = mkTmp(t);
+  fs.writeFileSync(path.join(root, 'a.js'), 'one');
+  fs.writeFileSync(path.join(root, 'b.js'), 'two22');
+  git(root, 'init', '-q');
+  git(root, 'add', '-A');
+  git(root, 'commit', '-q', '-m', 'x');
+  const [a, b] = ['a', 'b'].map((n) => git(root, 'rev-parse', `HEAD:${n}.js`));
+  const real = execFileSync('sh', ['-c', 'command -v git']).toString().trim();
+  const bin = mkTmp(t);
+  // --batch answers `<id> missing` (exit 0, as git does) for b; everything else is the real git.
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh
+case "$*" in *--batch=*) while read -r id; do
+  if [ "$id" = ${b} ]; then printf '%s missing\\n' "$id"; else printf '%s\\n' "$id" | '${real}' cat-file --batch='%(objectsize)'; fi
+done; exit 0 ;; esac
+exec '${real}' "$@"
+`, { mode: 0o755 });
+  const savedPath = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${savedPath}`;
+  t.after(() => { process.env.PATH = savedPath; });
+  const fake = await fakeCc({ projects: { loc: { dir: root } } });
+  t.after(() => fake.close());
+  const got = await execStore(fake.url, { project: 'loc', worktree: null }).readBlobs([a, b]);
+  assert.equal(got.results.get(a).bytes.toString(), 'one');
+  assert.equal(got.results.get(b).status, 'missing');
 });
