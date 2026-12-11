@@ -75,3 +75,10 @@ test('opsInvocation counts a script without a trailing newline', () => {
   const r = spawnSync(argv[0], argv.slice(1), { input: stdin });
   assert.equal(r.stdout.toString(), 'x');
 });
+
+test('the bootstrap keeps each script line’s leading and trailing whitespace', () => {
+  // Pins `IFS=` on the bootstrap's `read -r`: without it read trims the line, which would corrupt here-doc bodies and multi-line strings.
+  const { argv, stdin } = opsInvocation('printf "%s|" "  lead  "\ncat <<EOF\n   indented  \nEOF\n', 'x', []);
+  const r = spawnSync(argv[0], argv.slice(1), { input: stdin });
+  assert.equal(r.stdout.toString(), '  lead  |   indented  \n');
+});
