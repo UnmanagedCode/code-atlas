@@ -51,7 +51,7 @@ export function execStore(ccUrl, target) {
       for (let i = 0; i < ids.length; i += SOURCES_PER_READ_MAX) {
         const batch = ids.slice(i, i + SOURCES_PER_READ_MAX);
         const maxOutputBytes = Math.min(CC_EXEC_OUTPUT_MAX, 4096 + batch.length * (SOURCE_MAX_BYTES + 64));
-        const out = parseFileFrames(await run('read-blobs', [String(SOURCE_MAX_BYTES), ...batch], { retry: true, maxOutputBytes }), batch.length, { blobs: true });
+        const out = parseFileFrames(await run('read-blobs', [String(SOURCE_MAX_BYTES), ...batch], { retry: true, maxOutputBytes }), batch.length, { blobs: true, ids: batch });
         root = out.root;
         batch.forEach((b, j) => results.set(b, out.results[j]));
       }
