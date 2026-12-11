@@ -235,7 +235,7 @@ const ignoring = (t) => {
   return d;
 };
 
-test('read-atlas I frame: ignored is git check-ignore of .atlas in the checkout, whether or not .atlas exists', (t) => {
+test('read-atlas I frame: ignored reads an ignore rule that covers .atlas in the checkout, whether or not .atlas exists', (t) => {
   const plain = mkTmp(t);
   git(plain, 'init', '-q');
   assert.deepEqual(readAtlas(plain), { root: plain, mode: 'absent', ignored: false, main: null, files: [] });
@@ -308,6 +308,39 @@ test('read-atlas I frame: blank CRLF lines in a .gitignore never read as ignored
   const d = mkTmp(t);
   git(d, 'init', '-q');
   fs.writeFileSync(path.join(d, '.gitignore'), 'node_modules/\r\n\r\n*.log\r\n   \r\ndist/\r\n');
+  assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['absent', false]);
+  write(d, '.atlas/atlas.json', '{"atlas":1}\n');
+  assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['in-tree', false]);
+});
+
+// Invariant: git applies no ignore rule to tracked paths, so a committed .atlas reads in-tree and not ignored whatever matches it.
+test('read-atlas I frame: a committed .atlas never reads ignored, whatever ignore rule matches it', (t) => {
+  const rows = {
+    'info/exclude': (d) => fs.appendFileSync(path.join(d, '.git/info/exclude'), '/.atlas/\n'),
+    '.gitignore': (d) => write(d, '.gitignore', '.atlas/\n'),
+    'global excludes file': (d) => {
+      const file = path.join(mkTmp(t), 'global-ignore');
+      fs.writeFileSync(file, '.atlas/\n');
+      git(d, 'config', 'core.excludesFile', file);
+    },
+  };
+  for (const [label, setup] of Object.entries(rows)) {
+    const d = mkTmp(t);
+    git(d, 'init', '-q');
+    write(d, '.atlas/atlas.json', '{"atlas":1}\n');
+    git(d, 'add', '-A');
+    git(d, 'commit', '-q', '-m', 'init');
+    setup(d);
+    const r = readAtlas(d);
+    assert.deepEqual([r.mode, r.ignored], ['in-tree', false], label);
+  }
+});
+
+// Invariant: patterns that match files by extension, not .atlas or its contents, never read as ignoring .atlas.
+test('read-atlas I frame: extension patterns that do not cover .atlas never read as ignored', (t) => {
+  const d = mkTmp(t);
+  git(d, 'init', '-q');
+  write(d, '.gitignore', '*.json\n*.tmp\n');
   assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['absent', false]);
   write(d, '.atlas/atlas.json', '{"atlas":1}\n');
   assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['in-tree', false]);

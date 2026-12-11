@@ -60,11 +60,12 @@ atlas_dir() {
 # inside an excluded directory as ignored through file, directory-only (`.atlas/`) and contents (`.atlas/*`) patterns
 # alike, whether or not .atlas exists, so the verdict is the same before and after the first write. The name is outside
 # the layout (check_rel), so it is never tracked. Never probe a trailing-slash path (`.atlas/`): git matches the empty
-# pattern a blank CRLF line of a .gitignore becomes against its empty last component.
+# pattern a blank CRLF line of a .gitignore becomes against its empty last component. Git applies no ignore rule to a
+# tracked path, so a .atlas with tracked contents is 0 however a rule matches it; that is checked only after a match.
 atlas_ignored() {
   [ "$MODE" != out-of-tree ] || { printf 0; return 0; }
   command -v git >/dev/null 2>&1 || { printf 0; return 0; }
-  if git check-ignore -q .atlas/code-atlas-probe 2>/dev/null; then printf 1; else printf 0; fi
+  if git check-ignore -q .atlas/code-atlas-probe 2>/dev/null && ! git ls-files --error-unmatch .atlas >/dev/null 2>&1; then printf 1; else printf 0; fi
 }
 
 # Prints the L frame for a worktree whose .atlas is absent and git-ignored: the main checkout and whether its .atlas is a directory
