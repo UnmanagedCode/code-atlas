@@ -268,13 +268,49 @@ test('read-atlas I frame: an out-of-tree .atlas and a checkout without git repor
   assert.equal(parseAtlasFrames(noGit.stdout).ignored, false, 'git unavailable reads as not ignored');
 });
 
-test('read-atlas I frame: a directory-only pattern is ignored before and after .atlas exists', (t) => {
+// Invariant: the probe catches every real exclusion of .atlas, and the verdict does not flip when the directory appears.
+test('read-atlas I frame: every real exclusion of .atlas reads ignored, before and after .atlas exists', (t) => {
+  const rows = {
+    'info/exclude': (d) => fs.appendFileSync(path.join(d, '.git/info/exclude'), '/.atlas\n/.atlas/\n'),
+    '.gitignore .atlas': (d) => write(d, '.gitignore', '.atlas\n'),
+    '.gitignore .atlas/': (d) => write(d, '.gitignore', '.atlas/\n'),
+    '.gitignore .atlas/*': (d) => write(d, '.gitignore', '.atlas/*\n'),
+    'global excludes file': (d) => {
+      const file = path.join(mkTmp(t), 'global-ignore');
+      fs.writeFileSync(file, '.atlas/\n');
+      git(d, 'config', 'core.excludesFile', file);
+    },
+    'CRLF .gitignore': (d) => fs.writeFileSync(path.join(d, '.gitignore'), 'node_modules/\r\n\r\n.atlas/\r\n\r\n'),
+  };
+  for (const [label, setup] of Object.entries(rows)) {
+    const d = mkTmp(t);
+    git(d, 'init', '-q');
+    setup(d);
+    const r1 = readAtlas(d);
+    assert.deepEqual([r1.mode, r1.ignored], ['absent', true], `${label}, .atlas absent`);
+    write(d, '.atlas/atlas.json', '{"atlas":1}\n');
+    const r2 = readAtlas(d);
+    assert.deepEqual([r2.mode, r2.ignored], ['in-tree', true], `${label}, .atlas present`);
+  }
+
+  const outer = mkTmp(t);
+  git(outer, 'init', '-q');
+  write(outer, '.gitignore', 'proj/.atlas/\n');
+  const proj = path.join(outer, 'proj');
+  fs.mkdirSync(proj);
+  assert.deepEqual([readAtlas(proj).mode, readAtlas(proj).ignored], ['absent', true], 'nested checkout, .atlas absent');
+  write(proj, '.atlas/atlas.json', '{"atlas":1}\n');
+  assert.deepEqual([readAtlas(proj).mode, readAtlas(proj).ignored], ['in-tree', true], 'nested checkout, .atlas present');
+});
+
+// Invariant: blank or whitespace-only CRLF lines in a .gitignore never make .atlas read as ignored.
+test('read-atlas I frame: blank CRLF lines in a .gitignore never read as ignored', (t) => {
   const d = mkTmp(t);
   git(d, 'init', '-q');
-  fs.appendFileSync(path.join(d, '.git/info/exclude'), '.atlas/\n');
-  assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['absent', true]);
+  fs.writeFileSync(path.join(d, '.gitignore'), 'node_modules/\r\n\r\n*.log\r\n   \r\ndist/\r\n');
+  assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['absent', false]);
   write(d, '.atlas/atlas.json', '{"atlas":1}\n');
-  assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['in-tree', true], 'the verdict does not flip when the directory appears');
+  assert.deepEqual([readAtlas(d).mode, readAtlas(d).ignored], ['in-tree', false]);
 });
 
 // The `L` frame: where the main checkout is, for a worktree that lacks its .atlas link.
