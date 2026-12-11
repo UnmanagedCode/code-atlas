@@ -1,4 +1,4 @@
-# code-atlas target-side helper. Run as: sh -c "$(cat ops.sh)" code-atlas <op> [args...]  (cwd = the checkout, LC_ALL=C).
+# code-atlas target-side helper. Run through opsInvocation (src/store/opsScript.js): the BOOTSTRAP reads this script's lines from stdin and evals it, so $0 = code-atlas, $1 = <op>; for write, stdin after the script is the payload (cwd = the checkout, LC_ALL=C).
 # Confinement follows the code-editor plugin's ops.sh. Exit codes: EXIT_REFUSALS in src/store/opsScript.js.
 #   read-atlas <max>            R <root> / M <mode> / I <0|1> / [L <d> <w> <main>: only when .atlas is absent and ignored in a linked worktree: <main> is the main checkout,
 #                               d 1 when its .atlas is a real directory, w 1 on Windows (Git Bash)] / then per layout file: F <size> <rel>\n<bytes>\n | B <size> <rel> | X <rel>

@@ -3,8 +3,29 @@ import { exec } from '../cc/exec.js';
 import { Refusal } from '../refusals.js';
 
 // The helper every project-tree operation runs on the target (src/store/ops.sh), read once.
-// Sent as `sh -c <script> code-atlas <op> <args…>` with cwd = the target checkout.
+// Sent on stdin behind BOOTSTRAP, followed by the op's payload, with cwd = the target checkout.
 export const OPS_SCRIPT = fs.readFileSync(new URL('./ops.sh', import.meta.url), 'utf8');
+
+// The argv script: reads the first <n> stdin lines (the helper), evals them, and leaves the rest of stdin to the op.
+// `read` never consumes past a newline, so the payload stays unread. $0 = code-atlas and $1 = the op, as ops.sh expects.
+export const BOOTSTRAP = [
+  'ca_n=$1; shift; ca_s=',
+  'while [ "$ca_n" -gt 0 ] && IFS= read -r ca_l; do ca_s="$ca_s$ca_l',
+  '"; ca_n=$((ca_n - 1)); done',
+  `[ "$ca_n" -eq 0 ] || { printf 'code-atlas: the ops script arrived %s lines short\\n' "$ca_n" >&2; exit 70; }`,
+  'unset ca_l ca_n',
+  'eval "$ca_s"',
+].join('\n');
+
+/** The one invocation of a helper op: `{argv, stdin}` with the script (never in argv or env) and `payload` on stdin. */
+export function opsInvocation(script, op, args, payload = undefined) {
+  const text = script.endsWith('\n') ? script : `${script}\n`;
+  const lines = text.split('\n').length - 1;
+  return {
+    argv: ['sh', '-c', BOOTSTRAP, 'code-atlas', String(lines), op, ...args],
+    stdin: Buffer.concat([Buffer.from(text), payload === undefined ? Buffer.alloc(0) : Buffer.from(payload)]),
+  };
+}
 
 // The helper's exit codes → refusals (docs/protocol.md → ops.sh contract). Single table.
 export const EXIT_REFUSALS = {
@@ -19,8 +40,9 @@ const tail = (buf, n) => buf.subarray(Math.max(0, buf.length - n)).toString('utf
 
 /** Runs one helper op in `target`'s checkout through cc. Resolves the stdout Buffer on exit 0; any other exit throws. */
 export async function runOp(ccUrl, target, op, args, { stdin = undefined, timeoutMs, maxOutputBytes, retry = false }) {
-  const { exitCode, stdout, stderr } = await exec(ccUrl, target, ['sh', '-c', OPS_SCRIPT, 'code-atlas', op, ...args], {
-    env: { LC_ALL: 'C' }, stdin, timeoutMs, maxOutputBytes, retry,
+  const { argv, stdin: input } = opsInvocation(OPS_SCRIPT, op, args, stdin);
+  const { exitCode, stdout, stderr } = await exec(ccUrl, target, argv, {
+    env: { LC_ALL: 'C' }, stdin: input, timeoutMs, maxOutputBytes, retry,
   });
   if (exitCode === 0) return stdout;
   const mapped = EXIT_REFUSALS[exitCode];

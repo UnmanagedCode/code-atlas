@@ -107,21 +107,22 @@ Owned by `CODES` (`src/refusals.js`).
 
 The helper every project-tree operation runs on the target System (`src/store/ops.sh`, loaded by `src/store/opsScript.js`). Confinement follows the code-editor plugin's `ops.sh`.
 
-- **Invocation:** cc `POST /api/exec` form A (`project`, `worktree?`) with `argv = ["sh", "-c", <script>, "code-atlas", <op>, <args…>]`, `env: {LC_ALL: "C"}`, cwd = the target checkout.
+- **Invocation:** cc `POST /api/exec` form A (`project`, `worktree?`) with `argv = ["sh", "-c", <BOOTSTRAP>, "code-atlas", <script line count>, <op>, <args…>]`, stdin = the script followed by the op's payload (`write` only), `env: {LC_ALL: "C"}`, cwd = the target checkout. One implementation: `opsInvocation` (`src/store/opsScript.js`).
+- **Transport:** the script never travels in argv or env: Windows caps a command line (about 8k chars measured with Git for Windows' `sh`) and cc turns `env` into argv on provider Systems. The script size is bounded only by cc's exec body limit. Op arguments still ride argv.
 - **Ops:**
 
 | Op | Arguments | Output |
 |---|---|---|
 | `read-atlas` | `<max bytes>` | `R <root>`, `M <mode>`, `I <0\|1>` (`git check-ignore -q` of `.atlas` or `.atlas/` in the checkout, so a directory-only pattern counts while `.atlas` is absent; 0 when `M out-of-tree` or git is unavailable; sent for `absent` too), then, only when `.atlas` is absent and `I` is 1 in a linked worktree, `L <d> <w> <main>` (`<main>` the first path `git worktree list` prints, as `pwd -P`; `d` 1 when its `.atlas` is a real directory; `w` 1 on Windows Git Bash; none in the main checkout, outside git, or for a path with a newline), then per layout file: `F <size> <rel>\n<bytes>\n` \| `B <size> <rel>` (over max) \| `X <rel>` (resolves outside the atlas) |
 | `read-files` | `<max bytes> <rel>…` | `R <root>`, then per argument in order: `F <size>\n<bytes>\n` \| `M` (missing) \| `X` (outside the checkout, or in `.git`) \| `B <size>` (over max) \| `N` (not a regular file) |
-| `write` | `<rel>`; stdin = the bytes | nothing. Creates `.atlas`, `elements/`, `views/` as needed; temp file + `mv` |
+| `write` | `<rel>`; stdin after the script = the bytes | nothing. Creates `.atlas`, `elements/`, `views/` as needed; temp file + `mv` |
 | `delete` | `<rel>…` | nothing; missing files skipped |
 | `head` | `<rel>…` | line 1: HEAD sha; then per argument, in order, `D` (uncommitted changes: staged, unstaged or untracked) \| `C`. Nothing at all outside git or without a HEAD. Paths are matched literally (`GIT_LITERAL_PATHSPECS`) |
 | `commits` | `<sha>…` | per argument: `A` (ancestor of HEAD) \| `U` (exists, not an ancestor) \| `M` (not 40 or 64 lowercase hex, or no such commit) \| `N` (no git) |
 | `read-blobs` | `<max bytes> <blob id>…` | `R <root>`, then per argument in order: `F <size>\n<bytes>\n` \| `B <size>` (over max) \| `M` (not a full lowercase hex id, absent, or not a blob) \| `N` (no git) |
 
 - Each file is copied to a temp file before framing, so its size and bytes are one snapshot.
-- **Exit codes** map through `EXIT_REFUSALS` (`src/store/opsScript.js`); 64 is a usage error.
+- **Exit codes** map through `EXIT_REFUSALS` (`src/store/opsScript.js`); 64 is a usage error; 70 is the script arriving short (the bootstrap), reported as `STORE_FAILED` with the stderr line.
 - **Confinement:**
   - the checkout root is `pwd -P`; a root of `/` is refused;
   - source reads resolve with `realpath` and must stay inside the root, with no `.git` component in any letter case;
