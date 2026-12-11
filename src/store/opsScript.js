@@ -70,6 +70,8 @@ function reader(buf) {
       pos += n + 1;
       return b;
     },
+    /** The unread bytes, with no separator. */
+    rest: () => buf.subarray(pos),
     bad,
   };
 }
@@ -103,20 +105,40 @@ export function parseAtlasFrames(buf) {
 /**
  * `read-files` output → `{root, results}`, one result per requested path in order:
  * `{status: 'ok', bytes}` | `{status: 'too-large', size}` | `{status: 'missing' | 'outside' | 'not-file'}`.
- * `read-blobs` frames parse the same way with `blobs`: `N` then means no git (`no-git`), `X` does not occur.
+ * The layout is headers first: `R`, one header per path, then the bytes of every `F` concatenated, with nothing after them.
+ * `read-blobs` parses the same with `blobs`: `N` then means no git (`no-git`), `X` does not occur, and each `F`'s bytes are a
+ * `<size>\n<bytes>\n` record. A byte run that disagrees with the headers is a malformed frame.
  */
 export function parseFileFrames(buf, count, { blobs = false } = {}) {
   const r = reader(buf);
   const root = r.line().replace(/^R /, '');
   const results = [];
+  const sized = [];
   for (let i = 0; i < count; i++) {
     const [tag, a] = r.line().split(' ');
-    if (tag === 'F') results.push({ status: 'ok', bytes: r.bytes(sizeOf(a, r)) });
+    if (tag === 'F') { sized.push(results.length); results.push({ status: 'ok', size: sizeOf(a, r) }); }
     else if (tag === 'B') results.push({ status: 'too-large', size: sizeOf(a, r) });
     else if (tag === 'M') results.push({ status: 'missing' });
     else if (tag === 'X') results.push({ status: 'outside' });
     else if (tag === 'N') results.push({ status: blobs ? 'no-git' : 'not-file' });
     else throw r.bad();
+  }
+  if (blobs) {
+    for (const i of sized) {
+      const { size } = results[i];
+      if (sizeOf(r.line(), r) !== size) throw r.bad();
+      results[i] = { status: 'ok', bytes: r.bytes(size) };
+    }
+    if (!r.done()) throw r.bad();
+  } else {
+    const run = r.rest();
+    let at = 0;
+    for (const i of sized) {
+      const { size } = results[i];
+      results[i] = { status: 'ok', bytes: run.subarray(at, at + size) };
+      at += size;
+    }
+    if (at !== run.length) throw r.bad();
   }
   return { root, results };
 }

@@ -398,8 +398,8 @@ test('read-atlas L frame: a main checkout path with spaces and quotes is framed 
 // --- read-atlas: a constant process count, and the same bytes as the per-file read ---
 
 // The op with PATH = the shim dir only, so a tool outside the shim set fails the run.
-const runShimmed = (cwd, shim, args) => {
-  const r = spawnOp('/bin/sh', 'read-atlas', args, undefined, { cwd, env: { PATH: shim.dir, LC_ALL: 'C' } });
+const runShimmed = (cwd, shim, args, op = 'read-atlas') => {
+  const r = spawnOp('/bin/sh', op, args, undefined, { cwd, env: { PATH: shim.dir, LC_ALL: 'C' } });
   return { code: r.status, out: r.stdout, err: r.stderr.toString() };
 };
 
@@ -535,4 +535,157 @@ test('read-atlas: a layout directory linked outside the atlas is never batched; 
     { rel: 'views/v.json', x: true }, { rel: 'views/s.mmd', x: true },
   ];
   assert.equal(out.toString('latin1'), expectedReply(d, 'in-tree', entries, 1000).toString('latin1'));
+});
+
+// --- read-files / read-blobs: every header first, then the bytes; a constant process count ---
+
+const fileCountRepo = (t, n) => {
+  const d = mkTmp(t);
+  for (let i = 0; i < n; i++) write(d, `src/f${i}.js`, `// ${i}\n`);
+  return d;
+};
+
+// Invariant: the processes a read-files call spawns do not grow with its path count.
+test('read-files: processes per call do not grow with the path count', (t) => {
+  const small = fileCountRepo(t, 5);
+  const large = fileCountRepo(t, 50);
+  const shimSmall = makeShim(t);
+  const shimLarge = makeShim(t);
+  const paths = (n) => Array.from({ length: n }, (_, i) => `src/f${i}.js`);
+  assert.equal(runShimmed(small, shimSmall, ['1000', ...paths(5)], 'read-files').code, 0);
+  assert.equal(runShimmed(large, shimLarge, ['1000', ...paths(50)], 'read-files').code, 0);
+  assert.deepEqual(shimLarge.counts(), shimSmall.counts(), 'the same tools run the same number of times');
+  assert.ok(Object.values(shimSmall.counts()).reduce((a, b) => a + b, 0) <= 8, 'a handful of processes in all');
+});
+
+// Invariant: a read-blobs call spawns the same processes for 5 blobs as for 50.
+test('read-blobs: processes per call do not grow with the blob count', (t) => {
+  const mk = (n) => {
+    const d = fileCountRepo(t, n);
+    git(d, 'init', '-q');
+    commitAll(d);
+    return { d, ids: Array.from({ length: n }, (_, i) => git(d, 'rev-parse', `HEAD:src/f${i}.js`)) };
+  };
+  const small = mk(5);
+  const large = mk(50);
+  const shimSmall = makeShim(t);
+  const shimLarge = makeShim(t);
+  assert.equal(runShimmed(small.d, shimSmall, ['1000', ...small.ids], 'read-blobs').code, 0);
+  assert.equal(runShimmed(large.d, shimLarge, ['1000', ...large.ids], 'read-blobs').code, 0);
+  assert.deepEqual(shimLarge.counts(), shimSmall.counts(), 'the same tools run the same number of times');
+  assert.equal(shimSmall.counts().git, 2, 'one batch-check and one batch read');
+});
+
+// The read-files layout written out from the fixture, independent of ops.sh: R, one header per argument, then the F bytes in order.
+const filesReply = (root, entries) => Buffer.concat([
+  Buffer.from(`R ${root}\n${entries.map((e) => `${e.h}\n`).join('')}`),
+  ...entries.filter((e) => e.bytes).map((e) => e.bytes),
+]);
+
+// Invariant: every per-argument verdict, its confinement and its bytes survive the headers-first layout, in argument order and with duplicates.
+test('read-files: every per-argument verdict and every byte, headers first', (t) => {
+  const base = mkTmp(t);
+  const d = path.join(base, 'repo');
+  const max = 40;
+  const body = {
+    nul: Buffer.from([0x61, 0x00, 0x62, 0x00]),
+    crlf: Buffer.from('a\r\nb\r\n'),
+    nonl: Buffer.from('no newline'),
+    utf8: Buffer.from('é → ✓\n', 'utf8'),
+    atMax: Buffer.from('m'.repeat(max)),
+  };
+  write(d, 'real/a.txt', 'abc\n');
+  write(d, 'nul.bin', body.nul);
+  write(d, 'crlf.txt', body.crlf);
+  write(d, 'nonl.txt', body.nonl);
+  write(d, 'utf8.txt', body.utf8);
+  write(d, 'empty.txt', '');
+  write(d, 'at-max.txt', body.atMax);
+  write(d, 'over.txt', 'o'.repeat(max + 1));
+  write(d, 'with space.txt', 'sp\n');
+  write(d, 'dir/x', '');
+  write(d, '.git/config', 'x');
+  write(d, 'noperm.txt', 'hidden');
+  write(base, 'outside.js', 'secret');
+  fs.symlinkSync(path.join(d, 'real'), path.join(d, 'ldir'));
+  fs.symlinkSync(path.join(base, 'outside.js'), path.join(d, 'out.js'));
+  execFileSync('mkfifo', [path.join(d, 'pipe')]);
+  const unreadable = process.getuid?.() !== 0;
+  if (unreadable) fs.chmodSync(path.join(d, 'noperm.txt'), 0);
+  const e = (arg, h, bytes) => ({ arg, h, bytes });
+  const entries = [
+    e('ldir/a.txt', 'F 4', Buffer.from('abc\n')),
+    e('out.js', 'X'),
+    e('nope.js', 'M'),
+    e('nul.bin', 'F 4', body.nul),
+    e('.git/config', 'X'),
+    e('dir', 'N'),
+    e('pipe', 'N'),
+    e('crlf.txt', `F ${body.crlf.length}`, body.crlf),
+    e('over.txt', `B ${max + 1}`),
+    e('at-max.txt', `F ${max}`, body.atMax),
+    e('ldir/a.txt', 'F 4', Buffer.from('abc\n')),
+    e('nonl.txt', `F ${body.nonl.length}`, body.nonl),
+    e('with space.txt', 'F 3', Buffer.from('sp\n')),
+    e('-dash', 'M'),
+    e('empty.txt', 'F 0'),
+    e('utf8.txt', `F ${body.utf8.length}`, body.utf8),
+    e('../outside.js', 'X'),
+  ];
+  if (unreadable) entries.push(e('noperm.txt', 'N'));
+  const r = run(d, 'read-files', [String(max), ...entries.map((x) => x.arg)]);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(r.out, filesReply(d, entries.map((x) => ({ ...x, bytes: x.h.startsWith('F') && x.h !== 'F 0' ? x.bytes : undefined }))));
+  const parsed = parseFileFrames(r.out, entries.length);
+  assert.deepEqual(parsed.results.map((x) => x.status), entries.map((x) => ({ F: 'ok', X: 'outside', M: 'missing', N: 'not-file', B: 'too-large' })[x.h[0]]));
+  // The same bytes under dash and under bash as sh.
+  for (const shell of ['/bin/sh', '/bin/bash']) {
+    if (!fs.existsSync(shell)) continue;
+    const o = spawnOp(shell, 'read-files', [String(max), ...entries.map((x) => x.arg)], undefined, { cwd: d, env: { ...process.env, LC_ALL: 'C' } });
+    assert.deepEqual(o.stdout, r.out, shell);
+  }
+});
+
+// Invariant: a read the batch cannot frame (a resolved path holding a newline) is answered by the per-entry path with the same frames.
+test('read-files: a resolved path with a newline falls back and still frames correctly', (t) => {
+  const d = mkTmp(t);
+  write(d, 'a\nb.txt', 'odd\n');
+  write(d, 'plain.txt', 'ok\n');
+  fs.symlinkSync(path.join(d, 'a\nb.txt'), path.join(d, 'link'));
+  const r = run(d, 'read-files', ['100', 'plain.txt', 'link', 'gone', 'plain.txt']);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(r.out, filesReply(d, [
+    { h: 'F 3', bytes: Buffer.from('ok\n') }, { h: 'F 4', bytes: Buffer.from('odd\n') }, { h: 'M' }, { h: 'F 3', bytes: Buffer.from('ok\n') },
+  ]));
+});
+
+// Invariant: read-blobs lays out one header per argument, then each F blob as git's `<size>\n<bytes>\n` record, in order.
+test('read-blobs: headers first, then one size-prefixed record per F', (t) => {
+  const d = mkTmp(t);
+  write(d, 'f.txt', 'hello\nworld');
+  write(d, 'e.txt', '');
+  write(d, 'big.txt', 'x'.repeat(50));
+  git(d, 'init', '-q');
+  commitAll(d);
+  const f = git(d, 'rev-parse', 'HEAD:f.txt');
+  const e = git(d, 'rev-parse', 'HEAD:e.txt');
+  const big = git(d, 'rev-parse', 'HEAD:big.txt');
+  const tree = git(d, 'rev-parse', 'HEAD^{tree}');
+  const r = run(d, 'read-blobs', ['20', f, tree, big, 'nothex', f, '0'.repeat(40), e]);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(r.out, Buffer.from(`R ${d}\nF 11\nM\nB 50\nM\nF 11\nM\nF 0\n11\nhello\nworld\n11\nhello\nworld\n0\n\n`));
+});
+
+// Invariant: a reply whose byte run disagrees with its headers is refused, never misread.
+test('parseFileFrames: refuses bytes shorter or longer than the F sizes, and a blob record that disagrees with its header', () => {
+  const ok = Buffer.from('R /r\nF 3\nM\nF 2\nabcde');
+  assert.deepEqual(parseFileFrames(ok, 3).results.map((x) => x.bytes?.toString() ?? x.status), ['abc', 'missing', 'de']);
+  for (const bad of ['R /r\nF 3\nM\nF 2\nabcd', 'R /r\nF 3\nM\nF 2\nabcdef']) {
+    assert.throws(() => parseFileFrames(Buffer.from(bad), 3), { code: 'INTERNAL' });
+  }
+  const blobs = (tail) => Buffer.from(`R /r\nF 3\nB 9\n${tail}`);
+  assert.equal(parseFileFrames(blobs('3\nabc\n'), 2, { blobs: true }).results[0].bytes.toString(), 'abc');
+  for (const bad of ['4\nabc\n', '3\nabcd\n', '3\nabc', '3\nabc\nextra']) {
+    assert.throws(() => parseFileFrames(blobs(bad), 2, { blobs: true }), { code: 'INTERNAL' }, JSON.stringify(bad));
+  }
 });
