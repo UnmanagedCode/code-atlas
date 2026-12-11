@@ -122,6 +122,8 @@ The helper every project-tree operation runs on the target System (`src/store/op
 | `read-blobs` | `<max bytes> <blob id>…` | `R <root>`, then per argument in order: `F <size>\n<bytes>\n` \| `B <size>` (over max) \| `M` (not a full lowercase hex id, absent, or not a blob) \| `N` (no git) |
 
 - Each file is copied to a temp file before framing, so its size and bytes are one snapshot.
+- **`read-atlas` process count:** constant on the regular path. Regular layout files (neither the file nor its `elements/`/`views/` directory is a link) are copied with one `mkdir`, at most three `cp`, sized with one `wc -c` and emitted with one `cat`. Links and non-regular entries go through the per-entry path (`emit_atlas_file`) at their own position. A failed batch step (`cp`, `wc`, `mkdir`, an unreadable or unparsable size list, `cat` failing to start) falls back to the per-entry path for the whole read; a `cat` that fails after starting exits 64 (`STORE_FAILED`), as its output may be partial. The bytes are identical either way.
+- **Tools on the target:** POSIX `sh` (dash, or bash as `sh` in Git for Windows) and its builtins; `realpath -e` (GNU coreutils only: macOS's `realpath` has no `-e`); `cat`, `wc -c`, `cp -- src… dir/`, `mkdir` with several operands, `mktemp`, `rm`, `chmod`, `mv`, `head`, `uname`; `git` optionally. POSIX flags only: no `cp --parents`, `stat`, `find -printf` or `xargs`.
 - **Exit codes** map through `EXIT_REFUSALS` (`src/store/opsScript.js`); 64 is a usage error; 70 is the script arriving short (the bootstrap), reported as `STORE_FAILED` with the stderr line.
 - **Confinement:**
   - the checkout root is `pwd -P`; a root of `/` is refused;
