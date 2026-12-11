@@ -89,3 +89,33 @@ describe('render mode', () => {
     expect(latest.chrome).toBe(true);
   });
 });
+
+// Invariant: a snapshot page requests only the shown atlas's read and view; without `snapshot` the live page still lists atlases and checks.
+describe('snapshot mode', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const frame = () => waitFor(() => expect(document.querySelector('iframe')).not.toBeNull());
+  const requested = async (search: string, ready: () => Promise<unknown> = () => screen.findByRole('button', { name: /drawn/ })) => {
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', fakeFetch({ requests }));
+    history.replaceState(null, '', search);
+    render(<App store={new AtlasStore()} />);
+    await ready();
+    await new Promise((r) => setTimeout(r, 50));
+    return requests.map((r) => r.split('?')[0]).sort();
+  };
+
+  it('a render page requests the atlas read and the view, nothing else', async () => {
+    expect(await requested('/?project=shop&view=flow&render=1&snapshot=1')).toEqual(['/api/atlas', '/api/view']);
+  });
+
+  // Invariant: a canvas page (snapshot without render, the page chrome kept) loads no more data than a diagram page; its document is the iframe's, not a fetch.
+  it('a canvas page, snapshot without render mode, requests the same', async () => {
+    expect(await requested('/?project=shop&view=board&snapshot=1', frame)).toEqual(['/api/atlas', '/api/view']);
+    expect(document.querySelector('iframe')?.getAttribute('src')).toBe('canvas?project=shop&view=board');
+  });
+
+  it('without snapshot the page still lists atlases, probes and checks', async () => {
+    const paths = await requested('/?project=shop&view=flow');
+    expect(paths).toEqual(expect.arrayContaining(['/api/atlases', '/api/check', '/api/view', '/api/atlas']));
+  });
+});

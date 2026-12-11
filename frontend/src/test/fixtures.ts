@@ -51,6 +51,15 @@ export const SHOP_REARRANGED: ViewReply = {
   status: { ...SHOP_FLOW.status, status: 'unverified', rearranged: true, verifiedAt: { commit: null, at: '2026-01-02T03:04:05.000Z' }, commitReachable: null, elements: [], anchors: [] },
 };
 
+/** The shop's `board` view: a canvas (its HTML is served by the backend's `/canvas` route, not by `api/view`). */
+export const SHOP_CANVAS_VIEW: ViewReply = {
+  atlas: SHOP.atlas,
+  view: { id: 'board', title: 'Board', tier: 'canvas' },
+  source: '<p>board</p>',
+  elements: [],
+  status: { id: 'board', status: 'ok', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], anchors: [], problems: [] },
+};
+
 export const BILLING: AtlasReply = { atlas: info('billing', 'absent'), elements: [], views: [], problems: [] };
 
 /** The shop's `map` view: api → db, plus an unconnected queue. */
@@ -62,16 +71,18 @@ export const SHOP_MAP_VIEW: ViewReply = {
   status: { id: 'map', status: 'ok', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], anchors: [], problems: [] },
 };
 
-/** A fetch that answers the REST routes from the fixtures; with `listPending`, `api/atlases` never answers. */
-export function fakeFetch({ listPending = false }: { listPending?: boolean } = {}): typeof fetch {
+/** A fetch that answers the REST routes from the fixtures; with `listPending`, `api/atlases` never answers; `requests` collects each request's path and query. */
+export function fakeFetch({ listPending = false, requests }: { listPending?: boolean; requests?: string[] } = {}): typeof fetch {
   return (async (input: RequestInfo | URL) => {
     const url = new URL(String(input), 'http://x/');
+    requests?.push(`${url.pathname}${url.search}`);
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
     const project = url.searchParams.get('project');
     if (url.pathname === '/api/atlases') return listPending ? new Promise<Response>(() => {}) : json(ATLASES);
     if (url.pathname === '/api/view' && url.searchParams.get('view') === 'map') return json(SHOP_MAP_VIEW);
     if (url.pathname === '/api/atlas') return json(project === 'billing' ? BILLING : SHOP);
     if (url.pathname === '/api/check') return json(SHOP_CHECK);
+    if (url.pathname === '/api/view' && url.searchParams.get('view') === 'board') return json(SHOP_CANVAS_VIEW);
     if (url.pathname === '/api/view' && url.searchParams.get('view') === 'flow') return json(SHOP_FLOW);
     if (url.pathname === '/api/view' && url.searchParams.get('view') === 'moved') return json(SHOP_REARRANGED);
     return json({ error: 'not found', code: 'VIEW_UNKNOWN' }, 404);

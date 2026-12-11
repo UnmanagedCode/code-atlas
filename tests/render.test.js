@@ -76,6 +76,90 @@ test('map, flow and sketch captures carry render=1; a canvas capture does not, a
   assert.deepEqual(calls.at(-1).viewport, { width: 3440, height: 1440 });
 });
 
+// Invariant: every capture carries snapshot=1 (the page loads only the render's own read), for every tier; render=1 stays diagram-only.
+test('every capture URL carries snapshot=1, canvas included', async (t) => {
+  const { render, calls } = await setup(t);
+  for (const view of ['sk', 'main', 'steps', 'board']) {
+    await render({ view });
+    assert.equal(new URL(calls.at(-1).url).searchParams.get('snapshot'), '1', view);
+  }
+});
+
+/**
+ * A fake capture that plays the page: it requests what the viewer requests (the shown atlas's read and view, a canvas's document,
+ * and what the live viewer would also ask: the atlas list, a check, another worktree's read) through `respond`, as the browser
+ * context's routes do. `seen` maps each request to its answer (null: aborted); `execs` and `projects` count the backend's reads
+ * between the capture's start and end.
+ */
+function playPage(app, seen) {
+  return async (a) => {
+    const execBefore = app.fake.state.execCalls.length;
+    const projectsBefore = app.fake.state.projectsRequests;
+    const u = new URL(a.url);
+    const target = new URLSearchParams([...u.searchParams].filter(([k]) => ['project', 'worktree', 'atlas'].includes(k)));
+    const view = u.searchParams.get('view');
+    const asks = [`/api/atlas?${target}`, `/api/view?${target}&view=${view}`, `/api/atlases`, `/api/check?${target}`, `/api/atlas?project=app&worktree=other`, `/api/view?${target}&view=other`, `/canvas?${target}&view=${view}`];
+    for (const ask of asks) seen[ask] = a.respond(`${u.origin}${ask}`);
+    seen.pageReads = app.fake.state.execCalls.length - execBefore;
+    seen.pageProjects = app.fake.state.projectsRequests - projectsBefore;
+    return SHOT;
+  };
+}
+
+async function setupPlayed(t) {
+  const seen = {};
+  const repo = makeRepo(t);
+  const app = await startApp(t, { projects: { app: { dir: repo } }, dataDir: mkTmp(t), capture: (a) => playPage(app, seen)(a) });
+  const caller = { project: 'app' };
+  await app.call('put_elements', { elements: [{ id: 'api', kind: 'module', name: 'API' }] }, { caller });
+  await app.call('put_view', { view: SKETCH, source: 'flowchart LR\n  A --> B\n' }, { caller });
+  await app.call('put_view', { view: CANVAS, source: '<p>board</p>' }, { caller });
+  const reads = () => app.fake.state.execCalls.filter((c) => c.argv[5] === 'read-atlas').length;
+  return { app, seen, reads, render: (view) => app.call('render_view', { view }, { caller }) };
+}
+
+// Invariant: a render reads its atlas once, however many requests its page makes, and the page's own requests read nothing.
+test('a render reads its atlas once, whatever the page asks for', async (t) => {
+  const { render, seen, reads } = await setupPlayed(t);
+  for (const view of ['sk', 'board']) {
+    const before = reads();
+    assert.equal((await render(view)).structured?.view, view);
+    assert.equal(reads() - before, 1, `${view}: one read-atlas for the whole render`);
+    assert.equal(seen.pageReads, 0, `${view}: the page's requests ran no exec`);
+    assert.equal(seen.pageProjects, 0, `${view}: the page's requests listed no projects`);
+  }
+});
+
+// Invariant: the snapshot answers exactly what the live routes answer: one implementation, no drift.
+test('the snapshot answers what the live routes answer', async (t) => {
+  const { app, render, seen } = await setupPlayed(t);
+  await render('sk');
+  const live = async (p) => app.raw('GET', p);
+  const atlas = await live('/api/atlas?project=app');
+  const view = await live('/api/view?project=app&view=sk');
+  const fromSnap = (ask) => JSON.parse(seen[ask].body);
+  assert.deepEqual(fromSnap('/api/atlas?project=app'), atlas.body);
+  assert.deepEqual(fromSnap('/api/view?project=app&view=sk'), view.body);
+  assert.equal(seen['/api/atlas?project=app'].headers['content-type'], atlas.headers.get('content-type'));
+  await render('board');
+  const canvas = await live('/canvas?project=app&view=board');
+  const snap = seen['/canvas?project=app&view=board'];
+  assert.equal(snap.status, canvas.status);
+  assert.equal(snap.body, canvas.body);
+  assert.equal(snap.headers['content-security-policy'], canvas.headers.get('content-security-policy'));
+});
+
+// Invariant: a request outside the snapshot is refused (null → aborted), never answered by a fresh read.
+test('requests outside the snapshot are refused, not read', async (t) => {
+  const { render, seen } = await setupPlayed(t);
+  await render('sk');
+  for (const ask of ['/api/atlases', '/api/check?project=app', '/api/atlas?project=app&worktree=other', '/api/view?project=app&view=other', '/canvas?project=app&view=sk']) {
+    assert.equal(seen[ask], null, ask);
+  }
+  assert.notEqual(seen['/api/atlas?project=app'], null);
+  assert.notEqual(seen['/api/view?project=app&view=sk'], null);
+});
+
 test('the text reply warns below RENDER_MIN_SCALE and not at or above it', async (t) => {
   let scale = 0.6;
   const { render } = await setup(t, { shot: () => ({ ...SHOT, scale }) });

@@ -39,8 +39,8 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
   const [drawer, setDrawer] = useState(false);
   const [rechecking, setRechecking] = useState(false);
 
-  useEffect(() => { void store.loadAtlases(); }, [store]);
-  useEffect(() => { if (target) store.select(target); }, [tk]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!route.snapshot) void store.loadAtlases(); }, [store]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (target) store.select(target, { check: !route.snapshot }); }, [tk]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (target && route.view) store.ensureView(target, route.view); }, [tk, route.view]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => installHost({
     current: () => {

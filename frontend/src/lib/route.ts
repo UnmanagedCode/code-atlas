@@ -1,5 +1,5 @@
 // The viewer's state is its own query string (docs/protocol.md → Deep links): `atlas=cross` | `project` [+ `worktree`],
-// then `view`, then the drill `trail` (one param per ancestor), then `el`, then `focus`, then `render`. Written with pushState (cc's bridge demotes it to replaceState); read on load and on popstate,
+// then `view`, then the drill `trail` (one param per ancestor), then `el`, then `focus`, then `render`, then `snapshot`. Written with pushState (cc's bridge demotes it to replaceState); read on load and on popstate,
 // which is how cc's `navigate` arrives. The hash is never touched.
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Target } from './types';
@@ -11,8 +11,9 @@ export interface Step { atlas: string; view: string }
  * `focus`: the map shows only `el` and its neighbours; it is meaningful (and kept) only with `el`.
  * `trail`: the drill ancestors of `view`, root first; unique, never containing the current view, kept only with `view`.
  * `render`: headless render mode (`render=1`, set only by render_view): the page draws the view's stage alone; kept only with `view`.
+ * `snapshot`: (`snapshot=1`, set only by render_view): the page's data is the render's own read, so it loads only the shown atlas's read and view (no atlas list, probes or check); kept only with `view`.
  */
-export interface Route { atlas?: 'cross'; project?: string; worktree?: string; view?: string; trail?: Step[]; el?: string; focus?: true; render?: true }
+export interface Route { atlas?: 'cross'; project?: string; worktree?: string; view?: string; trail?: Step[]; el?: string; focus?: true; render?: true; snapshot?: true }
 
 const val = (p: URLSearchParams, k: string) => {
   const v = p.get(k);
@@ -68,6 +69,7 @@ export function parseRoute(search: string): Route {
   if (el && (r.atlas || r.project)) r.el = el;
   if (r.el && p.get('focus') === '1') r.focus = true;
   if (r.view && p.get('render') === '1') r.render = true;
+  if (r.view && p.get('snapshot') === '1') r.snapshot = true;
   return r;
 }
 
@@ -88,6 +90,7 @@ export function buildSearch(r: Route): string {
     if (r.el) p.set('el', r.el);
     if (r.el && r.focus) p.set('focus', '1');
     if (r.view && r.render) p.set('render', '1');
+    if (r.view && r.snapshot) p.set('snapshot', '1');
   }
   const s = p.toString();
   return s ? `?${s}` : '';

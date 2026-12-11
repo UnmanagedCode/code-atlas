@@ -29,6 +29,16 @@ describe('route', () => {
     expect(buildSearch({ project: 'p', render: true })).toBe('?project=p');
   });
 
+  // Invariant: snapshot mode is URL state named only by `snapshot=1`.
+  it('snapshot=1 is snapshot mode, kept only with a view, and round-trips', () => {
+    expect(parseRoute('?project=p&view=v&snapshot=1').snapshot).toBe(true);
+    expect(parseRoute('?project=p&view=v&snapshot=0').snapshot).toBeUndefined();
+    expect(parseRoute('?project=p&snapshot=1').snapshot).toBeUndefined();
+    const s = '?project=p&view=v&render=1&snapshot=1';
+    expect(buildSearch(parseRoute(s))).toBe(s);
+    expect(buildSearch({ project: 'p', snapshot: true })).toBe('?project=p');
+  });
+
   it('percent-encodes values', () => {
     const s = buildSearch({ project: 'a b&c', view: 'v' });
     expect(s).toBe('?project=a+b%26c&view=v');
