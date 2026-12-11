@@ -15,6 +15,7 @@
       }
     }
   ],
+  "claudePlugin": "claude",
   "backend": {
     "start": "node server.js",
     "healthPath": "/api/health"

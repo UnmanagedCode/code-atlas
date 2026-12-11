@@ -14,20 +14,16 @@ const fragment = read(entry.file);
 const scaffold = read(entry.scaffold.file);
 const toolNames = manifest.mcp.tools.map((t) => t.name);
 
-// A port of cc's splitSkillPart (shared/skillPart.ts): the inline part is above the marker, the skill body below.
-const MARKER_START = /^<!-- cc:skill(?=[ :]|-->)/;
-const MARKER = /^<!-- cc:skill(?::(\S*))?(?: (.*?))? ?-->$/;
-function split(text) {
-  const lines = text.split('\n');
-  const at = lines.flatMap((l, i) => (MARKER_START.test(l) ? [i] : []));
-  assert.equal(at.length, 1, 'exactly one skill marker');
-  const m = MARKER.exec(lines[at[0]]);
-  assert.ok(m, 'well-formed marker');
-  assert.equal(m[1], undefined, 'unnamed marker');
-  return { description: m[2], inline: lines.slice(0, at[0]).join('\n'), skill: lines.slice(at[0] + 1).join('\n') };
-}
-const parts = split(fragment);
-const all = [fragment, scaffold].join('\n');
+const pluginRoot = manifest.claudePlugin;
+const SKILL_DIR = 'author-atlas';
+const skillFile = `${pluginRoot}/skills/${SKILL_DIR}/SKILL.md`;
+const pluginJson = JSON.parse(read(`${pluginRoot}/.claude-plugin/plugin.json`));
+const skillText = read(skillFile);
+const FRONT = /^---\nname: ([a-z0-9-]+)\ndescription: (.+)\n---\n/;
+const front = FRONT.exec(skillText);
+const skill = { name: front?.[1], description: front?.[2], body: skillText.slice(front?.[0].length ?? 0) };
+const skillName = `${pluginJson.name}:${skill.name}`;
+const all = [fragment, scaffold, skillText].join('\n');
 
 test('every code-atlas__<name> in the convention text is a manifest tool', () => {
   const used = [...all.matchAll(/code-atlas__(\w+)/g)].map((m) => m[1]);
@@ -43,27 +39,44 @@ test('the text names every tool of the core loop: read, write, check', () => {
   for (const name of ['read_atlas', 'put_elements', 'put_view', 'check']) assert.ok(all.includes(`code-atlas__${name}`), name);
 });
 
-test('the fragment has one well-formed unnamed marker, a one-clause description and a body', () => {
-  assert.match(parts.description, /^Use when [^.;]+\.$/);
-  assert.ok(parts.skill.trim().length > 0);
+test('the skill has the frontmatter Claude Code reads, a one-clause description and a body', () => {
+  assert.ok(front, 'frontmatter matched');
+  assert.equal(skill.name, SKILL_DIR);
+  assert.match(skill.description, /^Use when [^.;]+\.$/);
+  assert.ok(skill.body.trim().length > 0);
 });
 
-test('the inline part names the skill cc delivers for this plugin and slug', () => {
-  assert.ok(parts.inline.includes(`cc-project-${manifest.id}:${entry.slug}`));
+test('the Claude Code plugin root is tracked and named for the manifest id', () => {
+  assert.ok(!path.isAbsolute(pluginRoot) && !pluginRoot.split('/').includes('..'), 'a relative root with no ..');
+  for (const f of [skillFile, `${pluginRoot}/.claude-plugin/plugin.json`]) {
+    assert.doesNotThrow(() => execFileSync('git', ['ls-files', '--error-unmatch', f], { cwd: ROOT, stdio: 'ignore' }), `${f} is tracked`);
+  }
+  assert.equal(pluginJson.name, manifest.id);
 });
 
-test('the check rule is inline; the procedure is in the skill only', () => {
-  assert.ok(parts.inline.includes('code-atlas__check'));
-  for (const s of ['changed', 'missing', 'ambiguous', 'invalid']) assert.ok(parts.inline.includes(s), s);
-  for (const s of ['stamp: true', 'atlas.shared']) {
-    assert.ok(parts.skill.includes(s), `skill: ${s}`);
-    assert.ok(!parts.inline.includes(s), `inline: ${s}`);
+test('the fragment carries no skill marker, so cc delivers no convention-scoped duplicate', () => {
+  assert.doesNotMatch(fragment, /^<!-- cc:skill/m);
+});
+
+test('the fragment and the scaffold name the always-on skill', () => {
+  for (const text of [fragment, scaffold]) {
+    assert.ok(text.includes(skillName), skillName);
+    assert.ok(!text.includes('cc-project-'));
   }
 });
 
-test('no non-empty line sits in both parts', () => {
-  const inline = new Set(parts.inline.split('\n').map((l) => l.trim()).filter(Boolean));
-  for (const l of parts.skill.split('\n').map((l) => l.trim()).filter(Boolean)) assert.ok(!inline.has(l), l);
+test('the check rule is in the fragment; the procedure is in the skill only', () => {
+  assert.ok(fragment.includes('code-atlas__check'));
+  for (const s of ['changed', 'missing', 'ambiguous', 'invalid']) assert.ok(fragment.includes(s), s);
+  for (const s of ['stamp: true', 'atlas.shared']) {
+    assert.ok(skill.body.includes(s), `skill: ${s}`);
+    assert.ok(!fragment.includes(s), `inline: ${s}`);
+  }
+});
+
+test('no non-empty line sits in both the fragment and the skill', () => {
+  const inline = new Set(fragment.split('\n').map((l) => l.trim()).filter(Boolean));
+  for (const l of skill.body.split('\n').map((l) => l.trim()).filter(Boolean)) assert.ok(!inline.has(l), l);
 });
 
 test('the statuses the text acts on are the ones the tools report', () => {
@@ -74,7 +87,7 @@ test('the statuses the text acts on are the ones the tools report', () => {
 });
 
 test('the shared-write rule keys on a field every tool reports, and the text shells out to no git check', () => {
-  const field = /`atlas\.(\w+)`/.exec(parts.skill)?.[1];
+  const field = /`atlas\.(\w+)`/.exec(skill.body)?.[1];
   assert.equal(field, 'shared');
   for (const tool of manifest.mcp.tools) assert.ok(field in tool.outputSchema.properties.atlas.properties, `${tool.name} reports atlas.${field}`);
   assert.ok(!/check-ignore/.test(fragment), 'the tool computes the link state, not the worker');
@@ -93,7 +106,7 @@ test('the scaffold carries no link logic of its own', () => {
 });
 
 test('the text names no path into this repo and no path:line', () => {
-  for (const text of [fragment, scaffold]) {
+  for (const text of [fragment, scaffold, skillText]) {
     assert.ok(!/(^|[\s(`])(docs|src|tests)\//m.test(text));
     assert.ok(!/\S\.\w+:\d+/.test(text));
   }
@@ -118,11 +131,11 @@ test('the scaffold\'s hook wrapper cds to CC_WORKTREE_PATH, defaulting to the cu
 });
 
 test('every cc.code_atlas.<tool> the skill calls is a manifest tool', () => {
-  const used = [...parts.skill.matchAll(/cc\.code_atlas\.(\w+)/g)].map((m) => m[1]);
+  const used = [...skill.body.matchAll(/cc\.code_atlas\.(\w+)/g)].map((m) => m[1]);
   assert.ok(used.length > 0);
   for (const name of used) assert.ok(toolNames.includes(name), `unknown tool ${name}`);
 });
 
 test('the skill no longer carries an unstamped helper', () => {
-  assert.doesNotMatch(parts.skill, /const unstamped|unstamped\(|const STAMP/);
+  assert.doesNotMatch(skill.body, /const unstamped|unstamped\(|const STAMP/);
 });

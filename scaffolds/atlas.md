@@ -1,6 +1,6 @@
 # Set up the code atlas
 
-Set up this project's code atlas: elements anchored to code and views of them, which every worker keeps current through the `code-atlas__*` tools.
+Set up this project's code atlas: elements anchored to code and views of them, written through the `code-atlas__*` tools and, in a project with the Code Atlas convention, kept current by every worker.
 
 Call `code-atlas__read_atlas` first. If its `atlas.mode` is not `absent`, the project already has an atlas: keep its mode and go to step 3 only if it holds no views.
 
@@ -28,7 +28,7 @@ The main checkout is the first path `git worktree list` prints. The `code-conduc
 
 ## 3. Seed
 
-Invoke the `cc-project-code-atlas:atlas` skill, then write:
+Invoke the `code-atlas:author-atlas` skill, then write:
 
 - one `map` view of the project's top-level components and the external systems it talks to, each an element anchored to the code that implements it;
 - a `flow` for the project's main request or job path, if it has one.
