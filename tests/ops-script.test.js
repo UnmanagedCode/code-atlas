@@ -605,11 +605,14 @@ test('read-files: every per-argument verdict and every byte, headers first', (t)
   write(d, 'with space.txt', 'sp\n');
   write(d, 'dir/x', '');
   write(d, '.git/config', 'x');
+  write(d, '.git/objects/x', 'x');
   write(d, 'noperm.txt', 'hidden');
   write(base, 'outside.js', 'secret');
   fs.symlinkSync(path.join(d, 'real'), path.join(d, 'ldir'));
   fs.symlinkSync(path.join(base, 'outside.js'), path.join(d, 'out.js'));
   execFileSync('mkfifo', [path.join(d, 'pipe')]);
+  fs.mkdirSync(path.join(base, 'outdir'));
+  fs.symlinkSync(path.join(base, 'outdir'), path.join(d, 'outdirlink'));
   const unreadable = process.getuid?.() !== 0;
   if (unreadable) fs.chmodSync(path.join(d, 'noperm.txt'), 0);
   const e = (arg, h, bytes) => ({ arg, h, bytes });
@@ -631,6 +634,10 @@ test('read-files: every per-argument verdict and every byte, headers first', (t)
     e('empty.txt', 'F 0'),
     e('utf8.txt', `F ${body.utf8.length}`, body.utf8),
     e('../outside.js', 'X'),
+    // Outside the root or in .git wins over not-a-regular-file: X, never N.
+    e('.git/objects', 'X'),
+    e('..', 'X'),
+    e('outdirlink', 'X'),
   ];
   if (unreadable) entries.push(e('noperm.txt', 'N'));
   const r = run(d, 'read-files', [String(max), ...entries.map((x) => x.arg)]);
@@ -688,4 +695,56 @@ test('parseFileFrames: refuses bytes shorter or longer than the F sizes, and a b
   for (const bad of ['4\nabc\n', '3\nabcd\n', '3\nabc', '3\nabc\nextra']) {
     assert.throws(() => parseFileFrames(blobs(bad), 2, { blobs: true }), { code: 'INTERNAL' }, JSON.stringify(bad));
   }
+});
+
+// A shim for one tool that replaces its wrapper in a makeShim dir; `body` is the sh text, `REAL` the real binary's path.
+const overrideShim = (shim, tool, body) => {
+  const real = execFileSync('sh', ['-c', `command -v ${tool}`]).toString().trim();
+  fs.writeFileSync(path.join(shim.dir, tool), `#!/bin/sh\n${body.replaceAll('REAL', `'${real}'`)}`, { mode: 0o755 });
+};
+
+// Invariant: a file that changes between the two sizings never frames wrongly, even when the total stays the same.
+test('read-files: sizes that change between the two sizings fall back to correct frames', (t) => {
+  const d = mkTmp(t);
+  write(d, 'a.txt', 'AAAA');
+  write(d, 'b.txt', 'BBBB');
+  const shim = makeShim(t);
+  const first = path.join(shim.dir, 'wc-first');
+  // The first sizing reports the files as they were (3 and 5 bytes); every later wc runs for real. The files now hold 4 and 4: same sum.
+  overrideShim(shim, 'wc', `if [ ! -e '${first}' ]; then : > '${first}'; printf '3 a\\n5 b\\n8 total\\n'; exit 0; fi\nexec REAL "$@"\n`);
+  const r = runShimmed(d, shim, ['100', 'a.txt', 'b.txt'], 'read-files');
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(r.out, filesReply(d, [{ h: 'F 4', bytes: Buffer.from('AAAA') }, { h: 'F 4', bytes: Buffer.from('BBBB') }]));
+});
+
+// Invariant: a blob git found but can no longer read is `M`, as before; its neighbours keep their bytes; a real git failure still exits 64.
+test('read-blobs: a blob that vanishes between the check and the read is M', (t) => {
+  const d = mkTmp(t);
+  write(d, 'a.txt', 'one');
+  write(d, 'b.txt', 'two22');
+  write(d, 'c.txt', 'three');
+  git(d, 'init', '-q');
+  commitAll(d);
+  const [a, b, c] = ['a', 'b', 'c'].map((n) => git(d, 'rev-parse', `HEAD:${n}.txt`));
+  const shim = makeShim(t);
+  // --batch answers `<id> missing` (and exits 0, as git does) for b, and for real otherwise, one id at a time.
+  const answer = (id) => `if [ "$id" = ${b} ]; then printf '%s missing\\n' "$id"; else printf '%s\\n' "$id" | REAL cat-file --batch='%(objectsize)'; fi`;
+  overrideShim(shim, 'git', `case "$*" in *--batch=*) while read -r id; do ${answer()}; done; exit 0 ;; esac\nexec REAL "$@"\n`);
+  const r = runShimmed(d, shim, ['100', a, b, c, b], 'read-blobs');
+  assert.equal(r.code, 0, r.err);
+  const parsed = parseFileFrames(r.out, 4, { blobs: true, ids: [a, b, c, b] });
+  assert.deepEqual(parsed.results.map((x) => x.bytes?.toString() ?? x.status), ['one', 'missing', 'three', 'missing']);
+  const failing = makeShim(t);
+  overrideShim(failing, 'git', 'case "$*" in *--batch=*) exit 128 ;; esac\nexec REAL "$@"\n');
+  assert.equal(runShimmed(d, failing, ['100', a], 'read-blobs').code, 64);
+});
+
+// Invariant: a reply with more or fewer headers than arguments is refused, never misparsed.
+test('parseFileFrames: refuses a header count that disagrees with the argument count, both ways', () => {
+  for (const blobs of [false, true]) {
+    assert.throws(() => parseFileFrames(Buffer.from('R /r\nM\nM\n'), 3, { blobs }), { code: 'INTERNAL' }, `fewer headers (blobs ${blobs})`);
+    assert.throws(() => parseFileFrames(Buffer.from('R /r\nM\nM\nM\n'), 2, { blobs }), { code: 'INTERNAL' }, `more headers (blobs ${blobs})`);
+  }
+  assert.throws(() => parseFileFrames(Buffer.from('R /r\nF 2\nM\nab'), 3), { code: 'INTERNAL' });
+  assert.throws(() => parseFileFrames(Buffer.from('R /r\nF 2\nM\nM\nab'), 2), { code: 'INTERNAL' });
 });

@@ -107,9 +107,10 @@ export function parseAtlasFrames(buf) {
  * `{status: 'ok', bytes}` | `{status: 'too-large', size}` | `{status: 'missing' | 'outside' | 'not-file'}`.
  * The layout is headers first: `R`, one header per path, then the bytes of every `F` concatenated, with nothing after them.
  * `read-blobs` parses the same with `blobs`: `N` then means no git (`no-git`), `X` does not occur, and each `F`'s bytes are a
- * `<size>\n<bytes>\n` record. A byte run that disagrees with the headers is a malformed frame.
+ * `<size>\n<bytes>\n` record, or `<id> missing` (no bytes) for a blob gone since the check, which `ids` (the arguments, in order) lets it recognise.
+ * A byte run that disagrees with the headers is a malformed frame.
  */
-export function parseFileFrames(buf, count, { blobs = false } = {}) {
+export function parseFileFrames(buf, count, { blobs = false, ids = [] } = {}) {
   const r = reader(buf);
   const root = r.line().replace(/^R /, '');
   const results = [];
@@ -126,7 +127,10 @@ export function parseFileFrames(buf, count, { blobs = false } = {}) {
   if (blobs) {
     for (const i of sized) {
       const { size } = results[i];
-      if (sizeOf(r.line(), r) !== size) throw r.bad();
+      const head = r.line();
+      // A blob found by the check but gone at the read: git answers `<id> missing` with no bytes.
+      if (ids[i] !== undefined && head === `${ids[i]} missing`) { results[i] = { status: 'missing' }; continue; }
+      if (sizeOf(head, r) !== size) throw r.bad();
       results[i] = { status: 'ok', bytes: r.bytes(size) };
     }
     if (!r.done()) throw r.bad();
