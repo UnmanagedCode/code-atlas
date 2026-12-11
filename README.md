@@ -9,6 +9,7 @@ A code-conductor (cc) plugin where agents describe a codebase as architecture vi
 - Agents call `code-atlas__put_elements` / `put_view` to describe what they built, and `code-atlas__check` (with `stamp: true`) to record that the views match the code.
 - Each element's anchors name code by path and qualified symbol (`src/api.js#Store.get`). `check` re-resolves them with tree-sitter and reports `changed`, `missing` or `ambiguous` when the description has drifted.
 - Projects can opt in to the **Code Atlas** convention, under which every worker keeps the atlas current ([docs/features.md](docs/features.md#project-convention)).
+- Every cc session gets the `code-atlas:author-atlas` skill (`claude/`), so any project can have a one-off atlas without the convention ([docs/features.md](docs/features.md#project-convention)).
 - An atlas lives in a project checkout (`.atlas/`, so it travels with the branch) or in one cross-project atlas.
 - Humans browse every atlas on the **Code Atlas** page in cc: maps, flows, sketches and canvases in one look, stale badges, drill-down and links into the code ([docs/features.md → The viewer page](docs/features.md#the-viewer-page-for-humans)).
 
