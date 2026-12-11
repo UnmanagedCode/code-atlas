@@ -445,6 +445,8 @@ test('read-atlas: output equals the frame contract byte for byte, links and spec
     'elements/e-utf8.json': Buffer.from('{"id":"é → ✓"}\n', 'utf8'),
     'elements/f-big.json': Buffer.from('x'.repeat(64)),
     'elements/h-tail.json': Buffer.from('{"id":"h"}\n'),
+    'elements/i-max.json': Buffer.from('m'.repeat(40)),
+    'elements/i-over.json': Buffer.from('o'.repeat(41)),
     'views/v.json': Buffer.from('{}'),
     'views/s.mmd': Buffer.from('flowchart LR\n  A\n'),
     'views/c.html': Buffer.from('<p>hi</p>\n'),
@@ -463,6 +465,7 @@ test('read-atlas: output equals the frame contract byte for byte, links and spec
     'atlas.json',
     'elements/a-empty.json', 'elements/b-nonl.json', 'elements/c-crlf.json', 'elements/d-nul.json', 'elements/e-utf8.json',
     'elements/f-big.json', 'elements/g-inlink.json', 'elements/g-leak.json', 'elements/h-tail.json',
+    'elements/i-max.json', 'elements/i-over.json',
     'views/v.json', 'views/s.mmd', 'views/c.html',
   ];
   const entries = rels.map((rel) => {
@@ -512,4 +515,24 @@ test('read-atlas: a failing batch step falls back to the per-file path with the 
     const got = run(d, 'read-atlas', ['1000']).out.toString('latin1');
     assert.equal(got, expectedReply(d, 'in-tree', entries.map((e) => (e.rel === 'elements/e1.json' ? { rel: e.rel, x: true } : e)), 1000).toString('latin1'));
   }
+});
+
+test('read-atlas: a layout directory linked outside the atlas is never batched; each entry reads X', (t) => {
+  const base = mkTmp(t);
+  const d = path.join(base, 'repo');
+  write(d, '.atlas/atlas.json', '{"atlas":1}\n');
+  write(base, 'outside/elements/a.json', 'TOP-SECRET');
+  write(base, 'outside/elements/b.json', 'TOP-SECRET');
+  write(base, 'outside/views/v.json', 'TOP-SECRET');
+  write(base, 'outside/views/s.mmd', 'TOP-SECRET');
+  fs.symlinkSync(path.join(base, 'outside/elements'), path.join(d, '.atlas/elements'));
+  fs.symlinkSync(path.join(base, 'outside/views'), path.join(d, '.atlas/views'));
+  const out = run(d, 'read-atlas', ['1000']).out;
+  assert.ok(!out.toString().includes('TOP-SECRET'), 'no byte from outside the atlas is emitted');
+  const entries = [
+    { rel: 'atlas.json', bytes: Buffer.from('{"atlas":1}\n') },
+    { rel: 'elements/a.json', x: true }, { rel: 'elements/b.json', x: true },
+    { rel: 'views/v.json', x: true }, { rel: 'views/s.mmd', x: true },
+  ];
+  assert.equal(out.toString('latin1'), expectedReply(d, 'in-tree', entries, 1000).toString('latin1'));
 });

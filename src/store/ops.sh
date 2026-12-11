@@ -202,29 +202,33 @@ read_atlas_batch() {
     case $_irr in *" $_i "*) continue ;; esac
     set -- "$@" "$TMP/c/$_rel"
   done
-  if [ $# -gt 0 ]; then
-    wc -c -- "$@" > "$TMP/sizes" 2>/dev/null || return 1
-    exec 3< "$TMP/sizes"
-  fi
+  : > "$TMP/sizes"
+  if [ $# -gt 0 ]; then wc -c -- "$@" > "$TMP/sizes" 2>/dev/null || return 1; fi
 
   printf '\n' > "$TMP/n"
-  set --
-  _i=0
-  for _rel in $_cands; do
-    _i=$((_i + 1))
-    case $_irr in *" $_i "*) set -- "$@" "$TMP/h$_i"; continue ;; esac
-    if ! read -r _s _rest <&3; then exec 3<&-; return 1; fi
-    case $_s in '' | *[!0-9]*) exec 3<&-; return 1 ;; esac
-    _s=$((_s + 0))
-    if [ "$_s" -gt "$max" ]; then
-      printf 'B %s %s\n' "$_s" "$_rel" > "$TMP/h$_i"
-      set -- "$@" "$TMP/h$_i"
-    else
-      printf 'F %s %s\n' "$_s" "$_rel" > "$TMP/h$_i"
-      set -- "$@" "$TMP/h$_i" "$TMP/c/$_rel" "$TMP/n"
-    fi
-  done
-  exec 3<&-
+  # The sizes are read through a redirect on the group: a failed open skips the group (and returns 1 below) instead of exiting the shell, as
+  # a failed `exec` redirect would. The group is not a subshell, so the positional parameters it builds persist.
+  _ok=0
+  {
+    set --
+    _i=0
+    for _rel in $_cands; do
+      _i=$((_i + 1))
+      case $_irr in *" $_i "*) set -- "$@" "$TMP/h$_i"; continue ;; esac
+      read -r _s _rest <&3 || return 1
+      case $_s in '' | *[!0-9]*) return 1 ;; esac
+      _s=$((_s + 0))
+      if [ "$_s" -gt "$max" ]; then
+        printf 'B %s %s\n' "$_s" "$_rel" > "$TMP/h$_i"
+        set -- "$@" "$TMP/h$_i"
+      else
+        printf 'F %s %s\n' "$_s" "$_rel" > "$TMP/h$_i"
+        set -- "$@" "$TMP/h$_i" "$TMP/c/$_rel" "$TMP/n"
+      fi
+    done
+    _ok=1
+  } 3< "$TMP/sizes" 2>/dev/null
+  [ "$_ok" -eq 1 ] || return 1
   [ $# -gt 0 ] || return 0
   cat -- "$@"
   _rc=$?
