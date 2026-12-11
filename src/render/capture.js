@@ -1,5 +1,6 @@
 // One screenshot of one view's stage, as the viewer draws it in a headless Chromium (docs/architecture.md → Rendering).
 import { CC_FETCH_TIMEOUT_MS, RENDER_TIMEOUT_MS } from '../limits.js';
+import { DATA_ROUTES } from '../http/rest.js';
 import { Refusal } from '../refusals.js';
 import { renderSize } from './budget.js';
 import { HOST_ASSET_RE, hostAssetUrl } from './hostAssets.js';
@@ -49,8 +50,17 @@ async function routeHostAssets(context, origin, ccUrl, fetchHost, ms) {
   });
 }
 
+/** Serves every backend data route from `respond(url)`; a null answer aborts the request, so no page request reaches a fresh read. */
+async function routeData(context, origin, respond) {
+  await context.route((u) => u.origin === origin && DATA_ROUTES.has(u.pathname), async (route) => {
+    const r = respond(route.request().url());
+    if (r) return await route.fulfill(r);
+    return await route.abort();
+  });
+}
+
 /**
- * `capture({url, viewport: {width, height}, theme, ccUrl})` → `{png, width, height, state, overflow, fonts, scale}`: the
+ * `capture({url, viewport: {width, height}, theme, ccUrl, respond})` → `{png, width, height, state, overflow, fonts, scale}`: the
  * stage of the viewer page at `url`, once it reports `ready` or `error`. A stage that publishes its picture's size is
  * then resized to `renderSize` of it and reloaded, so its first fit happens at that size. The picture is read again
  * after each reload: a changed size is resized for once more, and one still changing is RENDER_FAILED. `scale` is the
@@ -60,7 +70,7 @@ async function routeHostAssets(context, origin, ccUrl, fetchHost, ms) {
  * answer within `hostTimeoutMs` counts as not serving its theme.
  */
 export function createCapture({ pool, fetchHost = fetch, timeoutMs = RENDER_TIMEOUT_MS, hostTimeoutMs = CC_FETCH_TIMEOUT_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
-  return async function capture({ url, viewport, theme, ccUrl }) {
+  return async function capture({ url, viewport, theme, ccUrl, respond }) {
     const abort = new AbortController();
     let phase = 'queue';
     let context = null;
@@ -82,6 +92,7 @@ export function createCapture({ pool, fetchHost = fetch, timeoutMs = RENDER_TIME
         abort.signal.throwIfAborted();
         own.setDefaultTimeout(0);
         if (fonts === 'cc') await routeHostAssets(own, origin, ccUrl, fetchHost, hostTimeoutMs);
+        if (respond) await routeData(own, origin, respond);
         const page = await own.newPage();
         await page.goto(url, { waitUntil: 'load' });
         phase = 'settle';

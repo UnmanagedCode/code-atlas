@@ -89,3 +89,30 @@ describe('render mode', () => {
     expect(latest.chrome).toBe(true);
   });
 });
+
+// Invariant: a snapshot page requests only the shown atlas's read and view; without `snapshot` the live page still lists atlases and checks.
+describe('snapshot mode', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const requested = async (search: string) => {
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', fakeFetch({ requests }));
+    history.replaceState(null, '', search);
+    render(<App store={new AtlasStore()} />);
+    await screen.findByRole('button', { name: /drawn/ });
+    await new Promise((r) => setTimeout(r, 50));
+    return requests.map((r) => r.split('?')[0]).sort();
+  };
+
+  it('a render page requests the atlas read and the view, nothing else', async () => {
+    expect(await requested('/?project=shop&view=flow&render=1&snapshot=1')).toEqual(['/api/atlas', '/api/view']);
+  });
+
+  it('a snapshot page that is not in render mode (a canvas) requests the same', async () => {
+    expect(await requested('/?project=shop&view=map&snapshot=1')).toEqual(['/api/atlas', '/api/view']);
+  });
+
+  it('without snapshot the page still lists atlases, probes and checks', async () => {
+    const paths = await requested('/?project=shop&view=flow');
+    expect(paths).toEqual(expect.arrayContaining(['/api/atlases', '/api/check', '/api/view', '/api/atlas']));
+  });
+});

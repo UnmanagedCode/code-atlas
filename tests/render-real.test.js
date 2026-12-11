@@ -245,3 +245,33 @@ test("a picture too large for the viewer's minimum zoom reports that zoom and ov
   const text = (await app.call('render_view', { view: 'huge' }, { caller, format: 'text' })).text;
   assert.match(text, /^overflow: the picture is too large for the viewer to draw whole/m);
 });
+
+// Invariant: a real render reads its atlas once end to end (server read only): the page, its resize reload and a canvas's frame ask the backend for nothing more.
+test('a real render reads its atlas once and the page reads nothing', real, async (t) => {
+  const other = makeRepo(t, { name: 'other' });
+  const repo = makeRepo(t);
+  const app = await startApp(t, { projects: { app: { dir: repo }, other: { dir: other } }, dataDir: mkTmp(t) });
+  const caller = { project: 'app' };
+  await app.call('put_elements', { elements: ELEMENTS }, { caller });
+  for (const [view, source] of VIEWS) await app.call('put_view', { view, ...(source ? { source } : {}) }, { caller });
+  const state = app.fake.state;
+  const strays = [];
+  const log = console.error;
+  console.error = (...a) => { if (/outside its snapshot/.test(String(a[0]))) strays.push(String(a[0])); else log(...a); };
+  t.after(() => { console.error = log; });
+  const reads = (from) => state.execCalls.slice(from).filter((c) => c.argv[5] === 'read-atlas');
+  for (const view of ['map', 'sketch', 'short']) {
+    const from = state.execCalls.length;
+    const projects = state.projectsRequests;
+    const r = (await app.call('render_view', { view }, { caller })).structured;
+    assert.equal(r.state, 'ready', view);
+    await new Promise((resolve) => setTimeout(resolve, 2000)); // stray requests from a late probe or check would land here
+    const all = reads(from);
+    const ofProject = (p) => all.filter((c) => c.project === p).length;
+    console.log(`${view}: read-atlas app=${ofProject('app')} other=${ofProject('other')}, projects requests +${state.projectsRequests - projects}, execs ${state.execCalls.length - from}`);
+    assert.equal(ofProject('app'), 1, `${view}: the shown atlas is read once`);
+    assert.equal(ofProject('other'), 0, `${view}: no other project is probed`);
+    assert.equal(state.projectsRequests - projects, 0, `${view}: cc's project list is not requested`);
+    assert.deepEqual(strays, [], `${view}: the page asks for nothing outside its snapshot (the viewer honours snapshot=1)`);
+  }
+});

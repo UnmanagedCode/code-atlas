@@ -319,8 +319,8 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
 
   // ── tools ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  async function readAtlas(args, caller) {
-    const { model, info } = await open(args, caller);
+  /** The `read_atlas` reply for an opened atlas. */
+  async function atlasReplyOf({ model, info }) {
     const problems = await atlasProblems(model, { scope: info.scope });
     const elements = [...model.elements.keys()].sort().map((id) => model.elements.get(id).doc).filter(Boolean);
     const views = [...model.views.keys()].sort().map((id) => {
@@ -334,14 +334,17 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     return { atlas: info, elements, views, problems };
   }
 
-  async function getView(args, caller) {
-    if (!isId(args.view)) throw invalid('view must be a view id');
-    const ctx = await open(args, caller);
-    if (!ctx.model.views.has(args.view)) throw new Refusal('VIEW_UNKNOWN', `no view '${args.view}' in this atlas`);
-    if (ctx.info.scope === 'cross') Object.assign(ctx, await loadExternal(crossRefsOf(ctx.model, [args.view])));
+  async function readAtlas(args, caller) {
+    return atlasReplyOf(await open(args, caller));
+  }
+
+  /** The `get_view` reply for an opened atlas. Loads the cross refs the view names into `ctx`. */
+  async function viewReplyOf(ctx, view) {
+    if (!ctx.model.views.has(view)) throw new Refusal('VIEW_UNKNOWN', `no view '${view}' in this atlas`);
+    if (ctx.info.scope === 'cross') Object.assign(ctx, await loadExternal(crossRefsOf(ctx.model, [view])));
     const problems = await atlasProblems(ctx.model, { scope: ctx.info.scope, external: ctx.external });
-    const { statusOf } = await statuses(ctx, [args.view], problems, null, await commitStatesOf(ctx, [args.view]));
-    const v = ctx.model.views.get(args.view);
+    const { statusOf } = await statuses(ctx, [view], problems, null, await commitStatesOf(ctx, [view]));
+    const v = ctx.model.views.get(view);
     const elements = [];
     for (const ref of v.doc ? shownRefs(v.doc, v.source) : []) {
       const p = parseRef(ref, ctx.info.scope);
@@ -354,7 +357,12 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
         if (doc) elements.push({ ...clone(doc), id: ref, ...(Array.isArray(doc.anchors) ? { anchors: doc.anchors.map((a) => ({ project: p.project, ...a })) } : {}) });
       }
     }
-    return { atlas: ctx.info, view: v.doc, source: v.source, elements, status: statusOf(args.view) };
+    return { atlas: ctx.info, view: v.doc, source: v.source, elements, status: statusOf(view) };
+  }
+
+  async function getView(args, caller) {
+    if (!isId(args.view)) throw invalid('view must be a view id');
+    return viewReplyOf(await open(args, caller), args.view);
   }
 
   async function putElements(args, caller) {
@@ -591,16 +599,32 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     return { projects: await listProjects(ccUrl), cross: { available: typeof dataDir === 'string' && path.isAbsolute(dataDir) } };
   }
 
-  /** A canvas view's title and HTML source (null when its file is missing or over its cap), for the composed document. */
-  async function viewSource(args) {
-    if (!isId(args.view)) throw invalid('view must be a view id');
-    const { model, info } = await open(args, {});
-    const v = model.views.get(args.view);
-    if (!v) throw new Refusal('VIEW_UNKNOWN', `no view '${args.view}' in this atlas`);
-    if (!v.doc) throw invalid(`view '${args.view}' does not parse`);
-    if (v.doc.tier !== 'canvas') throw invalid(`view '${args.view}' is not a canvas view`);
-    return { atlas: info, id: args.view, title: typeof v.doc.title === 'string' ? v.doc.title : args.view, tier: v.doc.tier, source: v.source ?? null };
+  /** A canvas view's title and HTML source (null when its file is missing or over its cap), for an opened atlas. */
+  function canvasOf({ model, info }, view) {
+    const v = model.views.get(view);
+    if (!v) throw new Refusal('VIEW_UNKNOWN', `no view '${view}' in this atlas`);
+    if (!v.doc) throw invalid(`view '${view}' does not parse`);
+    if (v.doc.tier !== 'canvas') throw invalid(`view '${view}' is not a canvas view`);
+    return { atlas: info, id: view, title: typeof v.doc.title === 'string' ? v.doc.title : view, tier: v.doc.tier, source: v.source ?? null };
   }
 
-  return { readAtlas, getView, putElements, putView, remove, check, listAtlases, viewSource };
+  /** A canvas view's title and HTML source, for the composed document. */
+  async function viewSource(args) {
+    if (!isId(args.view)) throw invalid('view must be a view id');
+    return canvasOf(await open(args, {}), args.view);
+  }
+
+  /**
+   * What one render's page shows, from one read of the atlas: the `read_atlas` reply, the `get_view` reply of `viewId`, and for
+   * a canvas its `viewSource` (null otherwise). Refuses VIEW_UNKNOWN as `get_view` does.
+   */
+  async function renderSnapshot(args, caller, viewId) {
+    const ctx = await open(args, caller);
+    const atlas = await atlasReplyOf(ctx);
+    const view = await viewReplyOf(ctx, viewId);
+    const canvas = ctx.model.views.get(viewId).doc?.tier === 'canvas' ? canvasOf(ctx, viewId) : null;
+    return { atlas, view, canvas };
+  }
+
+  return { readAtlas, getView, putElements, putView, remove, check, listAtlases, viewSource, renderSnapshot };
 }

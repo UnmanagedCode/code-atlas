@@ -133,12 +133,12 @@ export class AtlasStore {
     for (const w of row?.worktrees ?? []) this.probe({ scope: 'project', project, worktree: w });
   }
 
-  /** Selecting an atlas: its read (from the probe cache, else now, ahead of the queue) and its check. */
-  select(t: Target): void {
+  /** Selecting an atlas: its read (from the probe cache, else now, ahead of the queue) and, unless `check` is false, its check. */
+  select(t: Target, { check = true }: { check?: boolean } = {}): void {
     this.shown = { t };
     const k = targetKey(t);
     if (!this.state.reads[k] || this.state.reads[k].status === 'error') this.loadRead(t);
-    if (!this.state.checks[k]) this.loadCheck(t);
+    if (check && !this.state.checks[k]) this.loadCheck(t);
   }
 
   /**

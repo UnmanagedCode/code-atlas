@@ -62,10 +62,11 @@ export const SHOP_MAP_VIEW: ViewReply = {
   status: { id: 'map', status: 'ok', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], anchors: [], problems: [] },
 };
 
-/** A fetch that answers the REST routes from the fixtures; with `listPending`, `api/atlases` never answers. */
-export function fakeFetch({ listPending = false }: { listPending?: boolean } = {}): typeof fetch {
+/** A fetch that answers the REST routes from the fixtures; with `listPending`, `api/atlases` never answers; `requests` collects each request's path and query. */
+export function fakeFetch({ listPending = false, requests }: { listPending?: boolean; requests?: string[] } = {}): typeof fetch {
   return (async (input: RequestInfo | URL) => {
     const url = new URL(String(input), 'http://x/');
+    requests?.push(`${url.pathname}${url.search}`);
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
     const project = url.searchParams.get('project');
     if (url.pathname === '/api/atlases') return listPending ? new Promise<Response>(() => {}) : json(ATLASES);

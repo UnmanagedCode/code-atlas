@@ -8,6 +8,8 @@ import { RENDER_MARGIN, renderSize, visualTokens } from '../src/render/budget.js
 import { createCapture, pngSize } from '../src/render/capture.js';
 import { RENDER_FILE_RE, writeRender } from '../src/render/files.js';
 import { HOST_ASSET_RE, hostAssetUrl } from '../src/render/hostAssets.js';
+import { CANVAS_CSP } from '../src/http/canvasDoc.js';
+import { snapshotResponder } from '../src/render/snapshot.js';
 import { RENDERS_KEEP, RENDER_MAX_EDGE, RENDER_MAX_TOKENS, RENDER_MIN_SCALE } from '../src/limits.js';
 
 const sep = path.delimiter;
@@ -230,7 +232,7 @@ function fakeStack({ ccStatus = 200, settle = async () => {}, frames = [], state
     reload: async () => { log.steps.push('reload'); },
     frames: () => frames,
   };
-  const context = { setDefaultTimeout() {}, route: async (_match, handler) => { log.routes++; log.handlers.push(handler); }, newPage: async () => { log.pages++; return page; }, close: async () => { log.closed++; } };
+  const context = { setDefaultTimeout() {}, route: async (match, handler) => { log.routes++; log.handlers.push(handler); (log.matchers ??= []).push(match); }, newPage: async () => { log.pages++; return page; }, close: async () => { log.closed++; } };
   const browser = { newContext: async (o) => { log.context = o; return newContext ? newContext(context) : context; } };
   const pool = { run: (fn, { onPhase, signal } = {}) => { onPhase?.('queue'); onPhase?.('launch'); return fn(browser); } };
   const fetchHost = async () => ({ status: ccStatus, headers: new Headers(), arrayBuffer: async () => new ArrayBuffer(0) });
@@ -494,4 +496,47 @@ test('pool: a launch still in flight when the pool closes is closed when it reso
   finishers[1]();
   assert.equal(await later, launched[1]);
   assert.equal(launched[1].closed, 0);
+});
+
+// Invariant: the responder answers only the exact shown target and view; anything else is null (so the caller aborts it).
+test('snapshotResponder: matches the exact target and view, with or without a worktree and for the cross atlas', () => {
+  const snapshot = { atlas: { atlas: 'A' }, view: { view: 'V' }, canvas: { id: 'c', title: 'C', tier: 'canvas', source: '<p>x</p>', atlas: {} } };
+  const base = 'http://h';
+  const answer = (query, view, url) => snapshotResponder({ query: new URLSearchParams(query), view, snapshot })(`${base}${url}`);
+  const body = (r) => JSON.parse(r.body);
+  assert.deepEqual(body(answer({ project: 'p' }, 'v', '/api/atlas?project=p')), { atlas: 'A' });
+  assert.deepEqual(body(answer({ project: 'p', worktree: 'w' }, 'v', '/api/view?project=p&worktree=w&view=v')), { view: 'V' });
+  assert.equal(answer({ project: 'p' }, 'v', '/api/atlas?project=p&worktree=w'), null, 'another worktree');
+  assert.equal(answer({ project: 'p', worktree: 'w' }, 'v', '/api/atlas?project=p'), null, 'the main checkout when a worktree is shown');
+  assert.equal(answer({ project: 'p' }, 'v', '/api/atlas?project=q'), null, 'another project');
+  assert.equal(answer({ project: 'p' }, 'v', '/api/view?project=p&view=w'), null, 'another view');
+  assert.deepEqual(body(answer({ atlas: 'cross' }, 'v', '/api/atlas?atlas=cross')), { atlas: 'A' });
+  assert.equal(answer({ atlas: 'cross' }, 'v', '/api/atlas?project=p'), null);
+  for (const route of ['/api/atlases', '/api/check?project=p', '/nothing?project=p']) assert.equal(answer({ project: 'p' }, 'v', route), null, route);
+  const doc = answer({ project: 'p' }, 'v', '/canvas?project=p&view=v');
+  assert.equal(doc.status, 200);
+  assert.equal(doc.headers['content-security-policy'], CANVAS_CSP, 'the canvas keeps its own policy, not the viewer page\'s');
+  assert.equal(snapshotResponder({ query: new URLSearchParams({ project: 'p' }), view: 'v', snapshot: { ...snapshot, canvas: null } })(`${base}/canvas?project=p&view=v`), null, 'a diagram has no canvas document');
+});
+
+// Invariant: with `respond`, every backend data route on the page's origin is fulfilled from it, or aborted when it answers null; nothing else is routed.
+test('capture: data routes are fulfilled from respond, aborted when it answers null, and only those are routed', async () => {
+  const s = fakeStack({ ccStatus: 404 });
+  const asked = [];
+  const respond = (url) => { asked.push(url); return url.includes('/api/atlas?') ? { status: 200, headers: { 'x-t': '1' }, body: '{}' } : null; };
+  await createCapture({ pool: s.pool, fetchHost: s.fetchHost })({ ...ARGS, respond });
+  assert.equal(s.log.routes, 1);
+  const [match] = s.log.matchers;
+  const origin = new URL(ARGS.url).origin;
+  for (const p of ['/api/atlases', '/api/atlas', '/api/view', '/api/check', '/canvas']) assert.ok(match(new URL(`${origin}${p}?x=1`)), p);
+  assert.ok(!match(new URL(`${origin}/assets/app.js`)));
+  assert.ok(!match(new URL(`http://other.example/api/atlas`)));
+  const route = (url) => { const out = {}; return { out, route: { request: () => ({ url: () => url }), fulfill: async (r) => { out.fulfilled = r; }, abort: async () => { out.aborted = true; } } }; };
+  const hit = route(`${origin}/api/atlas?project=p`);
+  await s.log.handlers[0](hit.route);
+  assert.deepEqual(hit.out.fulfilled, { status: 200, headers: { 'x-t': '1' }, body: '{}' });
+  const miss = route(`${origin}/api/check?project=p`);
+  await s.log.handlers[0](miss.route);
+  assert.equal(miss.out.aborted, true);
+  assert.equal(miss.out.fulfilled, undefined);
 });

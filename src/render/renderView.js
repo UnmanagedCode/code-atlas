@@ -3,6 +3,7 @@ import { uiBuilt } from '../http/static.js';
 import { isId } from '../model/schema.js';
 import { Refusal } from '../refusals.js';
 import { writeRender } from './files.js';
+import { snapshotResponder } from './snapshot.js';
 
 export const RENDER_THEMES = ['light', 'dark'];
 export const RENDER_VIEWPORTS = ['1920x1080', '2560x1440', '3440x1440'];
@@ -21,20 +22,30 @@ export function createRenderer({ ops, origin, ccUrl, dataDir, distDir, capture, 
       const viewport = args.viewport ?? RENDER_VIEWPORTS[0];
       if (!RENDER_VIEWPORTS.includes(viewport)) throw invalid(`viewport must be one of ${RENDER_VIEWPORTS.join(', ')}`);
       if (!dataDir) throw new Refusal('STORE_UNCONFIGURED', 'render_view writes its image under the plugin data dir, which is not configured');
-      const read = await ops.readAtlas(args, caller);
+      const snapshot = await ops.renderSnapshot(args, caller, args.view);
+      const read = snapshot.atlas;
       const listed = read.views.find((v) => v.id === args.view);
       if (!listed) throw new Refusal('VIEW_UNKNOWN', `no view '${args.view}' in this atlas`);
       if (!(await uiBuilt(distDir))) throw new Refusal('RENDER_UNAVAILABLE', 'the viewer is not built: run npm run prepare in the code-atlas checkout', { install: 'npm run prepare (in the code-atlas checkout)' });
 
       const { atlas } = read;
       const query = new URLSearchParams(atlas.scope === 'cross' ? { atlas: 'cross' } : { project: atlas.project, ...(atlas.worktree ? { worktree: atlas.worktree } : {}) });
+      const answer = snapshotResponder({ query: new URLSearchParams(query), view: args.view, snapshot });
       query.set('view', args.view);
+      // The page loads only what the snapshot holds: no atlas list, probes or check (frontend/src/lib/route.ts → snapshot).
+      query.set('snapshot', '1');
       // A map, flow or sketch is drawn in render mode and sized to its picture (capture's first pass loads it at the
       // default size); a canvas reflows at the display's real view area inside the viewer, so it keeps the page.
       const canvas = listed.tier === 'canvas';
       if (!canvas) query.set('render', '1');
       const [width, height] = (canvas ? viewport : RENDER_VIEWPORTS[0]).split('x').map(Number);
-      const shot = await capture({ url: `${origin()}/?${query}`, viewport: { width, height }, theme, ccUrl });
+      // A request the snapshot does not hold is aborted, never read afresh: a logged degradation.
+      const respond = (url) => {
+        const r = answer(url);
+        if (!r) console.error(`code-atlas: the render page requested ${url} outside its snapshot`);
+        return r;
+      };
+      const shot = await capture({ url: `${origin()}/?${query}`, viewport: { width, height }, theme, ccUrl, respond });
       const path = await writeRender(dataDir, { view: args.view, theme, png: shot.png, nowMs: now() });
       return {
         atlas, view: args.view, tier: listed.tier, path, width: shot.width, height: shot.height, bytes: shot.png.length, theme,
