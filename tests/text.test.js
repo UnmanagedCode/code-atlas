@@ -171,3 +171,11 @@ test('a rearranged view says so, in the compact check and in the verbose block, 
   assert.doesNotMatch(compact, /— verified /);
   assert.match(views.check(check([rearranged]), { verbose: true }), /view main: unverified \(rearranged since verified 2026-01-01T00:00:00.000Z/);
 });
+
+test('compact check counts a planned anchor but does not list it', () => {
+  // Invariant: `planned` is a quiet status in the main listing; a transition's conformance section is where it is listed.
+  const planned = anchor('src/new.js#New', { element: 'n' }, 'planned', { line: null, endLine: null, reason: 'no such file' });
+  const text = views.check(check([view('map', 'planned', [planned])]), {});
+  assert.match(text, /anchors \(1\): planned 1/);
+  assert.ok(!text.includes('src/new.js#New'), text);
+});

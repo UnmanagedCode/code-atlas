@@ -78,12 +78,33 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 | `changed` | resolved, and the hash differs from the stored one; the `reason` is the size of the change ([What changed](#what-changed)) |
 | `unreachable` | the project is unknown, its System is down, cc is unavailable, or the read timed out |
 | `unsupported` | no grammar for a symbol's file, the file is over `SOURCE_MAX_BYTES`, or the parse ran past `PARSE_BUDGET_MS` |
+| `planned` | the code is not built yet; only inside a transition: an anchor new to the transition whose file or symbol does not exist ([Planned anchors](#planned-anchors)) |
 | `unverified` | resolved, but no hash is stored |
 | `ok` | resolved, and the hash matches |
 
-- **Stale** (`STALE`) = `missing`, `ambiguous`, `changed`: the description no longer matches the code.
+- **Stale** (`STALE`) = `missing`, `ambiguous`, `changed`: the description no longer matches the code. `planned` is calm: not stale, and not in `UNSTAMPABLE`.
 - An **element**'s status is the worst of its anchors; an element without anchors is `ok` (nothing can drift). An element a view shows that does not exist is `missing`; one in a project whose atlas could not be read is `unreachable`.
 - A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes and edge anchors, canvas `data-atlas-anchor`), and at best `unverified` while the view has no `verifiedAt` (its own arrangement was never reviewed, even if its elements were stamped through another view) or is `rearranged` ([Arrangement](#arrangement)). Drift still shows over `unverified`. A view is `invalid` (`VIEW_STATUSES`) when its own files (a sketch source Mermaid cannot parse included), or the file of an element of this atlas it shows, have an error problem (a conflicted or unparsable element file included).
+
+## Planned anchors
+
+`planned` is inferred, never written: an anchor carries no flag. It exists only in a transition's after picture (a base reply never contains it).
+
+- Inside a transition, an anchor use reads `planned` when it resolves `missing` because its file is absent or no definition has that name (not a path leading outside the checkout or to a non-file), **and** its key (the checkout it reads plus its path and symbol) appears in no anchor of the base picture: the base atlas's element and view anchors, plus, in the cross atlas, the anchors of the external elements its base views show.
+- Every other unresolved anchor stays `missing`: an anchor already known from the base that does not resolve is drift, not a plan.
+- The rule covers every anchor position alike: element anchors, flow step anchors, sketch node and edge anchors, canvas `data-atlas-anchor`.
+- A `planned` reason carries the same did-you-mean suggestions as `missing`, so a misspelt anchor to existing code shows its likely target.
+- An element whose worst anchor is `planned` reads `planned`.
+- Stamping never sees `planned`: `check {stamp: true}` is refused with a transition.
+
+Conformance (`check` with `transition`) gives each anchor use in the transition's own entries a verdict:
+
+| Status | Verdict |
+|---|---|
+| `planned` | `pending`: the code still to build |
+| `missing`, `ambiguous` | `diverged`: the code contradicts the plan |
+| `unreachable` | `unknown` |
+| anything else | `resolved` |
 
 ## What changed
 

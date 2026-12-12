@@ -21,6 +21,7 @@
     --atlas-status-changed: var(--warning);
     --atlas-status-unreachable: var(--muted-foreground);
     --atlas-status-unsupported: var(--muted-foreground);
+    --atlas-status-planned: color-mix(in oklab, var(--primary) 55%, var(--muted-foreground));
     --atlas-status-unverified: var(--muted-foreground);
     --atlas-status-ok: var(--success);
 
@@ -50,6 +51,7 @@
     --atlas-glyph-octagon-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16h.01'/%3E%3Cpath d='M12 8v4'/%3E%3Cpath d='M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z'/%3E%3C/svg%3E");
     --atlas-glyph-layers: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z'/%3E%3Cpath d='M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12'/%3E%3Cpath d='M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17'/%3E%3C/svg%3E");
     --atlas-glyph-box-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3a2 2 0 0 0-2 2'/%3E%3Cpath d='M19 3a2 2 0 0 1 2 2'/%3E%3Cpath d='M21 19a2 2 0 0 1-2 2'/%3E%3Cpath d='M5 21a2 2 0 0 1-2-2'/%3E%3Cpath d='M9 3h1'/%3E%3Cpath d='M9 21h1'/%3E%3Cpath d='M14 3h1'/%3E%3Cpath d='M14 21h1'/%3E%3Cpath d='M3 9v1'/%3E%3Cpath d='M21 9v1'/%3E%3Cpath d='M3 14v1'/%3E%3Cpath d='M21 14v1'/%3E%3C/svg%3E");
+    --atlas-glyph-drafting-compass: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12.99 6.74 1.93 3.44'/%3E%3Cpath d='M19.136 12a10 10 0 0 1-14.271 0'/%3E%3Cpath d='m21 21-2.16-3.84'/%3E%3Cpath d='m3 21 8.02-14.26'/%3E%3Ccircle cx='12' cy='5' r='2'/%3E%3C/svg%3E");
     --atlas-glyph-circle-slash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cline x1='9' x2='15' y1='15' y2='9'/%3E%3C/svg%3E");
   }
 }
@@ -62,6 +64,7 @@
   [data-status='changed'], [data-atlas-status='changed'] { --atlas-status: var(--atlas-status-changed); --atlas-status-glyph: var(--atlas-glyph-file-diff); }
   [data-status='unreachable'], [data-atlas-status='unreachable'] { --atlas-status: var(--atlas-status-unreachable); --atlas-status-glyph: var(--atlas-glyph-cloud-off); }
   [data-status='unsupported'], [data-atlas-status='unsupported'] { --atlas-status: var(--atlas-status-unsupported); --atlas-status-glyph: var(--atlas-glyph-circle-slash); }
+  [data-status='planned'], [data-atlas-status='planned'] { --atlas-status: var(--atlas-status-planned); --atlas-status-glyph: var(--atlas-glyph-drafting-compass); }
   [data-status='unverified'], [data-atlas-status='unverified'] { --atlas-status: var(--atlas-status-unverified); --atlas-status-glyph: var(--atlas-glyph-circle-dashed); }
   [data-status='ok'], [data-atlas-status='ok'] { --atlas-status: var(--atlas-status-ok); --atlas-status-glyph: var(--atlas-glyph-circle-check); }
 
@@ -102,7 +105,7 @@
     border-radius: 50%;
     background: var(--atlas-status, var(--muted-foreground));
   }
-  .atlas-dot[data-status='unverified'], .atlas-dot[data-status='unsupported'], .atlas-dot[data-status='unreachable'] {
+  .atlas-dot[data-status='unverified'], .atlas-dot[data-status='planned'], .atlas-dot[data-status='unsupported'], .atlas-dot[data-status='unreachable'] {
     background: transparent;
     border: 1.5px solid var(--atlas-status);
   }

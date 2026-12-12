@@ -11,8 +11,8 @@ function scaleText(s) {
   return (Math.floor(s * f + 1e-9) / f).toFixed(digits);
 }
 
-/** Anchor statuses a compact check counts but does not list: nothing for the agent to act on. */
-const QUIET_ANCHOR_STATUSES = ['ok', 'unverified'];
+/** Anchor statuses a compact check counts but does not list: nothing for the agent to act on (`planned`: a transition's conformance section lists it). */
+const QUIET_ANCHOR_STATUSES = ['ok', 'unverified', 'planned'];
 /** What to do about a view in a status, by status; a status without an entry gets no hint. */
 const VIEW_NEXT_STEP = {
   unverified: (id) => `review it against the code, then stamp it: code-atlas__check with stamp: true and views: ["${id}"]`,

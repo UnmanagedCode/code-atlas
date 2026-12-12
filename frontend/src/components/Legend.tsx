@@ -5,7 +5,7 @@ import type { ViewStatusName } from '@/lib/types';
 import { StatusBadge } from './StatusBadge';
 
 const STALE_SHOWN: ViewStatusName[] = ['changed', 'missing', 'ambiguous'];
-const CALM: ViewStatusName[] = ['unverified', 'unreachable', 'unsupported', 'invalid'];
+const CALM: ViewStatusName[] = ['unverified', 'planned', 'unreachable', 'unsupported', 'invalid'];
 const h = 'mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase';
 
 function Arrow({ kind }: { kind: 'sync' | 'async' | 'reply' }) {

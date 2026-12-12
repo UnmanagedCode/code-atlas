@@ -445,6 +445,7 @@
                     "changed",
                     "unreachable",
                     "unsupported",
+                    "planned",
                     "unverified",
                     "ok"
                   ]
@@ -507,6 +508,7 @@
                           "changed",
                           "unreachable",
                           "unsupported",
+                          "planned",
                           "unverified",
                           "ok"
                         ]
@@ -564,6 +566,7 @@
                           "changed",
                           "unreachable",
                           "unsupported",
+                          "planned",
                           "unverified",
                           "ok"
                         ]
@@ -882,6 +885,7 @@
                       "changed",
                       "unreachable",
                       "unsupported",
+                      "planned",
                       "unverified",
                       "ok"
                     ]
@@ -1149,6 +1153,7 @@
                       "changed",
                       "unreachable",
                       "unsupported",
+                      "planned",
                       "unverified",
                       "ok"
                     ]
@@ -1593,6 +1598,7 @@
                       "changed",
                       "unreachable",
                       "unsupported",
+                      "planned",
                       "unverified",
                       "ok"
                     ]
@@ -1655,6 +1661,7 @@
                             "changed",
                             "unreachable",
                             "unsupported",
+                            "planned",
                             "unverified",
                             "ok"
                           ]
@@ -1712,6 +1719,7 @@
                             "changed",
                             "unreachable",
                             "unsupported",
+                            "planned",
                             "unverified",
                             "ok"
                           ]

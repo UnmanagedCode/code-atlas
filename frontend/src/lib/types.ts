@@ -2,7 +2,7 @@
 
 export type Scope = 'project' | 'cross';
 export type Mode = 'in-tree' | 'out-of-tree' | 'absent';
-export type Status = 'missing' | 'ambiguous' | 'changed' | 'unreachable' | 'unsupported' | 'unverified' | 'ok';
+export type Status = 'missing' | 'ambiguous' | 'changed' | 'unreachable' | 'unsupported' | 'planned' | 'unverified' | 'ok';
 export type ViewStatusName = 'invalid' | Status;
 
 export interface AtlasInfo { scope: Scope; project: string | null; worktree: string | null; root: string; mode: Mode; ignored?: boolean; /** Writes reach every checkout of the project at once (docs/storage.md). */ shared?: boolean }
