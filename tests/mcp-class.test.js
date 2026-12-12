@@ -14,6 +14,7 @@ import { validate } from './_jsonSchemaSubset.js';
 // - text-fallback (.kt) items carry approximate, overloaded Java members each meet their own overload;
 // - TS interface members and overload signatures are never anchored and still check ok;
 // - draft_class_view is read-only (byte-identical atlas, no write exec) and refuses cross, no inputs and too many types;
+// - a C# partial type drafts as one type and its anchor resolves to its own half (members of the other half carry their own anchors);
 // - every reply matches the manifest.
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -310,6 +311,7 @@ test('a C# partial type drafts as one type through the tools; its anchor resolve
   assert.equal(typeItem.ref, 'cs/Order.cs#Order');
   assert.equal(typeItem.line, 3);
   assert.equal(typeItem.endLine, 8);
-  assert.equal(typeItem.evidencePath, undefined);
+  const typeCheckItem = its.find((i) => i.owner.type === 'order' && i.owner.member === undefined);
+  assert.equal(typeCheckItem.evidencePath, undefined);
   assert.ok(its.find((i) => i.owner.member === 3).ref.startsWith('cs/Order.Pricing.cs#'));
 });
