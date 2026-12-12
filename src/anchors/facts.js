@@ -157,7 +157,9 @@ function factsOf(tree, grammar) {
       at = Math.min(b, c.end);
     }
     out += slice(at, b);
-    return cut(collapse(collapse(out).replace(/\s*(?:=>|[{:;=])$/, '')), SIGNATURE_MAX_CHARS);
+    let sig = collapse(out);
+    if (entry.signatureStrip) sig = sig.replace(new RegExp(`(?:${entry.signatureStrip})$`), '');
+    return cut(collapse(sig.replace(/\s*(?:=>|[{:;=])$/, '')), SIGNATURE_MAX_CHARS);
   };
 
   const pairs = (list) => (list ?? []).map(([re, v]) => [new RegExp(re), v]);

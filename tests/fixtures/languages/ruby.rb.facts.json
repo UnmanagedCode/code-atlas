@@ -1,0 +1,279 @@
+{
+ "language": "ruby",
+ "approximate": false,
+ "types": [
+  {
+   "symbol": "Acme",
+   "name": "Acme",
+   "kind": "module",
+   "declared": true,
+   "namespace": null,
+   "line": 6,
+   "endLine": 68,
+   "supertypes": [],
+   "members": []
+  },
+  {
+   "symbol": "Acme.Billing",
+   "name": "Billing",
+   "kind": "module",
+   "declared": true,
+   "namespace": null,
+   "line": 7,
+   "endLine": 67,
+   "supertypes": [],
+   "members": []
+  },
+  {
+   "symbol": "Acme.Billing.Store",
+   "name": "Store",
+   "kind": "class",
+   "declared": true,
+   "namespace": null,
+   "line": 8,
+   "endLine": 66,
+   "supertypes": [
+    {
+     "name": "Base",
+     "text": "Base",
+     "relation": "extends",
+     "line": 8
+    },
+    {
+     "name": "Comparable",
+     "text": "Comparable",
+     "relation": "mixes-in",
+     "line": 9
+    },
+    {
+     "name": "Forwardable",
+     "text": "Forwardable",
+     "relation": "mixes-in",
+     "line": 10
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Acme.Billing.Store.MAX",
+     "name": "MAX",
+     "kind": "constant",
+     "visibility": "public",
+     "signature": "MAX = 5",
+     "line": 13,
+     "endLine": 13,
+     "calls": []
+    },
+    {
+     "symbol": "Acme.Billing.Store.initialize",
+     "name": "initialize",
+     "kind": "constructor",
+     "visibility": "public",
+     "signature": "def initialize(name)",
+     "line": 15,
+     "endLine": 19,
+     "calls": [
+      {
+       "callee": "run",
+       "receiver": "helper",
+       "kind": "call",
+       "line": 18
+      }
+     ]
+    },
+    {
+     "symbol": "Acme.Billing.Store.valid?",
+     "name": "valid?",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "def valid?",
+     "line": 21,
+     "endLine": 23,
+     "calls": [
+      {
+       "callee": "nil?",
+       "receiver": "@name",
+       "kind": "call",
+       "line": 22
+      }
+     ]
+    },
+    {
+     "symbol": "Acme.Billing.Store.save!",
+     "name": "save!",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "def save!",
+     "line": 25,
+     "endLine": 29,
+     "calls": [
+      {
+       "callee": "puts",
+       "receiver": null,
+       "kind": "call",
+       "line": 26
+      },
+      {
+       "callee": "run",
+       "receiver": "Util",
+       "kind": "call",
+       "line": 27
+      },
+      {
+       "callee": "each",
+       "receiver": "@items",
+       "kind": "call",
+       "line": 28
+      },
+      {
+       "callee": "touch",
+       "receiver": "i",
+       "kind": "call",
+       "line": 28
+      }
+     ]
+    },
+    {
+     "symbol": "Acme.Billing.Store.name=",
+     "name": "name=",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "def name=(v)",
+     "line": 31,
+     "endLine": 33,
+     "calls": []
+    },
+    {
+     "symbol": "Acme.Billing.Store.build",
+     "name": "build",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "def self.build(x)",
+     "line": 35,
+     "endLine": 37,
+     "calls": [
+      {
+       "callee": "new",
+       "receiver": null,
+       "kind": "call",
+       "line": 36
+      }
+     ]
+    },
+    {
+     "symbol": "Acme.Billing.Store.text",
+     "name": "text",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "def text",
+     "line": 39,
+     "endLine": 44,
+     "calls": []
+    },
+    {
+     "symbol": "Acme.Billing.Store.create",
+     "name": "create",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "def create",
+     "line": 47,
+     "endLine": 47,
+     "calls": []
+    },
+    {
+     "symbol": "Acme.Billing.Store.prot",
+     "name": "prot",
+     "kind": "method",
+     "visibility": "protected",
+     "signature": "def prot",
+     "line": 52,
+     "endLine": 52,
+     "calls": []
+    },
+    {
+     "symbol": "Acme.Billing.Store.secret",
+     "name": "secret",
+     "kind": "method",
+     "visibility": "private",
+     "signature": "def secret",
+     "line": 56,
+     "endLine": 58,
+     "calls": []
+    },
+    {
+     "symbol": "Acme.Billing.Store.open",
+     "name": "open",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "def open",
+     "line": 62,
+     "endLine": 62,
+     "calls": []
+    },
+    {
+     "symbol": "Acme.Billing.Store.late",
+     "name": "late",
+     "kind": "method",
+     "visibility": "private",
+     "signature": "def late",
+     "line": 64,
+     "endLine": 64,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Acme.Billing.Other",
+   "name": "Other",
+   "kind": "class",
+   "declared": true,
+   "namespace": null,
+   "line": 70,
+   "endLine": 72,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Acme.Billing.Other.run",
+     "name": "run",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "def run",
+     "line": 71,
+     "endLine": 71,
+     "calls": []
+    }
+   ]
+  }
+ ],
+ "declarations": [
+  {
+   "symbol": "LIMIT",
+   "name": "LIMIT",
+   "kind": "constant",
+   "visibility": "public",
+   "signature": "LIMIT = 10",
+   "line": 4,
+   "endLine": 4,
+   "calls": []
+  },
+  {
+   "symbol": "free",
+   "name": "free",
+   "kind": "function",
+   "visibility": "public",
+   "signature": "def free(a)",
+   "line": 74,
+   "endLine": 76,
+   "calls": []
+  }
+ ],
+ "imports": [
+  {
+   "source": "json",
+   "line": 1
+  },
+  {
+   "source": "util/helper",
+   "line": 2
+  }
+ ]
+}

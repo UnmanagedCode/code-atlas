@@ -10,6 +10,7 @@ import go from './languages/go.js';
 import java from './languages/java.js';
 import php from './languages/php.js';
 import python from './languages/python.js';
+import ruby from './languages/ruby.js';
 import rust from './languages/rust.js';
 
 const require = createRequire(import.meta.url);
@@ -36,12 +37,13 @@ const wasm = (name) => require.resolve(`@vscode/tree-sitter-wasm/wasm/tree-sitte
  * @property {string[]} [leadingSiblings] contiguous preceding siblings of these types join a definition's range
  * @property {string[]} [constructorNames] a method so named is a constructor; `=owner` is the name of its own type
  * @property {string[]} [bodyNodes] child node types that start a definition's body when it has no `body` field (signatures)
+ * @property {string} [signatureStrip] a regex source removed from the end of a signature (Ruby `def f; end` has no body to cut at)
  * @property {VisibilityConfig} [visibility]
  * @property {'exact' | 'normalized'} fileHash how a whole-file anchor on this family's files is hashed (docs/anchors.md → Hash)
  */
 
 /** @type {Record<string, LanguageEntry>} */
-export const FAMILIES = Object.fromEntries([javascript, python, csharp, java, go, rust, cpp, php].map((e) => [e.family, e]));
+export const FAMILIES = Object.fromEntries([javascript, python, csharp, java, go, rust, cpp, php, ruby].map((e) => [e.family, e]));
 
 /** Grammar name → `{name, family, wasm}` (the wasm file's path). */
 export const GRAMMARS = {};
