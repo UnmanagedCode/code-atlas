@@ -117,7 +117,7 @@ test('ts facts: interface members and class overload signatures are members with
   assert.deepEqual(members('I'), [['a', 'property', 'a: number', 2, 2], ['m', 'method', 'm(x: number): void', 3, 3], ['n', 'method', 'n?(): string', 4, 4]]);
   assert.deepEqual(members('C'), [['f', 'method', 'f(x: number): void', 7, 7], ['f', 'method', 'f(x: string): void', 8, 8], ['f', 'method', 'f(x: any)', 9, 9]]);
   const commas = await codeFacts('interface K { a: string, b: number }', 'a.ts');
-  assert.deepEqual(commas.types[0].members.map((m) => m.signature), ['a: string', 'b: number'], 'a comma that separates members is not part of the signature');
+  assert.deepEqual(commas.types[0].members.map((m) => [m.name, m.signature]), [['a', 'a: string'], ['b', 'b: number']], 'comma-separated interface members are each listed with their own signature');
   assert.equal((await resolveOne('a.ts', src, 'I.m')).state, 'missing', 'an interface member is not an anchor target');
 });
 
