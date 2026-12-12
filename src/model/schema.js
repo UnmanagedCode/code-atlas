@@ -24,6 +24,8 @@ export const LEGACY_HASH_RE = /^[0-9a-f]{16}$/;
 export const BLOB_RE = /^[0-9a-f]{40}$/;
 // A view's arrangement hash, as a stamp records it (docs/anchors.md → Arrangement); written by src/model/arrangement.js.
 export const ARRANGEMENT_RE = /^v1:[0-9a-f]{16}$/;
+// A transition entry's `base`: the fingerprint of the base item it was written against (src/model/transition.js itemHash).
+export const ITEM_HASH_RE = /^v1:[0-9a-f]{16}$/;
 export const isLegacyHash = (h) => typeof h === 'string' && LEGACY_HASH_RE.test(h);
 
 // An ISO 8601 UTC-or-offset date-time with seconds, as `Date.prototype.toISOString` writes it (fraction optional).
@@ -53,6 +55,8 @@ export const FRAGMENT_KINDS = ['alt', 'opt', 'loop'];
 export const GROUP_KINDS = ['boundary', 'layer'];
 export const ATLAS_SCOPES = ['project', 'cross'];
 export const MODES = ['in-tree', 'out-of-tree', 'absent'];
+/** The kinds of change a transition makes to an element, a view or a piece of one, as replies and the viewer name them. */
+export const CHANGE_KINDS = ['added', 'removed', 'changed'];
 
 /** Why an anchor path is refused, or null when it is a clean relative POSIX path. */
 export function anchorPathProblem(p) {
@@ -84,6 +88,9 @@ export const CANONICAL_KEYS = {
   fragmentElse: ['at', 'label'],
   sketchNode: ['element', 'anchor'],
   sketchEdge: ['from', 'to', 'label', 'anchor'],
+  transition: ['id', 'title', 'description', 'links', 'elements', 'views'],
+  transitionEntry: ['base', 'put', 'source', 'delete'],
+  transitionLink: ['worktree', 'transition'],
 };
 
 // The view keys each tier (and schema type) may carry beyond the common ones.

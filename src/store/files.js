@@ -128,6 +128,12 @@ const canonView = (v) => order(v, CANONICAL_KEYS.view, {
   anchorBlobs: sortedMap((b) => b),
 });
 const canonElement = (e) => order(e, CANONICAL_KEYS.element, { anchors: each(anchor) });
+const canonEntry = (put) => (e) => order(e, CANONICAL_KEYS.transitionEntry, { put });
+const canonTransition = (t) => order(t, CANONICAL_KEYS.transition, {
+  links: sortedMap((l) => order(l, CANONICAL_KEYS.transitionLink)),
+  elements: sortedMap(canonEntry(canonElement)),
+  views: sortedMap(canonEntry(canonView)),
+});
 
 const write = (v) => `${JSON.stringify(v, null, 2)}\n`;
 
@@ -136,4 +142,5 @@ export const serialize = {
   meta: (m) => write(order(m, CANONICAL_KEYS.meta)),
   element: (e) => write(canonElement(e)),
   view: (v) => write(canonView(v)),
+  transition: (t) => write(canonTransition(t)),
 };
