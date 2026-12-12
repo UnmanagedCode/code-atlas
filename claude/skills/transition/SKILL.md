@@ -9,7 +9,8 @@ A transition is a named change set on a code atlas: elements and views to add, r
 
 ## Proposing it in plan mode
 
-- Read the base with `code-atlas__read_atlas` and `code-atlas__get_view`; plan mode allows them.
+- Read the base with `code-atlas__read_atlas`, and each view you will change with `code-atlas__get_view`; plan mode allows them.
+- A project with no atlas yet (`atlas.mode` `absent`) takes a transition too: its base is empty, everything in it is `added`, and applying it creates the atlas.
 - Put one fenced block per atlas in your plan file, info string `atlas-transition`. `calls` are the exact `code-atlas__put_elements`, `code-atlas__put_view` and `code-atlas__delete` calls you would make, in order, without `atlas`, `project`, `worktree` or `transition`:
 
   ```atlas-transition

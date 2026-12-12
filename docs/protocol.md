@@ -60,6 +60,7 @@ A transition is a named change set stored beside the base picture (`transitions/
 - **Write-mode refusals** (the puts, `delete`, `put_transition`, `import_transition`, `apply_transition`, `discard_transition`): `worktree: "@main"` is `INVALID_ARGUMENT`, then `LINK_MISSING`, then `TRANSITION_UNKNOWN`. A transition write to a file that does not parse is `ATLAS_INVALID`.
 - **Cross transitions** carry `links` (`put_transition`, cross only): reads resolve the linked projects' refs and anchors in their linked worktrees with their transitions overlaid, and `Conformance.notices` names each fallback to a main checkout; `apply_transition` ignores links ([storage.md → Cross transitions](storage.md#cross-transitions)).
 - At most `TRANSITIONS_MAX` transitions per atlas: creating one more is `ATLAS_INVALID` with a `COUNT_EXCEEDED` problem (file `transitions`).
+- **An absent atlas** (`atlas.mode: "absent"`, a main checkout or an in-tree worktree) takes a transition like any other: its base is empty, so every entry is `added`; the first transition write creates `.atlas/` with only its marker (`atlas.json`) and the transition file, and `apply_transition` fills the base. An unlinked out-of-tree worktree is still refused `LINK_MISSING`.
 
 ### The block
 

@@ -423,3 +423,49 @@ test('import_transition refusals write nothing', async (t) => {
   assert.deepEqual(ops(app).slice(from).filter((op) => op === 'write' || op === 'delete'), []);
   assert.equal(fs.existsSync(path.join(repo, '.atlas/transitions')), false);
 });
+
+// Invariant: a transition needs no atlas: on an absent one, in the main checkout and in an in-tree worktree, the whole
+// lifecycle works against an empty base (draft, import, check, apply), everything reads `added`, nothing but the format
+// marker and the transition file is written before apply, and applying it fills the base.
+test('a transition is drafted, imported, checked and applied in a project with no .atlas/, main checkout and worktree', async (t) => {
+  const repo = makeRepo(t);
+  const wt = addWorktree(repo, path.join(mkTmp(t), 'feat'), 'feat');
+  const app = await startApp(t, { projects: { app: { dir: repo, worktrees: { feat: wt } } } });
+  for (const [where, dir, target] of [['main', repo, {}], ['worktree', wt, { worktree: 'feat' }]]) {
+    const call = async (tool, args = {}) => {
+      const body = await app.call(tool, { ...target, ...args }, { caller: { project: 'app' } });
+      if (body.structured) assert.deepEqual(validate(OUTPUT[tool], body.structured), [], `${where} ${tool} reply matches its outputSchema`);
+      return body.structured ?? body;
+    };
+    assert.equal(fs.existsSync(path.join(dir, '.atlas')), false, `${where}: no atlas`);
+    assert.equal((await call('read_atlas')).atlas.mode, 'absent', `${where}: absent`);
+    const block = { id: 'first', title: 'First picture', calls: [
+      { tool: 'put_elements', elements: [API, RETRY] },
+      { tool: 'put_view', view: { id: 'main', title: 'Main', tier: 'schema', type: 'map', nodes: ['api', 'retry'], edges: [{ from: 'api', to: 'retry', label: 'retries through' }] } },
+    ] };
+
+    const draft = await call('check', { draft: blockText(block) });
+    assert.deepEqual(draft.transition.counts, { resolved: 1, pending: 1, diverged: 0, unknown: 0 }, `${where}: draft conformance`);
+    assert.equal(fs.existsSync(path.join(dir, '.atlas')), false, `${where}: a draft writes nothing`);
+
+    const imported = await call('import_transition', { text: blockText(block) });
+    assert.deepEqual([imported.created, imported.changes], [true, { elements: { added: 2, changed: 0, removed: 0 }, views: { added: 1, changed: 0, removed: 0 } }], `${where}: everything added`);
+    assert.deepEqual(fs.readdirSync(path.join(dir, '.atlas')).sort(), ['atlas.json', 'transitions'], `${where}: only the format marker and the transition file are written`);
+    const read = await call('read_atlas', { transition: 'first' });
+    assert.deepEqual(read.transition.entries, { elements: [{ id: 'api', change: 'added' }, { id: 'retry', change: 'added' }], views: [{ id: 'main', change: 'added' }] });
+    assert.deepEqual((await call('read_atlas')).views, [], `${where}: the base stays empty`);
+    assert.equal((await call('get_view', { view: 'main', transition: 'first' })).transition.change, 'added');
+
+    assert.equal((await call('apply_transition', { transition: 'first' })).code, 'TRANSITION_UNBUILT', `${where}: unbuilt`);
+    write(dir, 'src/retry.js', 'export class Retry {\n  run() {\n    return 1;\n  }\n}\n');
+    const built = await call('check', { transition: 'first' });
+    assert.deepEqual(built.transition.counts, { resolved: 2, pending: 0, diverged: 0, unknown: 0 }, `${where}: built`);
+    const applied = await call('apply_transition', { transition: 'first' });
+    assert.deepEqual(applied.applied, { elements: { added: 2, changed: 0, removed: 0 }, views: { added: 1, changed: 0, removed: 0 } }, `${where}: applied`);
+    const after = await call('read_atlas');
+    assert.deepEqual([after.atlas.mode, after.views.map((v) => v.id), after.transitions], ['in-tree', ['main'], []], `${where}: the atlas exists, without the transition`);
+    const stamped = await call('check', { stamp: true, views: ['main'] });
+    assert.equal(stamped.views.find((v) => v.id === 'main').status, 'ok', `${where}: the new view stamps`);
+  }
+  assert.ok(fs.existsSync(path.join(repo, '.atlas/views/main.json')) && fs.existsSync(path.join(wt, '.atlas/views/main.json')), 'each checkout has its own in-tree atlas');
+});

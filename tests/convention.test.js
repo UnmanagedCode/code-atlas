@@ -198,3 +198,14 @@ test('the skill\'s atlas-transition example parses as a block', () => {
   assert.equal(r.block.id, 'payment-retry');
   assert.ok(r.block.calls.length > 0);
 });
+
+// Invariant: the skills work in any project, whether or not it enabled the Code Atlas project convention: neither skill
+// nor the transitions convention's skill part names that convention or its file.
+test('neither skill nor the conductor skill text mentions the project convention', () => {
+  const skillPart = tConvention.slice(MARKER.exec(tConvention)?.index ?? 0);
+  for (const [name, text] of [['author-atlas', skillText], ['transition', tSkillText], ['transitions convention skill', skillPart]]) {
+    for (const s of [entry.file, path.basename(entry.file), `${entry.name} convention`, 'project convention']) {
+      assert.ok(!text.toLowerCase().includes(s.toLowerCase()), `${name} mentions ${s}`);
+    }
+  }
+});
