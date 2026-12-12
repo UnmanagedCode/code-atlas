@@ -18,7 +18,7 @@ const metric = (step, m) => console.log(`  metrics ${step} ${JSON.stringify(m)}`
 
 /**
  * The computed stroke and stroke width of one map edge path per change (and one unchanged, `plain`), beside the token it
- * should be drawn in, resolved by a probe path in the same stage; and the edited and changed-status colours.
+ * should be drawn in, resolved by a probe path in the same stage; and the edited, changed-status and primary (active edge) colours.
  */
 async function edgeStrokes(frame) {
   return frame.evaluate(() => {
@@ -38,6 +38,7 @@ async function edgeStrokes(frame) {
     out.plain = read('.react-flow__edge:not(.is-active) .react-flow__edge-path:not([data-change])', '--atlas-edge');
     out.edited = resolve('--atlas-change-changed');
     out.status = resolve('--atlas-status-changed');
+    out.primary = resolve('--primary');
     svg.remove();
     return out;
   });
@@ -146,6 +147,7 @@ export default async function transition(ctx) {
     }
     check(strokes.plain && strokes.plain.stroke === strokes.plain.token && strokes.plain.width === '1.5px', `${tag} map: an unchanged edge is --atlas-edge at 1.5px (${JSON.stringify(strokes.plain)})`);
     check(strokes.edited !== strokes.status, `${tag} map: the edited colour differs from the changed status colour (${strokes.edited} / ${strokes.status})`);
+    check(strokes.edited !== strokes.primary, `${tag} map: the edited colour differs from --primary, the active and hovered edge colour (${strokes.edited} / ${strokes.primary})`);
     const bar = await barMetrics(app());
     metric(`${tag} bar`, bar);
     check(bar && bar.overflow <= 0, `${tag} bar: no horizontal overflow (${bar?.overflow}px)`);

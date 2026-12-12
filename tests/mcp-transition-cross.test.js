@@ -134,10 +134,12 @@ test('a non-id-shaped linked worktree name is resolved, and an unknown one gets 
 });
 
 // Invariant: an anchor whose project cannot be reached reads `unreachable` inside a transition, which conformance
-// counts as `unknown`: neither still to build nor diverged.
+// counts as `unknown`: neither still to build nor diverged; apply refuses it (TRANSITION_UNBUILT, listing it as
+// unknown) and writes nothing outside the transition.
 test('a transition anchor in an unreachable project is unreachable and unknown', async (t) => {
   const lib = makeRepo(t, { name: 'lib' });
-  const app = await startApp(t, { projects: { down: { dir: lib } }, dataDir: mkTmp(t) });
+  const dataDir = mkTmp(t);
+  const app = await startApp(t, { projects: { down: { dir: lib } }, dataDir });
   const call = async (tool, args) => (await app.call(tool, args, { format: 'json' })).structured;
   await call('put_transition', { ...CROSS, id: 'far', title: 'Far' });
   const sketch = { id: 'far', title: 'Far', tier: 'sketch', nodes: { A: { anchor: { project: 'down', path: 'src/far.js', symbol: 'far' } } } };
@@ -146,7 +148,27 @@ test('a transition anchor in an unreachable project is unreachable and unknown',
   const checked = await call('check', { ...CROSS, transition: 'far' });
   assert.deepEqual(checked.transition.anchors.map((a) => `${a.ref} ${a.status} ${a.verdict}`), ['@down/src/far.js#far unreachable unknown']);
   assert.deepEqual(checked.transition.counts, { resolved: 0, pending: 0, diverged: 0, unknown: 1 });
+  const before = filesUnder(dataDir);
+  assert.ok(Object.keys(before).some((f) => f.endsWith('atlas.json')), 'the snapshot holds the cross atlas');
+  const refused = await app.call('apply_transition', { ...CROSS, transition: 'far' }, { format: 'json' });
+  assert.equal(refused.code, 'TRANSITION_UNBUILT');
+  assert.deepEqual(refused.details.anchors.map((a) => `${a.ref} ${a.verdict}`), ['@down/src/far.js#far unknown']);
+  assert.deepEqual(filesUnder(dataDir), before, 'nothing outside the transition is written');
 });
+
+/** Every file under `dir` (relative path → content), the transition files left out. */
+function filesUnder(dir) {
+  const out = {};
+  const walk = (d, rel) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.name === 'transitions') continue;
+      if (e.isDirectory()) walk(path.join(d, e.name), r); else out[r] = fs.readFileSync(path.join(d, e.name), 'utf8');
+    }
+  };
+  walk(dir, '');
+  return out;
+}
 
 // Invariant: a cross block's `links` are in force while its calls replay and are stored with the transition, so a
 // `<project>:<id>` ref only the linked transition adds is accepted, kept, and resolved by later reads.

@@ -14,7 +14,8 @@ const BEFORE: FlowDoc = {
 };
 const AFTER: FlowDoc = {
   ...BEFORE, participants: ['u', 'api', 'retry'],
-  steps: [{ from: 'u', to: 'api', label: 'pay' }, { from: 'api', to: 'retry', label: 'enqueue', anchor: { path: 'src/retry.js', symbol: 'Retry.run' } }, { from: 'api', to: 'u', label: 'done', kind: 'reply' }],
+  // `done` turns from a reply into an async message: an edited (changed) step.
+  steps: [{ from: 'u', to: 'api', label: 'pay' }, { from: 'api', to: 'retry', label: 'enqueue', anchor: { path: 'src/retry.js', symbol: 'Retry.run' } }, { from: 'api', to: 'u', label: 'done', kind: 'async' }],
   fragments: [{ kind: 'loop', label: 'each try', first: 0, last: 1 }],
 };
 const planned: AnchorStatus = { ref: 'src/retry.js#Retry.run', owner: { view: 'pay', step: 1 }, status: 'planned', line: null, endLine: null, editorLink: null, reason: 'no definition named Retry.run', change: null };
@@ -39,26 +40,30 @@ describe('FlowView in transition mode', () => {
       render(<FlowView {...props(side.reply, side.marks!, style)} />);
       const sel = style === 'sequence' ? '.atlas-flow-label' : '.atlas-flow-card';
       const labels = steps(sel).map((s) => s.replace(/→.*:/, ':'));
-      expect(labels).toEqual(['pay:-', 'charge:removed', 'enqueue:added', 'done:-']);
+      expect(labels).toEqual(['pay:-', 'charge:removed', 'enqueue:added', 'done:changed']);
       const parts = Object.fromEntries([...document.querySelectorAll<HTMLElement>('.atlas-node[data-change]')].map((n) => [n.dataset.atlasEl, n.dataset.change]));
       expect(parts).toEqual({ db: 'removed', retry: 'added' });
     });
   }
 
-  // Invariant: a marked arrow ends in its change's arrowhead (a marker of that change that exists in the drawing), an
-  // unmarked one in the plain arrowhead, in both styles.
-  it('marked arrows and connectors end in their change\'s arrowhead', () => {
+  // Invariant: a marked arrow (added, changed or removed) ends in a head marker that exists in the drawing and is painted
+  // with its change's token (`--atlas-change-<kind>`); an unmarked arrow's head is painted with no change token.
+  it('marked arrows and connectors end in a head painted with their change\'s token', () => {
     const side = sideOf(REPLY, undefined);
+    /** Per arrow: its change (or '-') and the change token its head's paint references (or '-'). */
     const heads = () => [...document.querySelectorAll<SVGElement>('[marker-end]')].map((el) => {
       const id = el.getAttribute('marker-end')!.replace(/^url\(#(.*)\)$/, '$1');
-      expect(document.getElementById(id), `marker ${id} exists`).toBeTruthy();
-      return `${el.closest('[data-change]')?.getAttribute('data-change') ?? '-'}>${id}`;
+      const head = document.getElementById(id);
+      expect(head, `marker ${id} exists`).toBeTruthy();
+      const paint = head!.querySelector('path')!.getAttribute('style') ?? '';
+      const token = /var\(--atlas-change-(\w+)\)/.exec(paint)?.[1] ?? '-';
+      return `${el.closest('[data-change]')?.getAttribute('data-change') ?? '-'}>${token}`;
     });
     const { unmount } = render(<FlowView {...props(side.reply, side.marks!, 'sequence')} />);
-    expect(heads()).toEqual(['->atlas-arrow-filled', 'removed>atlas-arrow-filled-removed', 'added>atlas-arrow-filled-added', '->atlas-arrow-open']);
+    expect(heads()).toEqual(['->-', 'removed>removed', 'added>added', 'changed>changed']);
     unmount();
     render(<FlowView {...props(side.reply, side.marks!, 'swimlane')} />);
-    expect(heads()).toEqual(['removed>atlas-arrow-filled-removed', 'removed>atlas-arrow-filled-removed', '->atlas-arrow-filled']);
+    expect(heads()).toEqual(['removed>removed', 'removed>removed', '->-']);
   });
 
   // Invariant: a step's anchor status is found through afterIndex: the planned anchor of after step 1 lands on the merged step 2.

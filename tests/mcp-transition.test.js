@@ -496,9 +496,10 @@ test('view anchors are in the conformance: pending while unbuilt, listed by TRAN
 });
 
 // Invariant: `planned` is only for code no base anchor names: an entry anchor already in the base that no longer
-// resolves reads `missing`, which conformance counts as `diverged`, never as still to build.
+// resolves reads `missing`, which conformance counts as `diverged`, never as still to build; and apply refuses a
+// diverged anchor as it does a pending one (TRANSITION_UNBUILT, listing it with its verdict), writing nothing.
 test('an entry anchor the base already names that does not resolve is missing and diverged', async (t) => {
-  const { call } = await setup(t);
+  const { repo, call } = await setup(t);
   const GONE = { id: 'gone', kind: 'module', name: 'Gone', anchors: [{ path: 'src/gone.js', symbol: 'Gone.run' }] };
   await call('put_elements', { elements: [GONE] });
   await call('put_transition', { id: 'retry', title: 'Retry' });
@@ -508,6 +509,11 @@ test('an entry anchor the base already names that does not resolve is missing an
   assert.deepEqual([a.status, a.verdict], ['missing', 'diverged']);
   assert.equal(checked.transition.counts.diverged, 1);
   assert.equal(checked.transition.counts.pending, 0);
+  const before = baseFiles(repo);
+  const refused = await call('apply_transition', T);
+  assert.equal(refused.code, 'TRANSITION_UNBUILT');
+  assert.deepEqual(refused.details.anchors.map((x) => `${x.ref} ${x.verdict}`), ['src/gone.js#Gone.run diverged']);
+  assert.deepEqual(baseFiles(repo), before, 'the base is unchanged');
 });
 
 // Invariant: `planned` needs code that is merely absent: an anchor whose path leads outside the checkout or to a
