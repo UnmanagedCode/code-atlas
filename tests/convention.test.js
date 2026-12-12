@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { STATUS_ORDER, VIEW_STATUSES } from '../src/anchors/drift.js';
+import { parseBlocks } from '../src/model/transitionBlock.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'conductor.plugin.json'), 'utf8'));
@@ -138,4 +139,62 @@ test('every cc.code_atlas.<tool> the skill calls is a manifest tool', () => {
 
 test('the skill no longer carries an unstamped helper', () => {
   assert.doesNotMatch(skill.body, /const unstamped|unstamped\(|const STAMP/);
+});
+
+// The opt-in transition texts: a conductor convention split by its skill marker, and the worker skill.
+const tEntry = manifest.conventions.find((c) => c.slug === 'transitions');
+const tConvention = tEntry ? read(tEntry.file) : '';
+const MARKER = /^<!-- cc:skill (.+) -->$/m;
+const tSkillText = read(`${pluginRoot}/skills/transition/SKILL.md`);
+const tFront = FRONT.exec(tSkillText);
+const tTexts = [tConvention, tSkillText];
+
+// Invariant: the transition convention is opt-in for conductors only: one sentence loads into every conductor, the rest is a skill.
+test('the transitions convention is conductor-scoped; above its well-formed skill marker is one sentence naming the skill', () => {
+  assert.ok(tEntry, 'a transitions entry');
+  assert.equal(tEntry.scope, 'conductor');
+  assert.equal(tEntry.scaffold, undefined);
+  const marker = MARKER.exec(tConvention);
+  assert.ok(marker, 'one cc:skill marker on its own line');
+  assert.equal(tConvention.match(/<!-- cc:skill/g).length, 1);
+  assert.match(marker[1], /^Use when [^;]+\.$/);
+  assert.ok(!marker[1].includes('--'), 'nothing in the description closes the comment early');
+  const above = tConvention.slice(0, marker.index).split('\n').filter((l) => l.trim() && !l.startsWith('#')).join(' ').trim();
+  assert.equal(above.match(/[.!?](\s|$)/g)?.length, 1, `one sentence: ${above}`);
+  assert.ok(above.includes(`\`cc-conductor-${manifest.id}:${tEntry.slug}\``), 'names the convention skill');
+});
+
+// Invariant: the worker skill loads as code-atlas:transition with the frontmatter Claude Code reads.
+test('the transition skill has frontmatter, a one-clause description, and points at author-atlas', () => {
+  assert.ok(tFront, 'frontmatter matched');
+  assert.equal(tFront[1], 'transition');
+  assert.match(tFront[2], /^Use when [^.;]+\.$/);
+  assert.ok(tSkillText.includes(skillName), 'invokes author-atlas too');
+  assert.ok(tConvention.includes(`${pluginJson.name}:${tFront[1]}`), 'the convention briefs workers with it');
+});
+
+// Invariant: the transition texts name only tools that exist, always prefixed, and no repo path or path:line.
+test('every tool the transition texts name is a manifest tool, prefixed, and they name no repo path', () => {
+  for (const text of tTexts) {
+    const used = [...text.matchAll(/code-atlas__(\w+)|cc\.code_atlas\.(\w+)/g)].map((m) => m[1] ?? m[2]);
+    assert.ok(used.length > 0);
+    for (const name of used) assert.ok(toolNames.includes(name), `unknown tool ${name}`);
+    for (const name of toolNames) assert.ok(!text.includes(`\`${name}\``), `bare \`${name}\``);
+    assert.ok(!/(^|[\s(`])(docs|src|tests)\//m.test(text));
+    assert.ok(!/\S\.\w+:\d+/.test(text));
+  }
+});
+
+// Invariant: ordinary atlas upkeep says nothing of transitions: the opt-in is the conductor convention alone.
+test('the atlas convention does not mention transitions', () => {
+  assert.ok(!/transition/i.test(fragment));
+  assert.ok(!/transition/i.test(scaffold));
+});
+
+// Invariant: the block a planner copies from the skill is one import_transition accepts.
+test('the skill\'s atlas-transition example parses as a block', () => {
+  const r = parseBlocks(tSkillText);
+  assert.equal(r.error, undefined, r.error);
+  assert.equal(r.block.id, 'payment-retry');
+  assert.ok(r.block.calls.length > 0);
 });

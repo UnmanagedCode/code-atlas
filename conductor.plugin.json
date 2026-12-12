@@ -13,6 +13,13 @@
       "scaffold": {
         "file": "scaffolds/atlas.md"
       }
+    },
+    {
+      "slug": "transitions",
+      "name": "Atlas transitions (opt-in)",
+      "description": "Only when the user asks for an atlas transition on a task: the planner proposes the atlas change in its plan, it is imported for review, implementer and reviewers are briefed, and conformance is checked before landing.",
+      "file": "conventions/transitions.md",
+      "scope": "conductor"
     }
   ],
   "claudePlugin": "claude",
