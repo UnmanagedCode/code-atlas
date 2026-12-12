@@ -344,8 +344,9 @@
   }
   .atlas-change-tag { height: 16px; padding: 0 6px; letter-spacing: 0.02em; vertical-align: 1px; }
   .atlas-change-chip { height: 20px; padding: 0 7px; font-size: 11px; font-variant-numeric: tabular-nums; }
-  /* On a node: top-left (the stale badge keeps top-right). */
+  /* On a node: top-left (the stale badge keeps top-right); bottom-left when the node also has a badge, which a narrow node could not fit beside it. */
   .atlas-node > .atlas-change-tag { position: absolute; top: -9px; left: -6px; z-index: 1; box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent); }
+  .atlas-node:has(> .atlas-badge) > .atlas-change-tag { top: auto; bottom: -9px; }
   .atlas-node[data-change='added'], .atlas-node[data-change='changed'] { outline: 2px solid var(--atlas-change); outline-offset: 2px; }
   .atlas-node[data-change='removed'] {
     border-style: dashed;

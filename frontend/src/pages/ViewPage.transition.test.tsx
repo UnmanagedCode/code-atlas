@@ -93,16 +93,18 @@ describe('ViewPage in transition mode', () => {
     expect(screen.queryByRole('region', { name: 'Transition' })).toBeNull();
   });
 
-  // Invariant: in transition mode the Drift tab is Conformance and lists what is still to build; the Transitions tab enters a transition.
-  it('the Conformance tab lists pending anchors; the Transitions tab lists the transitions and enters one', async () => {
+  // Invariant: the Views tab lists the atlas's transitions (no tab of their own, so the tab row fits the sidebar) and a row
+  // enters one; in transition mode the Drift tab becomes Build (conformance) and lists what is still to build.
+  it('the Views tab lists the transitions and enters one; the Build tab lists pending anchors', async () => {
     const user = userEvent.setup();
     history.replaceState(null, '', '/?project=shop&view=map');
     render(<App store={new AtlasStore()} />);
     const tabs = await screen.findByRole('tablist', { name: 'Atlas contents' });
-    await user.click(await within(tabs).findByRole('tab', { name: /Transitions/ }));
-    await user.click(screen.getByRole('button', { name: /Retry failed payments/ }));
+    expect(within(tabs).getAllByRole('tab').map((t) => t.textContent?.replace(/\d+$/, ''))).toEqual(['Views', 'Elements', 'Problems', 'Drift']);
+    const list = await screen.findByRole('navigation', { name: 'Transitions' });
+    await user.click(within(list).getByRole('button', { name: /Retry failed payments/ }));
     expect(location.search).toBe(`?project=shop&view=map&transition=${T}`);
-    await user.click(await screen.findByRole('tab', { name: /Conformance/ }));
+    await user.click(await screen.findByRole('tab', { name: /^Build/ }));
     expect(await screen.findByText('src/retry.js#Retry.run')).toBeTruthy();
     expect(screen.getByText('To build')).toBeTruthy();
     await user.click(screen.getByRole('tab', { name: /Views/ }));

@@ -2,12 +2,15 @@
 // conductor's map and flow) render once each, sized to their picture: each must be `state: ready`, within
 // RENDER_MAX_EDGE and RENDER_MAX_TOKENS, and report its `scale`; each PNG is copied to out/render-<view>-<theme>.png.
 // The shop canvas renders at 1920×1080 and 3440×1440, copied to out/render-<view>-<viewport>-<theme>.png. Compare them
-// with the viewer's own screenshots (golden, widescreen).
+// with the viewer's own screenshots (golden, widescreen). In transition mode (shop's TRANSITION): the map and the flow
+// after, the sketch on both sides, and the canvas after at both viewports, each `state: ready`, copied to
+// out/render-<view>-<side>[-<viewport>]-<theme>.png.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RENDER_MAX_EDGE, RENDER_MAX_TOKENS } from '../../../src/limits.js';
 import { visualTokens } from '../../../src/render/budget.js';
+import { TRANSITION } from '../seed.mjs';
 
 const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'out');
 const CANVAS_VIEWPORTS = ['1920x1080', '3440x1440'];
@@ -19,6 +22,11 @@ const DIAGRAMS = [
   ['conductor', 'session-flow'],
 ];
 const CANVASES = [['shop', 'release-board']];
+// [view, side, viewport?] of shop in TRANSITION.
+const TRANSITION_RENDERS = [
+  ['system-map', 'after'], ['checkout-retry', 'after'], ['order-states', 'after'], ['order-states', 'before'],
+  ...CANVAS_VIEWPORTS.map((v) => ['release-board', 'after', v]),
+];
 
 export default async function render(ctx) {
   const { page, theme, check } = ctx;
@@ -49,5 +57,10 @@ export default async function render(ctx) {
       check(r.state === 'ready', `${view} ${viewport}: state ready (fonts ${r.fonts}, ${r.width}×${r.height}, overflow ${r.overflow})`);
       keep(r, `${view}-${viewport}`);
     }
+  }
+  for (const [view, side, viewport] of TRANSITION_RENDERS) {
+    const r = await call({ project: 'shop', view, theme, transition: TRANSITION.id, side, ...(viewport ? { viewport } : {}) });
+    check(r.state === 'ready', `${view} ${side}${viewport ? ` ${viewport}` : ''} in ${TRANSITION.id}: state ready (fonts ${r.fonts}, ${r.width}×${r.height}, scale ${r.scale})`);
+    keep(r, [view, side, viewport].filter(Boolean).join('-'));
   }
 }

@@ -1,5 +1,5 @@
-// The selected atlas's lists: its views by tier, its elements by kind, its problems, its drift, and its transitions.
-// In transition mode the lists are the after picture's, views carry their change, and Drift becomes Conformance.
+// The selected atlas's lists: its transitions and views by tier, its elements by kind, its problems, and its drift.
+// In transition mode the lists are the after picture's, views carry their change, and Drift becomes Build (conformance).
 import { ExternalLink, GitPullRequestDraft, OctagonAlert, Search, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -15,7 +15,7 @@ import { ChangeCounts, ChangeTag } from './ChangeChip';
 import { KindGlyph, StatusBadge, StatusDot } from './StatusBadge';
 import { TierIcon } from './TierIcon';
 
-export type TabName = 'views' | 'elements' | 'problems' | 'drift' | 'transitions';
+export type TabName = 'views' | 'elements' | 'problems' | 'drift';
 
 const sectionLabel = 'flex items-center gap-1.5 px-2 pt-3 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase';
 const rowBase = 'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring';
@@ -38,27 +38,26 @@ export function AtlasTabs({ target, read, base, check, tab, onTab }: { target: T
   const errors = problems.filter((p) => p.severity === 'error').length;
   const conformance = read.transition ? check?.transition : undefined;
   const open = conformance ? conformance.counts.pending + conformance.counts.diverged + conformance.conflicts.length : 0;
-  const transitions = read.transitions ?? [];
-  const shown: TabName = tab === 'transitions' && !transitions.length ? 'views' : tab;
   return (
-    <Tabs value={shown} onValueChange={(v) => onTab(v as TabName)} className="flex min-h-0 flex-1 flex-col gap-0">
+    <Tabs value={tab} onValueChange={(v) => onTab(v as TabName)} className="flex min-h-0 flex-1 flex-col gap-0">
       <div className="px-2 pt-3 pb-2">
         <TabsList className="flex h-8 w-full overflow-hidden" aria-label="Atlas contents">
           <TabsTrigger value="views" className={TRIGGER}><span className="truncate">Views</span></TabsTrigger>
           <TabsTrigger value="elements" className={TRIGGER}><span className="truncate">Elements</span></TabsTrigger>
           <TabsTrigger value="problems" className={TRIGGER}><span className="truncate">Problems</span><Count n={problems.length} tone={errors ? 'destructive' : undefined} /></TabsTrigger>
           {read.transition
-            ? <TabsTrigger value="drift" className={TRIGGER}><span className="truncate">Conformance</span><Count n={open} tone={conformance?.counts.diverged || conformance?.conflicts.length ? 'warning' : undefined} /></TabsTrigger>
+            ? <TabsTrigger value="drift" className={TRIGGER}><span className="truncate">Build</span><Count n={open} tone={conformance?.counts.diverged || conformance?.conflicts.length ? 'warning' : undefined} /></TabsTrigger>
             : <TabsTrigger value="drift" className={TRIGGER}><span className="truncate">Drift</span><Count n={drifted.length} tone="warning" /></TabsTrigger>}
-          {transitions.length > 0 && <TabsTrigger value="transitions" className={TRIGGER} aria-label={`Transitions (${transitions.length})`}><span className="truncate">Transitions</span><Count n={transitions.length} /></TabsTrigger>}
         </TabsList>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-        <TabsContent value="views"><ViewsList target={target} read={read} base={base} check={check} /></TabsContent>
+        <TabsContent value="views">
+          {!!read.transitions?.length && <TransitionsList target={target} read={read} />}
+          <ViewsList target={target} read={read} base={base} check={check} />
+        </TabsContent>
         <TabsContent value="elements"><ElementsList target={target} read={read} check={check} /></TabsContent>
         <TabsContent value="problems"><ProblemsList target={target} problems={problems} read={read} /></TabsContent>
         <TabsContent value="drift">{read.transition ? <ConformanceList conformance={conformance} /> : <DriftList target={target} check={check} read={read} />}</TabsContent>
-        {transitions.length > 0 && <TabsContent value="transitions"><TransitionsList target={target} read={read} /></TabsContent>}
       </div>
     </Tabs>
   );
@@ -288,7 +287,8 @@ function TransitionsList({ target, read }: { target: Target; read: AtlasReply })
   const { route, nav } = useApp();
   return (
     <nav aria-label="Transitions">
-      <ul className="pt-1">
+      <h3 className={sectionLabel}><GitPullRequestDraft aria-hidden className="size-3.5" />Transitions</h3>
+      <ul>
         {(read.transitions ?? []).map((t) => {
           const selected = route.transition === t.id;
           return (
