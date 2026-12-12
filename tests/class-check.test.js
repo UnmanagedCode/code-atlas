@@ -213,3 +213,32 @@ test('a code signature cut before the name: differs on contradiction, ok when co
   const paired = one('get(id: string)', real);
   assert.deepEqual([paired.status, paired.line], ['ok', 30]);
 });
+
+// Invariant: among candidates for one member, the one whose signature really matches is chosen ahead of a candidate with no signature
+// (a field of the same name, earlier in the file): the item's lines are the matching overload's.
+test('a matching overload is chosen over an earlier candidate without a signature', () => {
+  const view = VIEW([T({ members: [{ name: 'get', kind: 'method', signature: 'get(id: string)' }] })]);
+  const items = run(view, { 'src/s.ts': FACTS([TF({ members: [M('get', { signature: null, kind: 'field', line: 5, endLine: 5 }), M('get', { signature: 'get(id: string)', line: 7, endLine: 7 })] })]) });
+  const get = items.find((i) => i.owner.member === 0);
+  assert.deepEqual([get.status, get.line, get.endLine], ['ok', 7, 7]);
+});
+
+// Invariant: `evidencePath` is set when the evidence is another file, and also when it is the same path in another source (a cross-atlas
+// view reading another checkout); not when source and path both match; a relation item carries a `From — kind To` label.
+test('evidencePath compares the source as well as the path; a relation item carries its label', () => {
+  const a = { path: 'a.go', symbol: 'Store' };
+  const view = VIEW([
+    { id: 'store', name: 'Store', kind: 'struct', anchor: a, members: [{ name: 'Get', kind: 'method', anchor: { path: 'a.go', symbol: 'Store.Get', project: 'other' } }] },
+    { id: 'other', name: 'Other', kind: 'struct' },
+  ], [{ from: 'store', to: 'other', kind: 'uses' }]);
+  const self = FACTS([TF({ kind: 'struct', members: [] })]);
+  const theirs = FACTS([TF({ kind: 'struct', members: [M('Get', { signature: 'Get(o Other)' })] })]);
+  const items = checkClassView(view, {
+    locationOf: () => ({ state: 'resolved', planned: false }), factsOf: (x) => (x.project ? theirs : self), linesOf: () => [],
+    sourceOf: (x) => (x.project ? `p:${x.project}` : 'self'), keyOf: (x) => `${x.project ?? 'self'}:${x.path}`, base: null,
+  });
+  assert.equal(items.find((i) => i.owner.member === 0).evidencePath, undefined, 'the member\'s own anchor is its evidence: same source, same path as itself');
+  const rel = items.find((i) => i.owner.relation === 0);
+  assert.equal(rel.label, 'Store — uses Other');
+  assert.equal(rel.evidencePath, 'a.go', 'the call is in the other project\'s a.go, the ref is self\'s a.go');
+});

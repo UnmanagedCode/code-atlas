@@ -41,7 +41,7 @@ const BASE: AtlasReply = { ...SHOP, transitions: [SUMMARY] };
 const AFTER_READ: AtlasReply = { ...BASE, views: [...SHOP.views.filter((v) => v.id !== 'flow'), { id: 'retries', title: 'Retries', tier: 'schema', type: 'map' }], transition: { ...SUMMARY, links: null, entries: { elements: [{ id: 'retry', change: 'added' }], views: [{ id: 'map', change: 'changed' }, { id: 'retries', change: 'added' }, { id: 'flow', change: 'removed' }] }, problems: [] } };
 const CONFORMANCE: CheckReply = {
   ...SHOP_CHECK,
-  transition: { id: T, counts: { resolved: 2, pending: 1, diverged: 0, unknown: 0 }, anchors: [{ ref: 'src/retry.js#Retry.run', owner: { element: 'retry' }, status: 'planned', verdict: 'pending', reason: 'no file src/retry.js' }], conflicts: [], notices: [] },
+  transition: { id: T, counts: { resolved: 2, pending: 1, diverged: 0, unknown: 0 }, anchors: [{ ref: 'src/retry.js#Retry.run', owner: { element: 'retry' }, status: 'planned', verdict: 'pending', reason: 'no file src/retry.js' }, { ref: 'src/api.js#Api', owner: { element: 'api' }, status: 'ok', verdict: 'resolved', reason: null }, { ref: 'src/db.js#Db', owner: { element: 'db' }, status: 'ok', verdict: 'resolved', reason: null }], conflicts: [], notices: [] },
 };
 
 function transitionFetch(views: Record<string, ViewReply>): typeof fetch {

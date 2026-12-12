@@ -131,7 +131,7 @@ export function createTransitionOps(core) {
     const r = core.anchorResolver(actx);
     addEntryUses(r, actx, doc);
     await r.resolve(preset);
-    const judged = (s) => ({ ref: s.ref, owner: s.owner, status: s.status, verdict: verdictOf(s.status), reason: s.reason, ...(s.approximate ? { approximate: true } : {}) });
+    const judged = (s) => ({ ref: s.ref, owner: s.owner, status: s.status, verdict: verdictOf(s.status), reason: s.reason, ...(s.approximate ? { approximate: true } : {}), ...(s.label ? { label: s.label } : {}) });
     const anchors = r.uses.map((u) => judged(r.anchorStatusOf(u)));
     // The class views among the put entries: each type, member and relation, judged as an anchor is.
     const classViews = entriesOf(doc).filter(({ kind, entry }) => kind === 'view' && !entry.delete).map(({ id }) => actx.model.views.get(id)?.doc).filter((d) => d?.tier === 'schema' && d.type === 'class');

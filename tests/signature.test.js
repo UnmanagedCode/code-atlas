@@ -92,6 +92,8 @@ test('a code signature cut before the name is compared on the known start only',
   assert.equal(compareSignature(`java.util.Map<${'String, '.repeat(40)}String> get(id: string)`, cut, 'get'), 'prefix', 'the known start is the start of the view\'s');
   assert.ok(signatureMatches(`java.util.Map<${'String, '.repeat(40)}String> get(id: string)`, cut, 'get'));
   assert.equal(compareSignature(`java.util.List<String> get(id: string)`, cut, 'get'), 'differs', 'a longer view that does not begin with the known start');
+  assert.equal(compareSignature('java.util.List<X> get()', 'java.util.Lis…', 'get'), 'prefix', 'the cut falls inside a word of the known start');
+  assert.equal(compareSignature('java.util.Map<X> get()', 'java.util.Lis…', 'get'), 'differs');
   assert.equal(compareSignature('get(id: string)', cut, 'get'), 'unknown', 'nothing before the name to compare');
   assert.ok(!signatureMatches('get(id: string)', cut, 'get'));
   assert.equal(compareSignature('get(id: string)', 'put(id: string)', 'get'), 'differs', 'an uncut code signature without the name still differs');

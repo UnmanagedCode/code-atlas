@@ -1,6 +1,6 @@
 // Facts the pages compute from the replies: one place, so every list and badge agrees.
 import { isStale, statusRank } from '@/theme/status';
-import type { AnchorOwner, AtlasReply, CheckReply, Status, Target, ViewStatus, ViewSummary } from './types';
+import type { AnchorOwner, AtlasReply, CheckReply, Conformance, Verdict, Status, Target, ViewStatus, ViewSummary } from './types';
 
 export const atlasName = (t: Target) => (t.scope === 'cross' ? 'Cross-project' : t.worktree ?? t.project);
 
@@ -19,6 +19,18 @@ export function onePerConcept<T extends { owner: AnchorOwner; status: Status }>(
     if (i === undefined) { at.set(key, out.length); out.push(a); } else if (statusRank(a.status) < statusRank(out[i].status)) out[i] = a;
   }
   return out;
+}
+
+/**
+ * What the viewer shows of a transition's conformance: one entry per anchor or class concept (`onePerConcept`) and the verdict counts
+ * over those entries. The tab badge, the transition bar and the Build panel all read it, so they agree; `Conformance.counts` (anchors
+ * plus items, as the protocol counts them) is not shown.
+ */
+export function buildState(c: Conformance) {
+  const entries = onePerConcept([...c.anchors, ...(c.items ?? [])]);
+  const count = (v: Verdict) => entries.filter((e) => e.verdict === v).length;
+  const counts = { resolved: count('resolved'), pending: count('pending'), diverged: count('diverged'), unknown: count('unknown') };
+  return { entries, counts, open: counts.pending + counts.diverged + c.conflicts.length };
 }
 
 export const TIER_ORDER = ['map', 'flow', 'class', 'sketch', 'canvas'] as const;

@@ -82,6 +82,9 @@ const sameToken = (view, known, cutHere) => view === known || (cutHere && view.s
  * is `unknown`; a view no longer than the known start must equal its end, a longer one must begin with it (the cut may fall
  * inside the last known token); anything else `differs`.
  */
+// Known asymmetries (not bugs to fix here): modifier words are dropped from both sides, so a view may add `static` or `async` and still
+// read compatible; and a view that abbreviates a long return type to its tail reads `differs`, because the view's text is compared to the
+// known start, not searched for. Authors copy the full declaration, or start at the name.
 function comparePre(v, known) {
   const view = stripWords(v);
   const code = stripWords(known);

@@ -106,6 +106,8 @@ export default async function classView(ctx) {
     const mini = app().locator('.react-flow__minimap');
     if (cropped !== null) {
       check(await mini.isVisible(), `${tag}: a cropped view shows the overview`);
+      const sizes = await app().locator('.react-flow__minimap').evaluate((p) => { const s = p.querySelector('svg').getBoundingClientRect(); return { panel: [p.clientWidth, p.clientHeight], svg: [Math.round(s.width), Math.round(s.height)] }; });
+      check(sizes.panel[0] === sizes.svg[0] && sizes.panel[1] === sizes.svg[1], `${tag}: the overview's drawing is the size of its panel, so nothing is clipped (${sizes.svg} in ${sizes.panel})`);
       check(await apart(app(), '.react-flow__minimap', '.atlas-stage-controls'), `${tag}: the overview does not touch the zoom controls`);
       const m = await mini.boundingBox();
       check(m !== null && m.x >= 0 && m.y >= 0 && m.x + m.width <= w && m.y + m.height <= h, `${tag}: the overview is inside the window`);
@@ -191,6 +193,19 @@ export default async function classView(ctx) {
     // The row tags sit at the left of their row: inside the window even where the box is cut at the edge.
     const tags = await app().locator('.atlas-type[data-atlas-type="order"] .atlas-type-row > .atlas-change-tag').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight }; }));
     check(tags.length === 3 && tags.every((r) => r.l >= 0 && r.r <= r.w && r.t >= 0 && r.b <= r.h), `${tag}: the three row tags of the edited type are inside the window (${tags.length})`);
+    // One count: the bar's chips, the tab badge and the Build panel read the same entries.
+    const chips = await page.evaluate(() => { const n = (s) => document.querySelector(s)?.textContent ?? ''; return { built: n('[data-verdict="resolved"]'), pending: n('[data-verdict="pending"]'), diverged: n('.atlas-verdict-chip[data-verdict="diverged"]') }; });
+    const badge = Number((await app().getByRole('tab', { name: /Build/ }).innerText()).replace(/\D+/g, ''));
+    const num = (t) => Number(/\d+/.exec(t)?.[0] ?? 0);
+    check(badge === num(chips.pending) + num(chips.diverged), `${tag}: the Build badge (${badge}) is the bar's to-build plus diverged (${chips.pending} / ${chips.diverged})`);
+    if (w === 1920) {
+      await app().getByRole('tab', { name: /Build/ }).click();
+      const panel = await app().getByText(/built as the transition shows them/).innerText();
+      check(num(panel) === num(chips.built) && new RegExp(`${num(chips.pending)} to build`).test(panel) && new RegExp(`${num(chips.diverged)} diverged`).test(panel), `${tag}: the Build panel says what the bar says (${panel})`);
+      check(await app().getByText(/Invoice — (uses|composes|aggregates|inherits|implements) /).count() >= 1, `${tag}: a relation entry reads From — kind To`);
+      await app().getByRole('tab', { name: 'Views' }).click();
+      await page.waitForTimeout(300);
+    }
     const rel = (c) => app().locator(`.react-flow__edge-path[data-change="${c}"]`);
     check(await rel('added').count() === 1 && await rel('removed').count() === 1, `${tag}: the added and the removed relation are marked`);
     const lines = await paint(app());

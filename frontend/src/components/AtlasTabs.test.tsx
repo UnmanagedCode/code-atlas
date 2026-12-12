@@ -5,6 +5,7 @@ import type { AnchorOwner, AnchorStatus, AtlasReply, CheckReply, Conformance, Co
 import { AppContext, type AppCtx } from '@/state/appContext';
 import { SHOP } from '@/test/fixtures';
 import { AtlasTabs } from './AtlasTabs';
+import { TransitionBar } from './TransitionBar';
 
 const target: Target = { scope: 'project', project: 'shop', worktree: null };
 const read: AtlasReply = {
@@ -74,7 +75,7 @@ describe('AtlasTabs', () => {
     };
     const after: AtlasReply = { ...read, transition: { id: 't', title: 'T', description: null, changes: null, conflicts: 0, valid: true, links: null, entries: { elements: [], views: [] }, problems: [] } };
     render(<AppContext.Provider value={ctx}><TooltipProvider><AtlasTabs target={target} read={after} check={{ ...check, transition }} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
-    expect(screen.getByText(/1 of 3 anchors and class-view items built/)).toBeTruthy();
+    expect(screen.getByText(/1 of 3 anchors and class concepts built/)).toBeTruthy();
     expect(screen.getByText(/type invoice of cls/)).toBeTruthy();
     expect(screen.getByText(/member 1 of type order in cls/)).toBeTruthy();
     expect(screen.getByText(/not built yet/)).toBeTruthy();
@@ -95,6 +96,25 @@ describe('AtlasTabs', () => {
     const after: AtlasReply = { ...read, transition: { id: 't', title: 'T', description: null, changes: null, conflicts: 0, valid: true, links: null, entries: { elements: [], views: [] }, problems: [] } };
     render(<AppContext.Provider value={ctx}><TooltipProvider><AtlasTabs target={target} read={after} check={{ ...check, transition }} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
     expect(screen.getAllByText(/type invoice of cls/)).toHaveLength(1);
-    expect(screen.getByText(/0 of 1 anchor and class-view items built.*1 to build/)).toBeTruthy();
+    expect(screen.getByText(/0 of 1 anchor or class concept built.*1 to build/)).toBeTruthy();
+  });
+
+  // Invariant: the tab badge, the transition bar's chips and the Build panel are one count, over the concepts (an anchor and an item of
+  // one type are one), not the protocol's `counts` (anchors plus items); a class relation entry reads `From — kind To`, not its from-type's ref.
+  it('the Build badge, the bar and the panel agree on one deduplicated count, and a relation is labelled', () => {
+    const ctx = { route: {}, target, nav: { go: () => {} }, state: {}, store: {} } as unknown as AppCtx;
+    const row = (ref: string, owner: AnchorOwner, status: ConformanceItem['status'], verdict: ConformanceItem['verdict'], extra: Partial<ConformanceItem> = {}): ConformanceItem => ({ ref, owner, status, verdict, reason: null, ...extra });
+    const invoice = { view: 'cls', type: 'invoice' };
+    const transition: Conformance = {
+      id: 't', counts: { resolved: 1, pending: 3, diverged: 1, unknown: 0 }, conflicts: [], notices: [],
+      anchors: [row('src/a.ts#A', { element: 'a' }, 'ok', 'resolved'), row('src/inv.ts#Invoice', invoice, 'planned', 'pending')],
+      items: [row('src/inv.ts#Invoice', invoice, 'planned', 'pending'), row('src/o.ts#Order.total', { view: 'cls', type: 'order', member: 1 }, 'differs', 'diverged'), row('src/inv.ts#Invoice', { view: 'cls', relation: 0 }, 'planned', 'pending', { label: 'Invoice — uses Order' })],
+    };
+    const after: AtlasReply = { ...read, transition: { id: 't', title: 'T', description: null, changes: null, conflicts: 0, valid: true, links: null, entries: { elements: [], views: [] }, problems: [] } };
+    render(<AppContext.Provider value={ctx}><TooltipProvider><TransitionBar id="t" detail={undefined} conformance={transition} /><AtlasTabs target={target} read={after} check={{ ...check, transition }} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
+    expect(screen.getByRole('tab', { name: /Build/ }).textContent).toContain('3');
+    expect(screen.getByLabelText(/conformance:/).getAttribute('aria-label')).toBe('conformance: 1 resolved, 2 pending, 1 diverged');
+    expect(screen.getByText(/1 of 4 anchors and class concepts built.*2 to build, 1 diverged/)).toBeTruthy();
+    expect(screen.getByText('Invoice — uses Order')).toBeTruthy();
   });
 });

@@ -4,7 +4,7 @@ import { ExternalLink, GitPullRequestDraft, OctagonAlert, Search, TriangleAlert 
 import { useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { driftedViews, elementStatusIn, groupViews, onePerConcept, statusById, TIER_LABEL } from '@/lib/derive';
+import { buildState, driftedViews, elementStatusIn, groupViews, onePerConcept, statusById, TIER_LABEL } from '@/lib/derive';
 import { atlasRoute, routeOf } from '@/lib/route';
 import type { AnchorOwner, AtlasReply, Change, CheckReply, Conformance, Problem, Target, ViewSummary } from '@/lib/types';
 import { cn, relativeTime } from '@/lib/utils';
@@ -39,7 +39,8 @@ export function AtlasTabs({ target, read, base, check, tab, onTab }: { target: T
   const drifted = driftedViews(check);
   const errors = problems.filter((p) => p.severity === 'error').length;
   const conformance = read.transition ? check?.transition : undefined;
-  const open = conformance ? conformance.counts.pending + conformance.counts.diverged + conformance.conflicts.length : 0;
+  const built = conformance ? buildState(conformance) : null;
+  const open = built?.open ?? 0;
   return (
     <Tabs value={tab} onValueChange={(v) => onTab(v as TabName)} className="flex min-h-0 flex-1 flex-col gap-0">
       <div className="px-2 pt-3 pb-2">
@@ -48,7 +49,7 @@ export function AtlasTabs({ target, read, base, check, tab, onTab }: { target: T
           <TabsTrigger value="elements" className={TRIGGER}><span className="truncate">Elements</span></TabsTrigger>
           <TabsTrigger value="problems" className={TRIGGER}><span className="truncate">Problems</span><Count n={problems.length} tone={errors ? 'destructive' : undefined} /></TabsTrigger>
           {read.transition
-            ? <TabsTrigger value="drift" className={TRIGGER}><span className="truncate">Build</span><Count n={open} tone={conformance?.counts.diverged || conformance?.conflicts.length ? 'warning' : undefined} /></TabsTrigger>
+            ? <TabsTrigger value="drift" className={TRIGGER}><span className="truncate">Build</span><Count n={open} tone={built?.counts.diverged || conformance?.conflicts.length ? 'warning' : undefined} /></TabsTrigger>
             : <TabsTrigger value="drift" className={TRIGGER}><span className="truncate">Drift</span><Count n={drifted.length} tone="warning" /></TabsTrigger>}
         </TabsList>
       </div>
@@ -249,13 +250,12 @@ const VERDICT_LABEL = { pending: 'To build', diverged: 'Diverged', unknown: 'Unk
 function ConformanceList({ conformance }: { conformance: Conformance | undefined }) {
   if (!conformance) return <p className="px-2 py-3 text-sm text-muted-foreground">Checking the code…</p>;
   const { conflicts, notices } = conformance;
-  const anchors = onePerConcept([...conformance.anchors, ...(conformance.items ?? [])]);
+  const { entries: anchors, counts } = buildState(conformance);
   const open = anchors.filter((a) => a.verdict !== 'resolved');
-  const counts = { resolved: anchors.length - open.length, pending: open.filter((a) => a.verdict === 'pending').length, diverged: open.filter((a) => a.verdict === 'diverged').length, unknown: open.filter((a) => a.verdict === 'unknown').length };
   return (
     <div className="space-y-3 pt-1">
       <p className="px-2 text-xs text-muted-foreground">
-        {counts.resolved} of {anchors.length} anchor{anchors.length === 1 ? '' : 's'}{conformance.items ? ' and class-view items' : ''} built as the transition shows them
+        {counts.resolved} of {anchors.length} {conformance.items ? (anchors.length === 1 ? 'anchor or class concept' : 'anchors and class concepts') : (anchors.length === 1 ? 'anchor' : 'anchors')} built as the transition shows them
         {counts.pending ? `, ${counts.pending} to build` : ''}{counts.diverged ? `, ${counts.diverged} diverged` : ''}{counts.unknown ? `, ${counts.unknown} unknown` : ''}.
       </p>
       {notices.map((n, i) => <p key={i} className="rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-xs">{n}</p>)}
@@ -281,7 +281,7 @@ function ConformanceList({ conformance }: { conformance: Conformance | undefined
             <ul className="space-y-1">
               {list.map((a, i) => (
                 <li key={i} className="px-2 text-xs" data-verdict={a.verdict}>
-                  <div className="flex items-center gap-1.5"><span className="atlas-dot" data-status={a.status} /><code className="min-w-0 flex-1 truncate font-mono text-[11px]" title={a.ref}>{a.ref}</code>{a.approximate && <ApproximateMark />}</div>
+                  <div className="flex items-center gap-1.5"><span className="atlas-dot" data-status={a.status} /><code className="min-w-0 flex-1 truncate font-mono text-[11px]" title={a.label ? `${a.label} (${a.ref})` : a.ref}>{a.label ?? a.ref}</code>{a.approximate && <ApproximateMark />}</div>
                   <div className="mt-0.5 pl-3.5 text-[11px] text-muted-foreground">
                     {STATUS_INFO[a.status].label}{ownerText(a.owner, '')}{a.reason ? ` · ${a.reason}` : ''}
                   </div>

@@ -2,6 +2,7 @@
 // picture shows (before or after), and the way out.
 import { GitPullRequestDraft, X } from 'lucide-react';
 import { ToggleGroup } from 'radix-ui';
+import { buildState } from '@/lib/derive';
 import { atlasRoute } from '@/lib/route';
 import type { Conformance, TransitionDetail } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -13,6 +14,7 @@ const ITEM = 'h-6 rounded-[5px] px-2 text-xs font-medium text-muted-foreground o
 /** `detail`: the transition read's `transition` (absent while it loads); `conformance`: its check's. */
 export function TransitionBar({ id, detail, conformance }: { id: string; detail: TransitionDetail | undefined; conformance: Conformance | undefined }) {
   const { route, nav } = useApp();
+  const built = conformance ? buildState(conformance) : null;
   const title = detail?.title ?? id;
   const side = route.side === 'before' ? 'before' : 'after';
   const exit = () => {
@@ -29,11 +31,11 @@ export function TransitionBar({ id, detail, conformance }: { id: string; detail:
           <ChangeCounts counts={detail.changes.views} what="views" />
         </span>
       )}
-      {conformance && (
-        <span className="hidden shrink-0 items-center gap-1 xl:inline-flex" aria-label={`conformance: ${conformance.counts.resolved} resolved, ${conformance.counts.pending} pending, ${conformance.counts.diverged} diverged`}>
-          <span className="atlas-verdict-chip" data-verdict="resolved" aria-hidden>{conformance.counts.resolved} built</span>
-          {conformance.counts.pending > 0 && <span className="atlas-verdict-chip" data-verdict="pending" aria-hidden>{conformance.counts.pending} to build</span>}
-          {conformance.counts.diverged > 0 && <span className="atlas-verdict-chip" data-verdict="diverged" aria-hidden>{conformance.counts.diverged} diverged</span>}
+      {conformance && built && (
+        <span className="hidden shrink-0 items-center gap-1 xl:inline-flex" aria-label={`conformance: ${built.counts.resolved} resolved, ${built.counts.pending} pending, ${built.counts.diverged} diverged`}>
+          <span className="atlas-verdict-chip" data-verdict="resolved" aria-hidden>{built.counts.resolved} built</span>
+          {built.counts.pending > 0 && <span className="atlas-verdict-chip" data-verdict="pending" aria-hidden>{built.counts.pending} to build</span>}
+          {built.counts.diverged > 0 && <span className="atlas-verdict-chip" data-verdict="diverged" aria-hidden>{built.counts.diverged} diverged</span>}
           {conformance.conflicts.length > 0 && <span className="atlas-verdict-chip" data-verdict="diverged" aria-hidden>{conformance.conflicts.length} conflict{conformance.conflicts.length === 1 ? '' : 's'}</span>}
         </span>
       )}

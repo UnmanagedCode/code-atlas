@@ -5,7 +5,7 @@ import { compareSignature } from '../model/signature.js';
 
 /**
  * @typedef {{state: string, planned?: boolean, reason?: string}} ClassLocation
- * @typedef {{owner: any, ref: string, evidencePath?: string, status: string, reason: string | null, line: number | null, endLine: number | null, approximate: boolean, source: string | undefined, path: string}} ItemResult
+ * @typedef {{owner: any, ref: string, evidencePath?: string, label?: string, status: string, reason: string | null, line: number | null, endLine: number | null, approximate: boolean, source: string | undefined, path: string}} ItemResult
  * @typedef {{locationOf: (a: any) => ClassLocation | null, factsOf: (a: any) => any | null, linesOf: (a: any, from: number, to: number) => string[], sourceOf: (a: any) => string | undefined, keyOf: (a: any) => string | null, base?: {members: Map<string, any[]>, relations: Set<string>} | null}} ClassDeps
  */
 
@@ -79,7 +79,9 @@ export function checkClassView(view, deps) {
       // The path and source are those of the file the line comes from (`extra.evidence`: a member's own anchor, a Go method's file), else the anchor's.
       line: extra.line ?? null, endLine: extra.endLine ?? null, approximate: extra.approximate === true, source: sourceOf(extra.evidence ?? anchor), path: (extra.evidence ?? anchor).path,
       // Set only when the cited lines are in another file than the ref's.
-      ...((extra.evidence ?? anchor).path !== anchor.path ? { evidencePath: extra.evidence.path } : {}),
+      // A file is identified by its source and path: the same path in another checkout is another file.
+      ...(extra.evidence && (extra.evidence.path !== anchor.path || sourceOf(extra.evidence) !== sourceOf(anchor)) ? { evidencePath: extra.evidence.path } : {}),
+      ...(extra.label ? { label: extra.label } : {}),
     });
   };
   const plan = new Map(); // type id → {mode, ...}
@@ -167,16 +169,17 @@ export function checkClassView(view, deps) {
     const p = from && plan.get(from.id);
     if (!from || !to || !p) return;
     const owner = { view: view.id, relation: k };
-    if (p.mode === 'planned') { add(owner, from.anchor, from.anchor.symbol, 'planned', p.why); return; }
-    if (p.mode === 'status') { add(owner, from.anchor, from.anchor.symbol, p.status, p.why); return; }
-    if (p.approximate) { add(owner, from.anchor, from.anchor.symbol, 'unsupported', 'relations are not checked in a file read by text match', { approximate: true }); return; }
+    const label = `${from.name} — ${rel.kind} ${to.name}`;
+    if (p.mode === 'planned') { add(owner, from.anchor, from.anchor.symbol, 'planned', p.why, { label }); return; }
+    if (p.mode === 'status') { add(owner, from.anchor, from.anchor.symbol, p.status, p.why, { label }); return; }
+    if (p.approximate) { add(owner, from.anchor, from.anchor.symbol, 'unsupported', 'relations are not checked in a file read by text match', { approximate: true, label }); return; }
     const target = relationTarget(to);
     let r = evalRelation(rel.kind, target, p.tfs, linesOf);
     if (base && (r.status === 'missing' || r.status === 'differs')) {
       const fk = keyOf(from.anchor);
       if (fk && !base.relations.has(`${fk}\u0000${rel.kind}\u0000${target}`)) r = { status: 'planned', reason: 'not built yet' };
     }
-    add(owner, from.anchor, from.anchor.symbol, r.status, r.reason, r.line != null ? { line: r.line, endLine: r.endLine, approximate: false, evidence: r.evidence } : { line: p.line, endLine: p.endLine, approximate: false, evidence: from.anchor });
+    add(owner, from.anchor, from.anchor.symbol, r.status, r.reason, r.line != null ? { line: r.line, endLine: r.endLine, approximate: false, evidence: r.evidence, label } : { line: p.line, endLine: p.endLine, approximate: false, evidence: from.anchor, label });
   });
   return out;
 }

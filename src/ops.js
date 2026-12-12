@@ -476,6 +476,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
           editorLink: has && r.source ? fileLink({ ...checkoutOf(r.source), path: r.path, line: r.line, endLine: r.endLine }) : null,
           reason: r.reason, change: null, ...(r.approximate ? { approximate: true } : {}),
           ...(r.evidencePath ? { evidencePath: r.evidencePath } : {}),
+          ...(r.label ? { label: r.label } : {}),
         };
       });
     };

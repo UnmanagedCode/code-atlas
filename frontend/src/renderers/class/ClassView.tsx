@@ -10,7 +10,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { StatusBadge, StatusDot } from '@/components/StatusBadge';
 import { openLink } from '@/lib/activate';
 import { loadFonts } from '@/lib/measureText';
-import type { AnchorStatus, Change, ClassDoc, Status } from '@/lib/types';
+import type { Change, ClassDoc, Status } from '@/lib/types';
 import { cn, hashString, str } from '@/lib/utils';
 import { STATUS_ORDER } from '@shared/anchors/drift.js';
 import { AtlasEdge, Controls, MIN_ZOOM, type EdgeData } from '../map/MapView';
@@ -159,13 +159,16 @@ function NoTypes(props: RendererProps) {
   return <EmptyState icon={TriangleAlert} title="This class view shows no types">{props.reply.status.problems.length ? 'Its problems are listed above.' : 'Its types list is empty.'}</EmptyState>;
 }
 
+/** The overview's size: the SVG xyflow draws and maps pan against, and so the panel's (the stylesheet sets none). */
+export const OVERVIEW = { width: 168, height: 104 };
+
 /** The overview shown only while the picture runs past the stage: it says there is more, and pans to it. */
 function CropMap({ layout, box }: { layout: ClassLayout; box: React.RefObject<HTMLDivElement | null> }) {
   const { x, y, zoom } = useViewport();
   const w = box.current?.clientWidth;
   const h = box.current?.clientHeight;
   if (!w || !h || !runsPast(x, y, zoom, layout.width, layout.height, w, h)) return null;
-  return <MiniMap className="atlas-class-minimap" ariaLabel="Overview: the view runs past the edge, drag to pan" pannable zoomable nodeColor="var(--muted-foreground)" nodeStrokeColor="transparent" nodeBorderRadius={2} maskColor="color-mix(in oklab, var(--background) 70%, transparent)" maskStrokeColor="var(--primary)" maskStrokeWidth={2} />;
+  return <MiniMap className="atlas-class-minimap" width={OVERVIEW.width} height={OVERVIEW.height} ariaLabel="Overview: the view runs past the edge, drag to pan" pannable zoomable nodeColor="var(--muted-foreground)" nodeStrokeColor="transparent" nodeBorderRadius={2} maskColor="color-mix(in oklab, var(--background) 70%, transparent)" maskStrokeColor="var(--primary)" maskStrokeWidth={2} />;
 }
 
 function ClassCanvas(props: RendererProps) {
