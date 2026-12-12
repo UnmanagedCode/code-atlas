@@ -759,3 +759,62 @@ test('parseFileFrames: a missing line is accepted only for its own id, exactly',
   assert.throws(() => parse(`${a} missing \n3\nabc\n`, { ids: [a, b] }), { code: 'INTERNAL' }, 'a trailing space');
   assert.throws(() => parse(`${a} missing\n3\nabc\n`), { code: 'INTERNAL' }, 'no ids passed');
 });
+
+// --- transitions/ in the layout ---
+
+// Invariant: read-atlas frames transitions/*.json after the views, with the same bytes on the batch and the per-file path.
+test('read-atlas: transition files are framed after the views, batch and per-file alike', (t) => {
+  const d = gitRepoWithAtlas(t, 2);
+  write(d, '.atlas/transitions/t-one.json', '{"id":"t-one"}\n');
+  write(d, '.atlas/transitions/two.json', '{"id":"two"}');
+  write(d, '.atlas/transitions/Bad.json', '{}');
+  write(d, '.atlas/transitions/x.mmd', 'x');
+  write(d, '.atlas/transitions/deep/y.json', '{}');
+  const entries = [
+    { rel: 'atlas.json', bytes: Buffer.from('{"atlas":1}\n') },
+    { rel: 'elements/e0.json', bytes: Buffer.from('{"id":"e0"}\n') },
+    { rel: 'elements/e1.json', bytes: Buffer.from('{"id":"e1"}\n') },
+    { rel: 'views/v.json', bytes: Buffer.from('{}') },
+    { rel: 'views/s.mmd', bytes: Buffer.from('flowchart LR\n  A\n') },
+    { rel: 'transitions/t-one.json', bytes: Buffer.from('{"id":"t-one"}\n') },
+    { rel: 'transitions/two.json', bytes: Buffer.from('{"id":"two"}') },
+  ];
+  const want = expectedReply(d, 'in-tree', entries, 1000).toString('latin1');
+  assert.equal(run(d, 'read-atlas', ['1000']).out.toString('latin1'), want, 'batch');
+  const noCp = makeShim(t, ['realpath', 'cat', 'wc', 'mktemp', 'rm', 'mkdir', 'git']);
+  const r = runShimmed(d, noCp, ['1000']);
+  assert.equal(r.out.toString('latin1'), want, 'per-file');
+  assert.ok((noCp.counts().realpath ?? 0) > entries.length, 'the per-file path ran');
+});
+
+// Invariant: the processes a read spawns do not grow with the transition count; at most four cp (one per layout group).
+test('read-atlas: processes per read do not grow with the transition count', (t) => {
+  const one = gitRepoWithAtlas(t, 3);
+  const many = gitRepoWithAtlas(t, 3);
+  write(one, '.atlas/transitions/t0.json', '{}');
+  for (let i = 0; i < 20; i++) write(many, `.atlas/transitions/t${i}.json`, `{"i":${i}}`);
+  const shimOne = makeShim(t);
+  const shimMany = makeShim(t);
+  assert.equal(runShimmed(one, shimOne, ['1000']).code, 0);
+  assert.equal(runShimmed(many, shimMany, ['1000']).code, 0);
+  assert.deepEqual(shimMany.counts(), shimOne.counts());
+  assert.ok((shimMany.counts().cp ?? 0) <= 4);
+});
+
+// Invariant: writes and deletes reach transitions/<id>.json only: no deeper path, no symlinked transitions/ directory.
+test('write and delete: transitions/ is confined like elements/ and views/', (t) => {
+  const base = mkTmp(t);
+  const d = path.join(base, 'repo');
+  fs.mkdirSync(d);
+  assert.equal(run(d, 'write', ['transitions/t.json'], '{"id":"t"}').code, 0);
+  assert.equal(fs.readFileSync(path.join(d, '.atlas/transitions/t.json'), 'utf8'), '{"id":"t"}');
+  for (const rel of ['transitions/x/y.json', 'transitions/A.json', 'transitions/t.mmd', 'transitions/../x.json']) assert.equal(run(d, 'write', [rel], 'x').code, 67, rel);
+  assert.equal(run(d, 'delete', ['transitions/x/y.json']).code, 67);
+  assert.equal(run(d, 'delete', ['transitions/t.json']).code, 0);
+  assert.deepEqual(fs.readdirSync(path.join(d, '.atlas/transitions')), []);
+  fs.rmdirSync(path.join(d, '.atlas/transitions'));
+  fs.mkdirSync(path.join(base, 'elsewhere'));
+  fs.symlinkSync(path.join(base, 'elsewhere'), path.join(d, '.atlas/transitions'));
+  assert.equal(run(d, 'write', ['transitions/t.json'], 'x').code, 66, 'a symlinked transitions/ is refused');
+  assert.deepEqual(fs.readdirSync(path.join(base, 'elsewhere')), []);
+});

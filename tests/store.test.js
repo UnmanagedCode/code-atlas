@@ -48,6 +48,29 @@ test('write, read back, remove: the same on every store', async (t) => {
   }
 });
 
+// Invariant: every store reads, writes and removes a transition file like any layout file, listed after the views.
+test('a transition file: written, read back after the views, removed, the same on every store', async (t) => {
+  for (const { name, store, dir } of await backings(t)) {
+    await store.write('views/v.json', '{}');
+    await store.write('transitions/t-a.json', '{"id":"t-a"}\n');
+    assert.deepEqual((await store.readAll()).files.map((f) => f.rel), ['views/v.json', 'transitions/t-a.json'], name);
+    assert.equal((await store.readAll()).files[1].text, '{"id":"t-a"}\n', name);
+    assert.equal(fs.readFileSync(path.join(dir, 'transitions/t-a.json'), 'utf8'), '{"id":"t-a"}\n', name);
+    await assert.rejects(store.write('transitions/x/y.json', '{}'), { code: 'STORE_FAILED' }, name);
+    await store.remove(['transitions/t-a.json']);
+    assert.deepEqual((await store.readAll()).files.map((f) => f.rel), ['views/v.json'], name);
+  }
+});
+
+test('the cross store refuses to write through a symlinked transitions/', async (t) => {
+  const data = mkTmp(t);
+  const outside = mkTmp(t);
+  fs.mkdirSync(path.join(data, 'cross'), { recursive: true });
+  fs.symlinkSync(outside, path.join(data, 'cross/transitions'));
+  await assert.rejects(fsStore(data).write('transitions/t.json', '{}'), { code: 'STORE_FAILED' });
+  assert.deepEqual(fs.readdirSync(outside), []);
+});
+
 test('every store refuses a name outside the layout', async (t) => {
   for (const { name, store } of await backings(t)) {
     await assert.rejects(store.write('../escape.json', '{}'), { code: 'STORE_FAILED' }, name);

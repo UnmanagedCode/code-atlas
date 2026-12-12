@@ -1,14 +1,15 @@
 // The atlas's on-disk layout (docs/storage.md): a file set ↔ the model, and the canonical serialisation every write uses.
-import { CANVAS_SOURCE_BYTES_MAX, ELEMENT_BYTES_MAX, META_BYTES_MAX, SKETCH_SOURCE_BYTES_MAX, VIEW_BYTES_MAX } from '../limits.js';
+import { CANVAS_SOURCE_BYTES_MAX, ELEMENT_BYTES_MAX, META_BYTES_MAX, SKETCH_SOURCE_BYTES_MAX, TRANSITION_BYTES_MAX, VIEW_BYTES_MAX } from '../limits.js';
 import { CANONICAL_KEYS, FORMAT_VERSION, SOURCE_EXT } from '../model/schema.js';
 import { problem } from '../model/validate.js';
 
 /** Names inside an atlas directory that are part of the layout; anything else is never read or written. ops.sh mirrors it. */
-export const ATLAS_FILE_RE = /^(?:atlas\.json|elements\/[a-z][a-z0-9-]*\.json|views\/[a-z][a-z0-9-]*\.(?:json|mmd|html))$/;
+export const ATLAS_FILE_RE = /^(?:atlas\.json|elements\/[a-z][a-z0-9-]*\.json|views\/[a-z][a-z0-9-]*\.(?:json|mmd|html)|transitions\/[a-z][a-z0-9-]*\.json)$/;
 
-const CAPS = { meta: META_BYTES_MAX, element: ELEMENT_BYTES_MAX, view: VIEW_BYTES_MAX, mmd: SKETCH_SOURCE_BYTES_MAX, html: CANVAS_SOURCE_BYTES_MAX };
+const CAPS = { meta: META_BYTES_MAX, element: ELEMENT_BYTES_MAX, view: VIEW_BYTES_MAX, mmd: SKETCH_SOURCE_BYTES_MAX, html: CANVAS_SOURCE_BYTES_MAX, transition: TRANSITION_BYTES_MAX };
 
 export const elementFile = (id) => `elements/${id}.json`;
+export const transitionFile = (id) => `transitions/${id}.json`;
 export const viewFile = (id) => `views/${id}.json`;
 export const sourceFile = (id, tier) => (SOURCE_EXT[tier] ? `views/${id}.${SOURCE_EXT[tier]}` : null);
 
@@ -20,6 +21,8 @@ export function capFor(rel) {
 
 function classify(rel) {
   if (rel === 'atlas.json') return { kind: 'meta' };
+  const t = rel.match(/^transitions\/([a-z][a-z0-9-]*)\.json$/);
+  if (t) return { kind: 'transition', id: t[1] };
   const m = rel.match(/^(elements|views)\/([a-z][a-z0-9-]*)\.(json|mmd|html)$/);
   if (!m) return null;
   if (m[1] === 'elements') return { kind: 'element', id: m[2] };
@@ -29,34 +32,51 @@ function classify(rel) {
 /**
  * The model from a file set: `files` is `[{rel, text}]`, with `{rel, size, tooLarge: true}` for a file over the
  * read cap and `{rel, escaped: true}` for one whose link leads outside the atlas. Returns
- * `{meta, elements: Map, views: Map, problems}`; a document that does not parse is kept with `doc: null`.
+ * `{meta, elements: Map, views: Map, problems, transitions: Map}`; a document that does not parse is kept with
+ * `doc: null` and, when its bytes were read, `raw` (its text). `transitions` maps id → `{file, doc, problems}`: a
+ * transition file's own PARSE_ERROR, TOO_LARGE or FILE_UNEXPECTED stays there, never in the atlas's `problems`.
  */
 export function fromFiles(files) {
   const problems = [];
   const elements = new Map();
   const views = new Map();
+  const transitions = new Map();
   const sources = new Map(); // rel → text
   let meta = null;
-  const parse = (rel, text) => {
+  const parse = (rel, text, out = problems) => {
     try {
       const v = JSON.parse(text);
       if (v && typeof v === 'object' && !Array.isArray(v)) return v;
-      problems.push(problem('PARSE_ERROR', rel, '$', 'the file must hold a JSON object'));
+      out.push(problem('PARSE_ERROR', rel, '$', 'the file must hold a JSON object'));
     } catch (e) {
-      problems.push(problem('PARSE_ERROR', rel, '$', `not valid JSON: ${e.message}`));
+      out.push(problem('PARSE_ERROR', rel, '$', `not valid JSON: ${e.message}`));
     }
     return null;
+  };
+  const entry = (rel, text, tooBig) => {
+    const doc = tooBig ? null : parse(rel, text);
+    return { file: rel, doc, ...(doc === null && typeof text === 'string' ? { raw: text } : {}) };
   };
   for (const f of files) {
     const c = classify(f.rel);
     if (!c) continue;
+    if (c.kind === 'transition') {
+      const own = [];
+      if (f.escaped) own.push(problem('FILE_UNEXPECTED', f.rel, '$', 'links outside the atlas directory; ignored'));
+      else {
+        const size = f.tooLarge ? f.size : Buffer.byteLength(f.text);
+        if (size > CAPS.transition) own.push(problem('TOO_LARGE', f.rel, '$', `${size} bytes; at most ${CAPS.transition}`));
+      }
+      transitions.set(c.id, { file: f.rel, doc: own.length ? null : parse(f.rel, f.text, own), problems: own });
+      continue;
+    }
     if (f.escaped) { problems.push(problem('FILE_UNEXPECTED', f.rel, '$', 'links outside the atlas directory; ignored')); continue; }
     const size = f.tooLarge ? f.size : Buffer.byteLength(f.text);
     const tooBig = size > CAPS[c.kind];
     if (tooBig) problems.push(problem('TOO_LARGE', f.rel, '$', `${size} bytes; at most ${CAPS[c.kind]}`));
     if (c.kind === 'meta') meta = tooBig ? null : parse(f.rel, f.text);
-    else if (c.kind === 'element') elements.set(c.id, { file: f.rel, doc: tooBig ? null : parse(f.rel, f.text) });
-    else if (c.kind === 'view') views.set(c.id, { file: f.rel, doc: tooBig ? null : parse(f.rel, f.text), source: null, sourceFile: null });
+    else if (c.kind === 'element') elements.set(c.id, entry(f.rel, f.text, tooBig));
+    else if (c.kind === 'view') views.set(c.id, { ...entry(f.rel, f.text, tooBig), source: null, sourceFile: null });
     else sources.set(f.rel, tooBig ? null : f.text);
   }
   if (meta) {
@@ -78,7 +98,7 @@ export function fromFiles(files) {
     if (want && v.doc && !v.sourceFile) problems.push(problem('SOURCE_MISSING', v.file, '$', `a ${tier} view needs its source in ${want}`));
   }
   for (const rel of sources.keys()) problems.push(problem('FILE_UNEXPECTED', rel, '$', 'a view source without its view JSON; ignored'));
-  return { meta, elements, views, problems };
+  return { meta, elements, views, problems, transitions };
 }
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
