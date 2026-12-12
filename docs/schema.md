@@ -184,7 +184,7 @@ What a transition does to a schema view, as the viewer draws it (`src/model/view
 - **`diffMap(before, after, elementChanges)`** → `{doc, nodes: {ref: change}, edges: change[]}`.
   - `doc` is after's document plus what only before has: the removed nodes after after's (each in its before group when after has a group with that id), the removed edges after after's. `edges` follows `doc.edges`.
   - A node is `added` or `removed` by membership; one on both sides is `changed` when `elementChanges` says so.
-  - Edge identity is `from|to|label`: a new label is a new edge. Same identity with another `technology` is `changed`.
+  - Edge identity is `from|to|label`: a new label is a new edge. Same identity with another `technology` is `changed`. Edges sharing an identity pair with a before edge of the same `technology` first, then with the ones left, in order.
 - **`diffFlow(before, after, elementChanges)`** → `{doc, steps: change[], afterIndex: (number|null)[], participants: {ref: change}}`.
   - Steps merge by a longest common subsequence on `from|to|label`. A matched step whose `kind`, `note` or anchor (`project`, `path`, `symbol`; stamps ignored) differs is `changed`. A removed step stays at its before place, ahead of the added steps of the same gap.
   - `afterIndex` maps each merged step to its after index (null for a removed one): what step-anchor lookups use.

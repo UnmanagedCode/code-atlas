@@ -58,20 +58,25 @@ export function diffMap(before, after, elementChanges = {}) {
   const nodeList = [...afterNodes, ...removed];
   const nodes = Object.fromEntries(nodeList.map((r) => [r, memberChange(r, inBefore.has(r), inAfter.has(r), elementChanges)]));
 
-  // Edges by identity (from|to|label), each before edge matched at most once.
+  // Edges by identity (from|to|label), each before edge matched at most once: first to an after edge with the same
+  // technology, then the rest in order, so a repeated key never pairs an unchanged edge with its sibling.
+  const tech = (e) => e?.technology ?? null;
   const pool = new Map();
   for (const e of list(b.edges)) {
     const k = edgeKey(e);
     if (!pool.has(k)) pool.set(k, []);
     pool.get(k).push(e);
   }
-  const edgeList = [];
-  const edges = [];
-  for (const e of after ? list(after.edges) : []) {
-    const match = pool.get(edgeKey(e))?.shift();
-    edgeList.push(e);
-    edges.push(!match ? 'added' : (match.technology ?? null) !== (e.technology ?? null) ? 'changed' : null);
-  }
+  const afterEdges = after ? list(after.edges) : [];
+  const take = (e, same) => {
+    const rest = pool.get(edgeKey(e));
+    const at = rest ? rest.findIndex((x) => !same || tech(x) === tech(e)) : -1;
+    return at < 0 ? undefined : rest.splice(at, 1)[0];
+  };
+  const exact = afterEdges.map((e) => take(e, true));
+  const edgeList = [...afterEdges];
+  /** @type {(string | null)[]} */
+  const edges = afterEdges.map((e, i) => (exact[i] ? null : take(e, false) ? 'changed' : 'added'));
   for (const rest of pool.values()) for (const e of rest) { edgeList.push(e); edges.push('removed'); }
 
   // A removed node goes back into its before group when after still has that group.

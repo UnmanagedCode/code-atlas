@@ -77,3 +77,27 @@ test('diffFlow: LCS merge, ghosts in place, fragments enclosing them, afterIndex
   const restamped = diffFlow({ ...FLOW, steps: [{ ...FLOW.steps[0], anchor: { path: 'a.js', hash: 'x' } }] }, { ...FLOW, steps: [{ ...FLOW.steps[0], anchor: { path: 'a.js' } }] }, {});
   assert.deepEqual(restamped.steps, [null], 'stamps are not a change');
 });
+
+// Invariant: edges sharing one from|to|label pair by content first: an after edge identical to a later before edge
+// is that edge, unchanged, and only the edges left over pair by key (a change) or stand alone (added, removed).
+test('diffMap pairs repeated edge keys by content before position', () => {
+  const ab = (technology) => ({ from: 'a', to: 'b', label: 'calls', technology });
+  const before = { ...MAP, edges: [ab('http'), ab('grpc')] };
+  const kept = diffMap(before, { ...MAP, edges: [ab('grpc')] }, {});
+  assert.deepEqual(kept.doc.edges.map((e) => `${e.technology} ${kept.edges[kept.doc.edges.indexOf(e)]}`), ['grpc null', 'http removed']);
+  const swapped = diffMap(before, { ...MAP, edges: [ab('grpc'), ab('ws')] }, {});
+  assert.deepEqual(swapped.edges, [null, 'changed'], 'grpc is unchanged; ws replaces http');
+  assert.equal(swapped.doc.edges.length, 2, 'nothing is left over as removed');
+});
+
+// Invariant: steps sharing one from|to|label merge in order: a before step whose key recurs later pairs with the
+// occurrence that keeps the sequence, so an identical later step is unchanged and the earlier one is removed.
+test('diffFlow pairs repeated step keys by sequence, not by first occurrence', () => {
+  const ping = (note) => step('x', 'y', 'ping', note ? { note } : {});
+  const before = { ...FLOW, participants: ['x', 'y', 'z'], steps: [ping(), step('y', 'z', 'fwd'), ping('retry')], fragments: [] };
+  const after = { ...before, steps: [step('y', 'z', 'fwd'), ping('retry')] };
+  const d = diffFlow(before, after, {});
+  assert.deepEqual(d.doc.steps.map((s) => `${s.label}${s.note ? `/${s.note}` : ''}`), ['ping', 'fwd', 'ping/retry']);
+  assert.deepEqual(d.steps, ['removed', null, null], 'a first-occurrence pairing would call the retry ping changed');
+  assert.deepEqual(d.afterIndex, [null, 0, 1]);
+});
