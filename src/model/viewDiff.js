@@ -214,6 +214,7 @@ export function diffClass(before, after) {
   for (const r of list(b.relations)) pool.set(relationKey(r), [...(pool.get(relationKey(r)) ?? []), r]);
   const afterRelations = after ? list(after.relations) : [];
   const relationList = [...afterRelations];
+  /** @type {(string | null)[]} */
   const relations = afterRelations.map((r) => {
     const o = pool.get(relationKey(r))?.shift();
     if (!o) return 'added';

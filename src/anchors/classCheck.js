@@ -5,8 +5,8 @@ import { signatureMatches } from '../model/signature.js';
 
 /**
  * @typedef {{state: string, planned?: boolean, reason?: string}} ClassLocation
- * @typedef {{owner: object, ref: string, status: string, reason: string | null, line: number | null, endLine: number | null, approximate: boolean, source: string | undefined, path: string}} ItemResult
- * @typedef {{locationOf: (a: object) => ClassLocation | null, factsOf: (a: object) => object | null, linesOf: (a: object, from: number, to: number) => string[], sourceOf: (a: object) => string | undefined, keyOf: (a: object) => string | null, base?: {members: Map<string, object[]>, relations: Set<string>} | null}} ClassDeps
+ * @typedef {{owner: any, ref: string, status: string, reason: string | null, line: number | null, endLine: number | null, approximate: boolean, source: string | undefined, path: string}} ItemResult
+ * @typedef {{locationOf: (a: any) => ClassLocation | null, factsOf: (a: any) => any | null, linesOf: (a: any, from: number, to: number) => string[], sourceOf: (a: any) => string | undefined, keyOf: (a: any) => string | null, base?: {members: Map<string, any[]>, relations: Set<string>} | null}} ClassDeps
  */
 
 const FIELDISH = new Set(['field', 'property', 'constant', 'event']);
@@ -30,8 +30,8 @@ export function mentions(text, name) {
 /**
  * The base item index of a transition: for each member (keyed by its explicit anchor's key, else `<type anchor key>\0<name>`)
  * its base versions, and the keys `<from anchor key>\0<kind>\0<target>` of the base relations.
- * @param {object[]} views class-view documents of the base picture
- * @param {(a: object) => string | null} keyOf
+ * @param {any[]} views class-view documents of the base picture
+ * @param {(a: any) => string | null} keyOf
  */
 export function baseItemIndex(views, keyOf) {
   const members = new Map();
@@ -64,7 +64,7 @@ function memberKey(t, m, keyOf) {
  * The items of class view `view` and what the code says of each: one per type with an anchor that resolves, one per member of it,
  * one per relation from it. A type with no anchor is external context and has none; a type whose anchor reads missing, ambiguous,
  * unsupported or unreachable has none (the anchor already says so). Facts that are approximate (the text fallback) check existence only.
- * @param {object} view
+ * @param {any} view
  * @param {ClassDeps} deps
  * @returns {ItemResult[]}
  */

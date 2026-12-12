@@ -18,9 +18,9 @@ export function draftTypeId(symbol) {
 }
 
 /**
- * @param {{view: string, title: string, files: Array<{path: string, facts: object}>, types?: string[], ambiguous?: Set<string>}} input `files` in the order drafted;
+ * @param {{view: string, title: string, files: Array<{path: string, facts: any}>, types?: string[], ambiguous?: Set<string>}} input `files` in the order drafted;
  *   `ambiguous` holds `<path>\0<symbol>` of every symbol with more than one definition (an anchor there reads ambiguous, so the draft leaves it off)
- * @returns {{view: object, notes: string[]}}
+ * @returns {{view: any, notes: string[]}}
  */
 export function draftClassView({ view, title, files, types: keep, ambiguous = new Set() }) {
   const notes = [];
@@ -59,6 +59,7 @@ export function draftClassView({ view, title, files, types: keep, ambiguous = ne
       for (const m of tf.members ?? []) {
         if (TYPE_KINDS.includes(m.kind)) continue;
         if (!m.kind) { notes.push(`${t.symbol}.${m.name} has no known kind: left out`); continue; }
+        /** @type {{name: string, kind: string, visibility?: string, signature?: string, anchor?: {path: string, symbol: string}}} */
         const member = {
           name: m.name, kind: m.kind,
           ...(m.visibility ? { visibility: m.visibility } : {}),
