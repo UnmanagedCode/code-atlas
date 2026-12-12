@@ -896,6 +896,10 @@
                           "null"
                         ]
                       },
+                      "approximate": {
+                        "type": "boolean",
+                        "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                      },
                       "editorLink": {
                         "type": [
                           "string",
@@ -1236,6 +1240,10 @@
                                   "null"
                                 ]
                               },
+                              "approximate": {
+                                "type": "boolean",
+                                "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                              },
                               "editorLink": {
                                 "type": [
                                   "string",
@@ -1565,6 +1573,10 @@
                       "null"
                     ]
                   },
+                  "approximate": {
+                    "type": "boolean",
+                    "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                  },
                   "editorLink": {
                     "type": [
                       "string",
@@ -1842,6 +1854,10 @@
                       "integer",
                       "null"
                     ]
+                  },
+                  "approximate": {
+                    "type": "boolean",
+                    "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
                   },
                   "editorLink": {
                     "type": [
@@ -2440,6 +2456,10 @@
                             "null"
                           ]
                         },
+                        "approximate": {
+                          "type": "boolean",
+                          "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                        },
                         "editorLink": {
                           "type": [
                             "string",
@@ -2674,6 +2694,10 @@
                           "unverified",
                           "ok"
                         ]
+                      },
+                      "approximate": {
+                        "type": "boolean",
+                        "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
                       },
                       "verdict": {
                         "type": "string",
@@ -3425,6 +3449,10 @@
                       "integer",
                       "null"
                     ]
+                  },
+                  "approximate": {
+                    "type": "boolean",
+                    "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
                   },
                   "editorLink": {
                     "type": [

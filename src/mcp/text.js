@@ -37,7 +37,7 @@ function conformanceBlock(c) {
   const listed = c.anchors.filter((a) => a.verdict === 'pending' || a.verdict === 'diverged' || a.verdict === 'unknown');
   return [
     `conformance: resolved ${c.counts.resolved}, pending ${c.counts.pending}, diverged ${c.counts.diverged}${c.counts.unknown ? `, unknown ${c.counts.unknown}` : ''}`,
-    ...listed.map((a) => `  ${a.verdict.padEnd(9)} ${a.status.padEnd(9)} ${a.ref} — ${ownerLabel(a.owner)}${a.reason ? ` — ${a.reason}` : ''}`),
+    ...listed.map((a) => `  ${a.verdict.padEnd(9)} ${a.status.padEnd(9)} ${a.ref} — ${ownerLabel(a.owner)}${a.approximate ? APPROXIMATE : ''}${a.reason ? ` — ${a.reason}` : ''}`),
     ...c.conflicts.map((x) => `  conflict  ${x.kind} ${x.id} (${x.change}) — ${x.reason}`),
     ...c.notices.map((n) => `notice: ${n}`),
   ];
@@ -60,10 +60,13 @@ const histogram = (statuses) => {
 /** Stable: worst first, equal statuses in the order given. */
 const worstFirst = (list, statusOf) => list.map((x, i) => [x, i]).sort(([x, i], [y, j]) => byStatus(statusOf(x), statusOf(y)) || i - j).map(([x]) => x);
 
-/** One anchor: status, ref and lines, owner, the views reaching it (compact check), the reason. No editor link: that is JSON only. */
+/** The marker a text-match anchor carries in text replies (docs/protocol.md → text replies). */
+const APPROXIMATE = ' — approximate (text match)';
+
+/** One anchor: status, ref and lines, owner, the views reaching it (compact check), the approximate marker, the reason. No editor link: that is JSON only. */
 function anchorLine(a, indent = '  ', inViews = null) {
   const loc = a.line ? `:${a.line}${a.endLine && a.endLine > a.line ? `-${a.endLine}` : ''}` : '';
-  return `${indent}${a.status.padEnd(11)} ${a.ref}${loc} — ${ownerLabel(a.owner)}${inViews ? ` (in ${inViews.join(', ')})` : ''}${a.reason ? ` — ${a.reason}` : ''}`;
+  return `${indent}${a.status.padEnd(11)} ${a.ref}${loc} — ${ownerLabel(a.owner)}${inViews ? ` (in ${inViews.join(', ')})` : ''}${a.approximate ? APPROXIMATE : ''}${a.reason ? ` — ${a.reason}` : ''}`;
 }
 
 const verifiedClause = (s) => (s.verifiedAt ? `${s.rearranged ? 'rearranged since verified' : 'verified'} ${s.verifiedAt.at}${s.verifiedAt.commit ? ` at ${s.verifiedAt.commit.slice(0, 12)}` : ''}${s.verifiedAt.worktree ? ` in worktree ${s.verifiedAt.worktree}` : ''}${s.verifiedAt.dirty ? ' + uncommitted' : ''}${s.commitReachable === false ? ', not reachable from HEAD' : ''}` : 'never verified');
@@ -98,6 +101,7 @@ function compactCheck(d) {
     }
   }
   const all = [...uses.values()];
+  const approximate = all.filter(({ a }) => a.approximate).length;
   const listed = worstFirst(all.filter(({ a }) => !QUIET_ANCHOR_STATUSES.includes(a.status)), ({ a }) => a.status);
   const owners = new Set(listed.map(({ a }) => a.owner.element).filter((e) => e !== undefined));
   const bare = [...elementViews].filter(([ref, e]) => !QUIET_ANCHOR_STATUSES.includes(e.status) && !owners.has(ref));
@@ -108,7 +112,7 @@ function compactCheck(d) {
       const next = VIEW_NEXT_STEP[v.status]?.(v.id);
       return `  ${v.status.padEnd(11)} ${v.id} — ${verifiedClause(v)}${next ? ` — ${next}` : ''}`;
     }),
-    `anchors (${all.length}): ${histogram(all.map(({ a }) => a.status)) || 'none'}`,
+    `anchors (${all.length}): ${histogram(all.map(({ a }) => a.status)) || 'none'}${approximate ? `, approximate ${approximate}` : ''}`,
     ...listed.map(({ a, views: vs }) => anchorLine(a, '  ', a.owner.element !== undefined ? vs : null)),
     ...(bare.length ? [`elements: ${bare.map(([ref, e]) => `${e.status} ${ref} (in ${e.views.join(', ')})`).join(', ')}`] : []),
   ];

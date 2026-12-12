@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { Refusal } from '../refusals.js';
 import { readDefinitions } from './read.js';
 import { nearDefinitions } from './suggest.js';
-import { bodyHash, fileBody, legacyBodyHash, normalizeDefinition } from './symbols.js';
+import { bodyHash, fileBody, legacyBodyHash, normalizeDefinition, textHash } from './symbols.js';
 
 // `absent` marks a missing that names nothing yet (no file, no definition), which a transition may read as `planned`.
 const FILE_STATES = {
@@ -19,11 +19,12 @@ export const blobId = (bytes) => createHash('sha1').update(`blob ${bytes.length}
 /**
  * Resolves `locations`, a Map from key to `{source, path, symbol?, legacy?}` where `source` names the checkout to read
  * ('self' or a project name) and `legacy` asks for the old-scheme hash too (the stored hash is an old-scheme one). `readSources(source, paths)` → `{root, results}` (execStore.js readSources).
- * Returns a Map from key to `{state: 'resolved', hash, legacyHash?, line, endLine, lineCount?, blob, body, members}` or
- * `{state, reason, absent?}`, state being one of missing | ambiguous | unreachable | unsupported; `absent` is true on a
+ * Returns a Map from key to `{state: 'resolved', hash, legacyHash?, line, endLine, lineCount?, blob, body, members, approximate?}` or
+ * `{state, reason, absent?, approximate?}`, state being one of missing | ambiguous | unreachable | unsupported; `absent` is true on a
  * `missing` whose file does not exist or has no definition of that name (not one leading outside the checkout or to a non-file). `blob` is the file's git blob
  * id, `body` its normalised `{lines, rows}` (symbols.js normalize), `members` the definitions nested in the hit
- * (`[{qname, startLine, endLine}]`); all three feed the change description (change.js) and are never emitted.
+ * (`[{qname, startLine, endLine}]`); all three feed the change description (change.js) and are never emitted. `approximate` is
+ * true on every symbol location read by the grammar-free text fallback (textDefinitions.js): its hash is a `t1:` one.
  */
 export async function resolveLocations(locations, readSources, parseOptions = {}) {
   const out = new Map();
@@ -54,6 +55,7 @@ export async function resolveLocations(locations, readSources, parseOptions = {}
       const blob = blobId(r.bytes);
       let defs = null;
       let marks = null;
+      let approximate = false;
       let defsWhy = null;
       for (const [key, loc] of locs) {
         if (!loc.symbol) {
@@ -64,20 +66,21 @@ export async function resolveLocations(locations, readSources, parseOptions = {}
         if (!defs && !defsWhy) {
           const read = await readDefinitions(text, p, parseOptions);
           if (read.why) defsWhy = read.why;
-          else ({ defs, marks } = read);
+          else ({ defs, marks, approximate } = read);
         }
         if (defsWhy) { out.set(key, { state: 'unsupported', reason: defsWhy }); continue; }
+        const mark = approximate ? { approximate: true } : {};
         const hits = defs.filter((d) => d.qname === loc.symbol);
         if (hits.length === 0) {
           const near = nearDefinitions(defs.map((d) => d.qname), loc.symbol);
-          out.set(key, { state: 'missing', absent: true, reason: `no definition named ${loc.symbol}${near.length ? `; did you mean ${near.join(', ')}?` : ''}` });
+          out.set(key, { state: 'missing', absent: true, reason: `${approximate ? `no declaration named ${loc.symbol} found by text match` : `no definition named ${loc.symbol}`}${near.length ? `; did you mean ${near.join(', ')}?` : ''}`, ...mark });
         }
-        else if (hits.length > 1) out.set(key, { state: 'ambiguous', reason: `${hits.length} definitions named ${loc.symbol} (lines ${hits.map((h) => h.startLine).join(', ')})` });
+        else if (hits.length > 1) out.set(key, { state: 'ambiguous', reason: `${hits.length} definitions named ${loc.symbol} (lines ${hits.map((h) => h.startLine).join(', ')})`, ...mark });
         else {
           const hit = hits[0];
           const body = normalizeDefinition(hit, marks);
           const members = defs.filter((d) => d.qname.startsWith(`${loc.symbol}.`)).map((d) => ({ qname: d.qname, startLine: d.startLine, endLine: d.endLine }));
-          out.set(key, { state: 'resolved', hash: bodyHash(body.lines), ...(loc.legacy ? { legacyHash: legacyBodyHash(hit.text) } : {}), line: hit.startLine, endLine: hit.endLine, blob, body, members });
+          out.set(key, { state: 'resolved', hash: approximate ? textHash(body.lines) : bodyHash(body.lines), ...(loc.legacy ? { legacyHash: legacyBodyHash(hit.text) } : {}), line: hit.startLine, endLine: hit.endLine, blob, body, members, ...mark });
         }
       }
     }

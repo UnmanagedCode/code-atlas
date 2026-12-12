@@ -133,7 +133,7 @@ export function createTransitionOps(core) {
     await r.resolve(preset);
     const anchors = r.uses.map((u) => {
       const s = r.anchorStatusOf(u);
-      return { ref: s.ref, owner: s.owner, status: s.status, verdict: verdictOf(s.status), reason: s.reason };
+      return { ref: s.ref, owner: s.owner, status: s.status, verdict: verdictOf(s.status), reason: s.reason, ...(s.approximate ? { approximate: true } : {}) };
     });
     const counts = Object.fromEntries(VERDICTS.map((v) => [v, anchors.filter((a) => a.verdict === v).length]));
     const conflicts = conflictsOf(actx.base, doc).map(({ kind, id, change, reason }) => ({ kind, id, change, reason }));
