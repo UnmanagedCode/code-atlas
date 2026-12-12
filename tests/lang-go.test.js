@@ -42,7 +42,7 @@ test('go: the facts of the fixture', async () => {
   assert.deepEqual(await factsOf('a.go', text), expectedFacts('go.go'));
 });
 
-// Go has no overloads; the same-name pair is the method and a function sharing a qualified name.
+// Go has no overloads; the same-name pair is a method declared twice (a compile error, but a fair ambiguity).
 const dup = `${text}\nfunc (s *Stack[T]) Push(x, y T) {}\n`;
 contractTests('go', {
   file: 'a.go', text: dup, symbol: 'Store.Get',

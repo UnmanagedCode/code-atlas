@@ -6,12 +6,14 @@ export { definitions } from './definitions.js';
 
 /**
  * The comment ranges of `tree`, `[{start, end}]` in UTF-16 units, in document order. A JSX expression holding nothing but
- * a comment (`{/* x *\/}`) counts as the comment, so it leaves no empty `{}` behind.
+ * a comment (`{/* x *\/}`) counts as the comment, so it leaves no empty `{}` behind. A comment's own trailing line break is not part of it.
  */
 export function commentRanges(tree, family) {
   return tree.rootNode.descendantsOfType(COMMENT_TYPES[family]).map((n) => {
     const whole = n.parent?.type === 'jsx_expression' && n.parent.namedChildCount === 1 ? n.parent : n;
-    return { start: whole.startIndex, end: whole.endIndex };
+    // A line comment some grammars end after its line break (Rust doc comments) does not take the break with it.
+    const lineBreak = whole === n && n.text.endsWith('\n') ? (n.text.endsWith('\r\n') ? 2 : 1) : 0;
+    return { start: whole.startIndex, end: whole.endIndex - lineBreak };
   });
 }
 
