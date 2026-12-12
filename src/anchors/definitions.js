@@ -107,7 +107,9 @@ function classifyByQuery(tree, entry, family) {
     }
     if (!node) continue;
     let rec = byNode.get(node.id);
-    if (!rec) byNode.set(node.id, (rec = { ...tag, node, names: [], owners: [] }));
+    if (!rec) byNode.set(node.id, (rec = { ...tag, node, names: [], owners: [], at: m.patternIndex }));
+    // Two patterns can classify one node (a `const` field is also a field): the later pattern of the query wins.
+    else if (m.patternIndex > rec.at) Object.assign(rec, tag, { at: m.patternIndex });
     for (const n of names) if (!rec.names.some((x) => x.id === n.id)) rec.names.push(n);
     for (const o of owners) if (!rec.owners.some((x) => x.id === o.id)) rec.owners.push(o);
   }

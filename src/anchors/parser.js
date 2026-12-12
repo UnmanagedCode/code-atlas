@@ -50,7 +50,7 @@ export function queryFor(language, source, family) {
     try {
       q = new TS.Query(language, source);
     } catch (e) {
-      throw new Error(`the ${family} query for ${language.name} does not compile: ${e.message}`);
+      throw new Error(`the ${family} query for ${language.name ?? "this grammar"} does not compile: ${e.message}`);
     }
     bySource.set(source, q);
   }

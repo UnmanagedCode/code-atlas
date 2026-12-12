@@ -1,0 +1,345 @@
+{
+ "language": "csharp",
+ "approximate": false,
+ "types": [
+  {
+   "symbol": "Store",
+   "name": "Store",
+   "kind": "class",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 8,
+   "endLine": 45,
+   "supertypes": [
+    {
+     "name": "BaseStore",
+     "text": "BaseStore",
+     "relation": null,
+     "line": 8
+    },
+    {
+     "name": "IStore",
+     "text": "IStore",
+     "relation": "implements",
+     "line": 8
+    },
+    {
+     "name": "IDisposable",
+     "text": "IDisposable",
+     "relation": "implements",
+     "line": 8
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Store.a",
+     "name": "a",
+     "kind": "field",
+     "visibility": "private",
+     "signature": "private int a, b",
+     "line": 10,
+     "endLine": 10,
+     "calls": []
+    },
+    {
+     "symbol": "Store.b",
+     "name": "b",
+     "kind": "field",
+     "visibility": "private",
+     "signature": "private int a, b",
+     "line": 10,
+     "endLine": 10,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Limit",
+     "name": "Limit",
+     "kind": "constant",
+     "visibility": "public",
+     "signature": "public const int Limit = 10",
+     "line": 11,
+     "endLine": 11,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Name",
+     "name": "Name",
+     "kind": "property",
+     "visibility": "public",
+     "signature": "public string Name { get; set; }",
+     "line": 12,
+     "endLine": 12,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Changed",
+     "name": "Changed",
+     "kind": "event",
+     "visibility": "public",
+     "signature": "public event EventHandler Changed",
+     "line": 13,
+     "endLine": 13,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Tag",
+     "name": "Tag",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "public static readonly string Tag = \"x y\"",
+     "line": 14,
+     "endLine": 14,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Store",
+     "name": "Store",
+     "kind": "constructor",
+     "visibility": "public",
+     "signature": "public Store()",
+     "line": 16,
+     "endLine": 16,
+     "calls": [
+      {
+       "callee": "Init",
+       "receiver": null,
+       "kind": "call",
+       "line": 16
+      }
+     ]
+    },
+    {
+     "symbol": "Store.Get",
+     "name": "Get",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "public int Get(int id)",
+     "line": 19,
+     "endLine": 24,
+     "calls": [
+      {
+       "callee": "Helper",
+       "receiver": null,
+       "kind": "call",
+       "line": 23
+      },
+      {
+       "callee": "Count",
+       "receiver": "Console",
+       "kind": "call",
+       "line": 23
+      }
+     ]
+    },
+    {
+     "symbol": "Store.Get",
+     "name": "Get",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "public int Get(string key)",
+     "line": 26,
+     "endLine": 26,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Put",
+     "name": "Put",
+     "kind": "method",
+     "visibility": "protected",
+     "signature": "protected internal virtual void Put(string key, object v)",
+     "line": 28,
+     "endLine": 33,
+     "calls": [
+      {
+       "callee": "List",
+       "receiver": null,
+       "kind": "new",
+       "line": 30
+      },
+      {
+       "callee": "Add",
+       "receiver": "this.items",
+       "kind": "call",
+       "line": 31
+      },
+      {
+       "callee": "Run",
+       "receiver": "Util",
+       "kind": "call",
+       "line": 32
+      }
+     ]
+    },
+    {
+     "symbol": "Store.Text",
+     "name": "Text",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "public string Text = @\"line one line two\"",
+     "line": 37,
+     "endLine": 38,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Callback",
+     "name": "Callback",
+     "kind": "delegate",
+     "visibility": "public",
+     "signature": "public delegate void Callback(int x)",
+     "line": 40,
+     "endLine": 40,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Store.Pair",
+   "name": "Pair",
+   "kind": "record",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 41,
+   "endLine": 41,
+   "supertypes": [],
+   "members": []
+  },
+  {
+   "symbol": "Store.Pt",
+   "name": "Pt",
+   "kind": "record",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 42,
+   "endLine": 42,
+   "supertypes": [],
+   "members": []
+  },
+  {
+   "symbol": "Store.Inner",
+   "name": "Inner",
+   "kind": "class",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 44,
+   "endLine": 44,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Store.Inner.Go",
+     "name": "Go",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "public void Go()",
+     "line": 44,
+     "endLine": 44,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "IStore",
+   "name": "IStore",
+   "kind": "interface",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 47,
+   "endLine": 47,
+   "supertypes": [
+    {
+     "name": "IDisposable",
+     "text": "IDisposable",
+     "relation": "extends",
+     "line": 47
+    }
+   ],
+   "members": [
+    {
+     "symbol": "IStore.Put",
+     "name": "Put",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "void Put(string key)",
+     "line": 47,
+     "endLine": 47,
+     "calls": []
+    },
+    {
+     "symbol": "IStore.Count",
+     "name": "Count",
+     "kind": "property",
+     "visibility": "public",
+     "signature": "int Count { get; }",
+     "line": 47,
+     "endLine": 47,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Point",
+   "name": "Point",
+   "kind": "struct",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 48,
+   "endLine": 48,
+   "supertypes": [
+    {
+     "name": "IEquatable",
+     "text": "IEquatable<Point>",
+     "relation": "implements",
+     "line": 48
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Point.X",
+     "name": "X",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "public int X",
+     "line": 48,
+     "endLine": 48,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Color",
+   "name": "Color",
+   "kind": "enum",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 49,
+   "endLine": 49,
+   "supertypes": [],
+   "members": []
+  }
+ ],
+ "declarations": [
+  {
+   "symbol": "Store.Get.Helper",
+   "name": "Helper",
+   "kind": "function",
+   "visibility": "private",
+   "signature": "int Helper(int x)",
+   "line": 22,
+   "endLine": 22,
+   "calls": []
+  }
+ ],
+ "imports": [
+  {
+   "source": "System",
+   "line": 1
+  },
+  {
+   "source": "System.Collections.Generic",
+   "line": 2
+  },
+  {
+   "source": "Acme.Util",
+   "line": 3
+  }
+ ]
+}

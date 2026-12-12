@@ -4,6 +4,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import javascript from './languages/javascript.js';
+import csharp from './languages/csharp.js';
 import python from './languages/python.js';
 
 const require = createRequire(import.meta.url);
@@ -34,7 +35,7 @@ const wasm = (name) => require.resolve(`@vscode/tree-sitter-wasm/wasm/tree-sitte
  */
 
 /** @type {Record<string, LanguageEntry>} */
-export const FAMILIES = Object.fromEntries([javascript, python].map((e) => [e.family, e]));
+export const FAMILIES = Object.fromEntries([javascript, python, csharp].map((e) => [e.family, e]));
 
 /** Grammar name → `{name, family, wasm}` (the wasm file's path). */
 export const GRAMMARS = {};
