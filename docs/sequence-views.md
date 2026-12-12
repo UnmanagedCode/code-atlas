@@ -79,8 +79,8 @@ Calls are matched **by name, not type-resolved** (`callMatches`):
 - A call fact matches when its callee as written equals `call`, or its last segment does. The callee is whitespace-collapsed with a leading `\` dropped; segments split on `.`, `::`, `->` and `\`.
 - The receiver is ignored: a call to any member of that name verifies, whatever its type.
 - `new X(…)` counts as a call to `X`.
-- The calls searched are the caller definition's own plus those of the local functions and closures nested in its line range, which take their calls away from the enclosing method in code facts. A type declared inside the caller (a local class) is not the caller's: its members, and anything nested in them, are not searched.
-- A Java anonymous class body gets no definition in code facts, so its calls count as the enclosing method's.
+- The calls searched are the caller definition's own plus those of the local functions and closures nested in its line range, which take their calls away from the enclosing method in code facts. A type code facts reports as a type (`facts.types`, e.g. a local class) declared inside the caller is not the caller's: its members, and anything nested in them, are not searched.
+- Known limit: a member of a type code facts cannot name counts for the nearest named definition that encloses it, so its calls verify that definition's messages. This covers a Java anonymous class body, a JS/TS anonymous class expression (`new (class { … })()`) and an object-literal method (`{ m() { … } }`). Telling them apart needs code facts to record a definition's container.
 - Not checked: that `call` is a member of the `to` participant's type, or that the caller belongs to the `from` participant.
 
 ### In a transition

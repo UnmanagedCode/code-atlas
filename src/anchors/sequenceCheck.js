@@ -49,7 +49,9 @@ export function messageKeys(view, keyOf) {
  * The items of sequence view `view` and what the code says of each: one per message with a `call` and a caller `anchor` (never a
  * return). A message whose caller anchor reads missing, ambiguous, unsupported or unreachable has none (the anchor already says so).
  * The calls searched are the caller definition's own and those of every local function or closure of the same file nested in its
- * line range; a type declared inside the caller, and everything inside that type, is not the caller's.
+ * line range; a type code facts reports inside the caller, and everything inside that type, is not the caller's. Known limit: a
+ * member of a type facts cannot name (a Java anonymous class body, a JS/TS anonymous class expression, an object-literal method)
+ * counts for the nearest named definition around it.
  * @param {any} view
  * @param {SequenceDeps} deps
  * @returns {ItemResult[]}
@@ -84,8 +86,9 @@ export function checkSequenceView(view, deps) {
     const callers = named.filter((d) => !FIELDISH.has(d.kind));
     if (!callers.length) { add('unsupported', 'calls are not collected in a field, property, constant or event'); return; }
     if (callers.every((d) => d.calls === null)) { add('unsupported', 'calls are not known for this language'); return; }
-    // Calls inside a nested definition (a local function, a named closure) belong to it, not to the method around it. A type declared
-    // inside the caller (a local or nested class) is not run by it: its members and whatever sits inside it are left out.
+    // Calls inside a nested definition (a local function, a named closure) belong to it, not to the method around it. A type facts
+    // report inside the caller (a local or nested class) is not run by it: its members and whatever sits inside it are left out. A
+    // member of a type facts cannot name (an anonymous class, an object literal) has no type to exclude it, so it is searched.
     const inside = (d, c) => d.line >= c.line && d.endLine <= c.endLine;
     const nested = (c) => {
       const localTypes = facts.types.filter((t) => inside(t, c) && !(t.members ?? []).includes(c));

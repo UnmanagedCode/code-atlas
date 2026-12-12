@@ -11,8 +11,8 @@ import { validate } from './_jsonSchemaSubset.js';
 // 24. the base comparison is per view: a message changed to a new call is pending; one whose caller and call the same view's base
 //     already had, with the code lacking it, is diverged; a caller method new in the transition makes anchor and item pending; the
 //     same message added to a second view reads pending there while its first view, whose base claimed it, reads diverged;
-// 24b. the base comparison is by caller and call, not by pairing: a label-only edit, a from/to edit and a duplicated message keep the
-//     key, so a call the code lost reads diverged (never pending, which would let a real divergence pass as not built yet);
+// 24b. the base comparison is by caller and call, not by pairing: a label-only edit, a from/to edit, a duplicated message, a kind-only
+//     and a note-only edit keep the key, so a call the code lost reads diverged (never pending, which would let a real divergence pass as not built yet);
 // 24c. a type participant's anchor is a use of the transition's sequence view: it is in conformance, and one the base names that the
 //     code lacks reads missing, diverged (not pending);
 // 25. conformance counts sum anchors and items (protocol counts), and check {draft} replays a block putting a sequence view.
@@ -106,6 +106,17 @@ test('a label-only edit, a from/to edit and a duplicated message keep their call
   const c = await conf(call);
   assert.deepEqual([0, 1, 2].map((i) => [itemOf(c, 'seq', i).status, itemOf(c, 'seq', i).verdict]), [['differs', 'diverged'], ['differs', 'diverged'], ['differs', 'diverged']]);
   assert.match(itemOf(c, 'seq', 0).reason, /does not call Charge/);
+});
+
+test('a kind-only edit and a note-only edit keep their caller and call: once the code loses the call, each is diverged', async (t) => {
+  const { repo, call } = await setup(t);
+  await call('put_view', { view: withView((x) => {
+    x.messages[0].kind = 'async';
+    x.messages[1].note = 'after the charge';
+  }), ...T });
+  edit(repo, 'src/checkout.ts', (s) => s.replace('const r = this.gw.Charge(order);', 'const r = order;').replace('this.audit(r);', ''));
+  const c = await conf(call);
+  assert.deepEqual([0, 1].map((i) => [itemOf(c, 'seq', i).status, itemOf(c, 'seq', i).verdict]), [['differs', 'diverged'], ['differs', 'diverged']]);
 });
 
 test('a type participant in a transition: its anchor is in conformance, and a base-named type anchor the code lacks is missing, diverged', async (t) => {

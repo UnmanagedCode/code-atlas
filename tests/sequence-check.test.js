@@ -69,10 +69,24 @@ test('a method of a type declared inside the caller is not the caller: TypeScrip
     const caller = { path, symbol: 'Checkout.pay' };
     const view = VIEW([MSG('charge', { anchor: caller }), MSG('run', { anchor: caller }), ...(path.endsWith('.java') ? [] : [MSG('audit', { anchor: caller })])]);
     const r = run(view, facts);
+    assert.equal(r.length, path.endsWith('.java') ? 2 : 3, `${path}: one item per checked message`);
     assert.equal(r[0].status, 'differs', `${path}: charge is called only by Inner's method, never by pay`);
     assert.equal(r[1].status, 'ok', `${path}: pay's own call to run counts`);
-    if (r[2]) assert.equal(r[2].status, 'ok', `${path}: a local function or closure still lends pay its calls`);
+    if (!path.endsWith('.java')) assert.equal(r[2].status, 'ok', `${path}: a local function or closure still lends pay its calls`);
   }
+});
+
+// Invariant (documented limit, docs/sequence-views.md → Name matching): a member of a type code facts cannot name (a JS/TS anonymous
+// class expression, an object-literal method, a Java anonymous class body) counts for the nearest named definition around it, so its
+// calls verify the caller's message. A facts change that names these containers flips this test.
+test('documented limit: members of a type code facts cannot name count for the caller: a TS anonymous class and object-literal method, a Java anonymous class', async () => {
+  const ts = ['src/checkout.ts', 'export class Checkout {\n  pay(): void {\n    const r = new (class {\n      run() { this.charge(); }\n    })();\n    const o = {\n      m() { this.refund(); },\n    };\n  }\n}\n'];
+  const java = ['src/Checkout.java', 'class Checkout {\n  void pay() {\n    Runnable r = new Runnable() { public void run() { charge(); } };\n  }\n  void charge() {}\n}\n'];
+  const caller = (path) => ({ path, symbol: 'Checkout.pay' });
+  const t = run(VIEW([MSG('charge', { anchor: caller(ts[0]) }), MSG('refund', { anchor: caller(ts[0]) })]), await codeFacts(ts[1], ts[0]));
+  assert.deepEqual(t.map((i) => i.status), ['ok', 'ok'], 'the anonymous class\'s run and the object literal\'s m lend pay their calls');
+  const j = run(VIEW([MSG('charge', { anchor: caller(java[0]) })]), await codeFacts(java[1], java[0]));
+  assert.deepEqual(j.map((i) => i.status), ['ok'], 'the anonymous Runnable\'s run lends pay its call');
 });
 
 test('a caller that resolves without the call differs; the reason names the symbol, the call and the calls found', () => {
@@ -151,12 +165,14 @@ test('in a transition: a planned caller is planned; a differs message is planned
   assert.deepEqual(run(viewB, facts, { base: baseB }).map((i) => i.status), ['ok', 'planned']);
 });
 
-test('in a transition, a message whose label, endpoints or duplicate count changed keeps its key: a lost call reads differs', () => {
+test('in a transition, a message whose label, endpoints, kind, note or duplicate count changed keeps its key: a lost call reads differs', () => {
   const facts = FACTS([M('Checkout.pay', [C('log')])]);
   const base = VIEW([MSG('charge')]);
   const status = (after) => run(after, facts, { base }).map((i) => i.status);
   assert.deepEqual(status(VIEW([MSG('charge', { label: 'charge the card' })])), ['differs'], 'a label-only edit');
   assert.deepEqual(status(VIEW([MSG('charge', { from: 'gw', to: 'api' })])), ['differs'], 'a from/to edit');
+  assert.deepEqual(status(VIEW([MSG('charge', { kind: 'async' })])), ['differs'], 'a kind-only edit (sync → async)');
+  assert.deepEqual(status(VIEW([MSG('charge', { note: 'with an idempotency key' })])), ['differs'], 'a note-only edit');
   assert.deepEqual(status(VIEW([MSG('charge'), MSG('charge')])), ['differs', 'differs'], 'the message duplicated');
   assert.deepEqual(status(VIEW([MSG('charge', { label: 'first' }), MSG('charge', { label: 'second' })])), ['differs', 'differs'], 'two messages with one key, each relabelled');
 });
