@@ -48,8 +48,8 @@ An anchor names code by **path and symbol**, never by line.
 |---|---|---|
 | `project` | string | a cc project name (`PROJECT_RE`, ≤ `PROJECT_NAME_MAX`). Absent = the atlas's own checkout. **Required in the cross-project atlas** (`ANCHOR_PROJECT_REQUIRED`) |
 | `path` | string | required; relative POSIX path (`anchorPathProblem`): no leading `/`, no `\`, no control characters, no empty, `.` or `..` segment, no `.git` segment in any letter case, ≤ `ANCHOR_PATH_MAX` |
-| `symbol` | string | dotted qualified name (`SYMBOL_RE`): each segment `#?[A-Za-z_$][\w$]*`, so a JS private member `Store.#cache` is allowed; ≤ `SYMBOL_MAX` |
-| `hash` | string | `HASH_RE`: a `v2:`-marked hash, or an unmarked old-scheme one ([anchors.md → Old-scheme hashes](anchors.md#old-scheme-hashes)). **Written only by `check {stamp: true}`**; the puts ignore it in their input |
+| `symbol` | string | dotted qualified name (`SYMBOL_RE`, built from `SYMBOL_SEGMENT_RE`): a segment is `#?[A-Za-z_$][\w$]*` (so a JS private member `Store.#cache` is allowed), optionally with `-` or `::` joining further word characters (PowerShell `Get-Thing`, Bash `lib::build`) and one trailing `?`, `!` or `=` (Ruby `valid?`, `name=`); ≤ `SYMBOL_MAX` |
+| `hash` | string | `HASH_RE`: a `v2:`-marked hash, a `t1:`-marked text-match hash ([anchors.md → Approximate results](anchors.md#approximate-results)), or an unmarked old-scheme one ([anchors.md → Old-scheme hashes](anchors.md#old-scheme-hashes)). **Written only by `check {stamp: true}`**; the puts ignore it in their input |
 | `blob` | string | `BLOB_RE`: the git blob id of the stamped file, from which a later check recovers what changed ([anchors.md → What changed](anchors.md#what-changed)). Written only by stamp; the puts ignore it in their input |
 
 Qualified names per language: [anchors.md](anchors.md#qualified-names).
@@ -215,7 +215,7 @@ What a transition does to a schema view, as the viewer draws it (`src/model/view
 | `FIELD_INVALID` | error | wrong type, enum value or length; a transition entry with both or neither of `put` and `delete`, or a delete with `base: null` |
 | `KIND_UNKNOWN` | error | an element `kind` outside `KINDS` |
 | `ANCHOR_PATH_INVALID` | error | an anchor path breaks the path rules |
-| `ANCHOR_SYMBOL_INVALID` | error | an anchor symbol is not a dotted qualified name |
+| `ANCHOR_SYMBOL_INVALID` | error | an anchor symbol is not a dotted qualified name (`SYMBOL_RE`) |
 | `ANCHOR_PROJECT_REQUIRED` | error | a cross-atlas anchor without `project` |
 | `ANCHOR_STRING_INVALID` | error | a canvas anchor string (or `anchorHashes` key) that does not parse |
 | `REF_DANGLING` | error | an element ref to no element (for `project:id`, checked only when that project's atlas was read) |

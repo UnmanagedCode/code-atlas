@@ -12,13 +12,17 @@ How an anchor (`{project?, path, symbol?}`, [schema.md](schema.md#anchor)) is fo
 
 ## Language table
 
-Owned by `LANGUAGES` (extension → grammar), `DEFINITION_TYPES` (grammar family → definition node types), `COMMENT_TYPES` (comment node types, stripped before hashing), `STRING_TYPES` (string, template and docstring content, never whitespace-normalised) and `LOCAL_DEFINITION_VALUES` (the values that make a block-scoped local a definition) in `src/anchors/languages.js`. Any other extension anchors at file level only; a `symbol` on it is `unsupported`.
+Owned by `FAMILIES` in `src/anchors/languages.js`: one entry per grammar family, each from its own module under `src/anchors/languages/`. `GRAMMARS`, `LANGUAGES` (extension → grammar), `COMMENT_TYPES` (comment node types, stripped before hashing) and `STRING_TYPES` (string, template and docstring content, never whitespace-normalised) are derived from it, so none is restated here. The entry shape, the query vocabulary, per-family naming rules and how to add a language are in [languages.md](languages.md).
+
+- A file whose extension has a grammar is parsed: its symbols are exact.
+- A code file with no grammar (any extension not in `TEXT_FALLBACK_EXCLUDED`, no extension included) is read by an approximate text match ([Approximate results](#approximate-results)).
+- A file whose extension is in `TEXT_FALLBACK_EXCLUDED` (prose, markup and data) has no symbols: a `symbol` on it is `unsupported`. It still anchors at file level.
 
 ## Qualified names
 
-A definition's qualified name is the chain of names of its enclosing definitions joined with `.` (`definitions`, `src/anchors/symbols.js`).
+A definition's qualified name is the chain of names of its enclosing definitions joined with `.` (`definitions`, `src/anchors/definitions.js`).
 
-The definition node types are `DEFINITION_TYPES.js` and `DEFINITION_TYPES.python`. Rules beyond the type list:
+JavaScript, TypeScript, TSX and Python use a hand-written rule: the node types are `DEFINITION_TYPES.js` and `DEFINITION_TYPES.python`, and `LOCAL_DEFINITION_VALUES` lists the values that make a block-scoped local a definition. Every other family finds its definitions with a tree-sitter query ([languages.md](languages.md#definitions-query)). Rules beyond the type list:
 
 | Family | Rule |
 |---|---|
@@ -32,10 +36,12 @@ The definition node types are `DEFINITION_TYPES.js` and `DEFINITION_TYPES.python
 - Computed and string-literal member names are not definitions.
 - Matching is exact. There is no suffix matching: `get` does not find `Store.get`. A missing symbol's reason only suggests near definitions (below); a suggestion never resolves an anchor.
 - A getter and setter of the same name share a qualified name, so they are `ambiguous`.
+- An overload is `ambiguous` too: anchor the class, or the one definition that has a name of its own. The facts API ([code-facts.md](code-facts.md)) lists each overload with its own signature and line range.
+- A namespace or package (C#, C++, PHP, Java, Go) never qualifies, so same-named types in two namespaces of one file are `ambiguous`. A Rust `mod`, a Ruby `module` and a TypeScript `namespace` do qualify ([languages.md](languages.md#naming-rules-per-family)).
 
 ## Hash
 
-`bodyHash` (`src/anchors/symbols.js`): `v2:` + the first 16 hex characters of the sha256 of the normalised body (`HASH_RE`). `normalize` turns the definition node's text into lines:
+`bodyHash` (`src/anchors/symbols.js`): `v2:` + the first 16 hex characters of the sha256 of the normalised body (`HASH_RE`); a text-match anchor's `textHash` carries `t1:` instead ([Approximate results](#approximate-results)). `normalize` turns the definition node's text into lines:
 
 1. each comment node (`COMMENT_TYPES`) inside the body is removed, together with the horizontal whitespace around it: at a line start only the indentation stays, at a line end nothing, elsewhere one space when there was whitespace on either side or when two word characters would otherwise join. A comment spanning lines joins the two halves into one line; a change on it is placed on the source row of the first differing character of a replacement, or the first content character of an inserted or deleted line (`rowAt`), for the hunk header and for `in`. A JSX expression holding only a comment goes with it;
 2. CRLF becomes LF and trailing whitespace is stripped from every line;
@@ -43,11 +49,13 @@ The definition node types are `DEFINITION_TYPES.js` and `DEFINITION_TYPES.python
 
 Steps 2–3 skip every line whose line break is string content (`STRING_TYPES`: a template literal, a docstring or a multi-line string): a blank line or trailing space inside one is a change.
 
-So in a symbol body, and in a file with no grammar, a comment-only or blank-line-only edit is not drift, however inline the comment. A file-level anchor on a file with a grammar is whitespace-exact (see below). Indentation still is (Python needs it); text inside a string that looks like a comment is code.
+So in a symbol body of a parsed file, and in a whole file whose family is `normalized`, a comment-only or blank-line-only edit is not drift, however inline the comment. A file-level anchor on a file of an `exact` family is whitespace-exact (see below). Indentation still is (Python needs it); text inside a string that looks like a comment is code.
 
-- With no `symbol`, the anchor points at line 1 and the whole file is hashed without a parse, so comments are not stripped. For a file with a grammar (`LANGUAGES`) only CRLF → LF and trailing blank lines are normalised, because without a parse a string cannot be told from code; for any other file steps 2–3 apply.
+- With no `symbol`, the anchor points at line 1 and the whole file is hashed without a parse, so comments are not stripped. The family's `fileHash` (`FAMILIES`) decides: `exact` (JavaScript, TypeScript, Python) normalises only CRLF → LF and trailing blank lines, because without a parse a string cannot be told from code; `normalized` (every other grammar family) and any file with no grammar apply steps 2–3. A newer grammar family stays `normalized` so that a file-level anchor stamped on one of its files (`.go`, `.cs`, …) before the grammar existed keeps its hash and needs no re-stamp.
 - Python docstrings are string nodes, not comments: editing one is drift.
 - tree-sitter node indexes are UTF-16 code units, the unit of a JS string, so comment cuts land correctly after non-ASCII text (`tests/symbols.test.js`).
+- A comment's own trailing line break is not part of it (`commentRanges`): Rust doc comments end after their line break.
+- Hashes compare as plain strings. A `t1:` stamp against a parse-backed `v2:` location (should a grammar ever be added for a text-matched extension) reads `changed`; a re-stamp fixes it.
 
 The **body hash is the drift signal**, not a commit diff:
 
@@ -73,11 +81,11 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 
 | Status | Meaning |
 |---|---|
-| `missing` | the file is missing, not a regular file, or resolves outside its checkout; or no definition has that name (the reason then suggests up to `SUGGESTIONS_MAX` near definitions of that file, from `nearDefinitions` in `src/anchors/suggest.js`: same tail first, then case-only, then within `SUGGEST_EDITS_MAX` edits) |
-| `ambiguous` | more than one definition has that qualified name |
+| `missing` | the file is missing, not a regular file, or resolves outside its checkout; or no definition has that name (in a text-matched file: no declaration found by text match) (the reason then suggests up to `SUGGESTIONS_MAX` near definitions of that file, from `nearDefinitions` in `src/anchors/suggest.js`: same tail first, then case-only, then within `SUGGEST_EDITS_MAX` edits) |
+| `ambiguous` | more than one definition has that qualified name (an overload, or the same type in two namespaces of one file, included) |
 | `changed` | resolved, and the hash differs from the stored one; the `reason` is the size of the change ([What changed](#what-changed)) |
 | `unreachable` | the project is unknown, its System is down, cc is unavailable, or the read timed out |
-| `unsupported` | no grammar for a symbol's file, the file is over `SOURCE_MAX_BYTES`, or the parse ran past `PARSE_BUDGET_MS` |
+| `unsupported` | a symbol on a file whose extension is in `TEXT_FALLBACK_EXCLUDED` (prose, markup, data), the file is over `SOURCE_MAX_BYTES`, or the parse ran past `PARSE_BUDGET_MS` |
 | `planned` | the code is not built yet; only inside a transition: an anchor new to the transition whose file or symbol does not exist ([Planned anchors](#planned-anchors)) |
 | `unverified` | resolved, but no hash is stored |
 | `ok` | resolved, and the hash matches |
@@ -86,13 +94,23 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 - An **element**'s status is the worst of its anchors; an element without anchors is `ok` (nothing can drift). An element a view shows that does not exist is `missing`; one in a project whose atlas could not be read is `unreachable`.
 - A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes and edge anchors, canvas `data-atlas-anchor`), and at best `unverified` while the view has no `verifiedAt` (its own arrangement was never reviewed, even if its elements were stamped through another view) or is `rearranged` ([Arrangement](#arrangement)). Drift still shows over `unverified`. A view is `invalid` (`VIEW_STATUSES`) when its own files (a sketch source Mermaid cannot parse included), or the file of an element of this atlas it shows, have an error problem (a conflicted or unparsable element file included).
 
+## Approximate results
+
+A code file with no grammar is read by `textDefinitions.js` ([languages.md → Text fallback](languages.md#text-fallback)): declaration keywords find the definitions, braces or indentation give their extent. It is approximate by design, and says so.
+
+- Every location read this way carries `approximate: true` (`resolveLocations`), and `anchorStatusOf` adds `approximate: true` to the AnchorStatus (and to a conformance anchor item) **only when true**, so a parsed file's replies are unchanged. Text replies append ` — approximate (text match)` ([protocol.md](protocol.md#text-replies)).
+- The hash is `t1:` + 16 hex characters of the sha256 of the normalised lines (`textHash`). No comment is stripped and no string is kept, so a comment edit **is** drift: a false alarm is safer than a hidden change. A blank line inside a multi-line string is not drift.
+- Resolution otherwise follows the parse path: exact name match, `ambiguous`, `missing` with `absent` (so `planned` works in a transition) and did-you-mean. The reason of a miss reads `no declaration named X found by text match`.
+- `describeChanges` reads the stamped blob with the same scan, so a `changed` text-match anchor has a diff.
+- Known limits: [languages.md → Text fallback](languages.md#text-fallback).
+
 ## Planned anchors
 
 `planned` is inferred, never written: an anchor carries no flag. It exists only in a transition's after picture (a base reply never contains it).
 
 - Inside a transition, an anchor use reads `planned` when it resolves `missing` because its file is absent or no definition has that name (not a path leading outside the checkout or to a non-file), **and** its key (the checkout it reads plus its path and symbol) appears in no anchor of the base picture: the base atlas's element and view anchors, plus, in the cross atlas, the anchors of the external elements its base views show (read from main checkouts, whatever the transition's `links`).
 - Every other unresolved anchor stays `missing`: an anchor already known from the base that does not resolve is drift, not a plan.
-- The rule covers every anchor position alike: element anchors, flow step anchors, sketch node and edge anchors, canvas `data-atlas-anchor`.
+- The rule covers every anchor position alike: element anchors, flow step anchors, sketch node and edge anchors, canvas `data-atlas-anchor`, and text-matched files alike (a `missing` from the text fallback is `absent` like a parsed one).
 - A `planned` reason carries the same did-you-mean suggestions as `missing`, so a misspelt anchor to existing code shows its likely target.
 - An element whose worst anchor is `planned` reads `planned`.
 - Stamping never sees `planned`: `check {stamp: true}` is refused with a transition.

@@ -37,7 +37,7 @@ As a cc plugin: add this repo as a cc project, Rescan in Settings → Plugins, e
 
 ## Known limitations
 
-- Symbols resolve in JavaScript, TypeScript, TSX and Python only (`LANGUAGES`); other files anchor at file level.
+- Symbols resolve exactly in the grammar languages listed by `LANGUAGES`; other code files resolve by approximate text match (replies say `approximate`), and prose and data files anchor at file level only ([docs/languages.md](docs/languages.md)).
 - Sketch nodes are clickable only in flowchart, state, class and ER diagrams, and sketch edges only in flowchart and state diagrams; an edge from or to `[*]` can't be anchored ([docs/canvas.md → Sketches](docs/canvas.md#sketches-mermaid)).
 - The viewer re-checks on demand (Re-check, or a link from cc); it does not watch the code.
 - An out-of-tree (untracked) `.atlas` is shared by every worktree, so its views do not travel with a branch.
@@ -60,6 +60,8 @@ The viewer (`frontend/`) is React, Vite, Tailwind and radix-ui, as in cc's other
 | [docs/schema.md](docs/schema.md) | the model: elements, anchors, views per tier, refs, problems |
 | [docs/storage.md](docs/storage.md) | where atlases live, layout, target resolution |
 | [docs/anchors.md](docs/anchors.md) | symbol resolution, hashes, statuses, stamping, file links |
+| [docs/languages.md](docs/languages.md) | the language registry, definitions queries, per-family naming rules, the text fallback, adding a language |
+| [docs/code-facts.md](docs/code-facts.md) | the code-facts API: types, members, supertypes, imports and calls of a file, and what is unknown per language |
 | [docs/protocol.md](docs/protocol.md) | MCP tools, refusal codes, the `ops.sh` contract, REST and static serving, deep links |
 | [docs/canvas.md](docs/canvas.md) | canvas toolkit, viewer host API, Mermaid sketch rendering |
 | [docs/security.md](docs/security.md) | the trusted stance and the defences that remain |
