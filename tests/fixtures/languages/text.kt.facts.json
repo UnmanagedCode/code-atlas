@@ -1,0 +1,169 @@
+{
+ "language": "text",
+ "approximate": true,
+ "types": [
+  {
+   "symbol": "Store",
+   "name": "Store",
+   "kind": "class",
+   "declared": true,
+   "namespace": null,
+   "line": 6,
+   "endLine": 22,
+   "supertypes": null,
+   "members": [
+    {
+     "symbol": "Store.count",
+     "name": "count",
+     "kind": "variable",
+     "visibility": "private",
+     "signature": "private val count = 0",
+     "line": 7,
+     "endLine": 7,
+     "calls": null
+    },
+    {
+     "symbol": "Store.label",
+     "name": "label",
+     "kind": "variable",
+     "visibility": null,
+     "signature": "var label: String = \"x { y\"",
+     "line": 8,
+     "endLine": 8,
+     "calls": null
+    },
+    {
+     "symbol": "Store.get",
+     "name": "get",
+     "kind": "method",
+     "visibility": null,
+     "signature": "fun get(id: Int): Int",
+     "line": 10,
+     "endLine": 15,
+     "calls": null
+    },
+    {
+     "symbol": "Store.get",
+     "name": "get",
+     "kind": "method",
+     "visibility": null,
+     "signature": "fun get(key: String) = key.length",
+     "line": 17,
+     "endLine": 17,
+     "calls": null
+    }
+   ]
+  },
+  {
+   "symbol": "Store.Factory",
+   "name": "Factory",
+   "kind": "class",
+   "declared": true,
+   "namespace": null,
+   "line": 19,
+   "endLine": 21,
+   "supertypes": null,
+   "members": [
+    {
+     "symbol": "Store.Factory.create",
+     "name": "create",
+     "kind": "method",
+     "visibility": null,
+     "signature": "fun create() = Store(\"x\")",
+     "line": 20,
+     "endLine": 20,
+     "calls": null
+    }
+   ]
+  },
+  {
+   "symbol": "Color",
+   "name": "Color",
+   "kind": "enum",
+   "declared": true,
+   "namespace": null,
+   "line": 27,
+   "endLine": 27,
+   "supertypes": null,
+   "members": []
+  },
+  {
+   "symbol": "Repo",
+   "name": "Repo",
+   "kind": "interface",
+   "declared": true,
+   "namespace": null,
+   "line": 28,
+   "endLine": 30,
+   "supertypes": null,
+   "members": [
+    {
+     "symbol": "Repo.save",
+     "name": "save",
+     "kind": "method",
+     "visibility": null,
+     "signature": "fun save(x: Int)",
+     "line": 29,
+     "endLine": 29,
+     "calls": null
+    }
+   ]
+  },
+  {
+   "symbol": "Registry",
+   "name": "Registry",
+   "kind": "class",
+   "declared": true,
+   "namespace": null,
+   "line": 32,
+   "endLine": 32,
+   "supertypes": null,
+   "members": []
+  },
+  {
+   "symbol": "String",
+   "name": "String",
+   "kind": null,
+   "declared": false,
+   "namespace": null,
+   "line": null,
+   "endLine": null,
+   "supertypes": null,
+   "members": [
+    {
+     "symbol": "String.shout",
+     "name": "shout",
+     "kind": "method",
+     "visibility": null,
+     "signature": "fun String.shout(): String =",
+     "line": 24,
+     "endLine": 25,
+     "calls": null
+    }
+   ]
+  }
+ ],
+ "declarations": [
+  {
+   "symbol": "Store.get.inner",
+   "name": "inner",
+   "kind": "function",
+   "visibility": null,
+   "signature": "fun inner()",
+   "line": 13,
+   "endLine": 13,
+   "calls": null
+  },
+  {
+   "symbol": "Id",
+   "name": "Id",
+   "kind": "type-alias",
+   "visibility": null,
+   "signature": "typealias Id = Int",
+   "line": 31,
+   "endLine": 31,
+   "calls": null
+  }
+ ],
+ "imports": null
+}

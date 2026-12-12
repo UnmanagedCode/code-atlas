@@ -2,10 +2,9 @@
 // git by the blob id the stamp recorded, parsed like the current one, and the two normalised bodies are diffed.
 import { CHANGE_DIFF_BYTES_MAX, CHANGE_MEMBERS_MAX } from '../limits.js';
 import { Refusal } from '../refusals.js';
-import { grammarFor } from './languages.js';
 import { diffLines, unifiedHunks } from './lineDiff.js';
-import { parse } from './parser.js';
-import { definitions, fileBody, marksOf, normalizeDefinition, rowAt } from './symbols.js';
+import { readDefinitions } from './read.js';
+import { fileBody, normalizeDefinition, rowAt } from './symbols.js';
 
 const unknown = (why) => ({ why: `size unknown: ${why}` });
 
@@ -25,13 +24,9 @@ function capDiff(diff) {
 async function stampedBody(bytes, path, symbol, parseOptions) {
   const text = bytes.toString('utf8');
   if (!symbol) return { body: fileBody(text, path) };
-  const grammar = grammarFor(path);
-  if (!grammar) return unknown('no grammar for this file type');
-  const tree = await parse(text, grammar, parseOptions);
-  if (!tree) return unknown('parsing the stamped file took longer than PARSE_BUDGET_MS');
-  const defs = definitions(tree, grammar.family);
-  const marks = marksOf(tree, grammar.family);
-  tree.delete();
+  const read = await readDefinitions(text, path, parseOptions);
+  if (read.why) return unknown(read.why);
+  const { defs, marks } = read;
   const hits = defs.filter((d) => d.qname === symbol);
   if (hits.length !== 1) return unknown(hits.length ? `the stamped file has ${hits.length} definitions named ${symbol}` : `the stamped file has no definition named ${symbol}`);
   return { body: normalizeDefinition(hits[0], marks) };

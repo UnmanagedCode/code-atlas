@@ -1,0 +1,360 @@
+{
+ "language": "rust",
+ "approximate": false,
+ "types": [
+  {
+   "symbol": "Store",
+   "name": "Store",
+   "kind": "struct",
+   "declared": true,
+   "namespace": null,
+   "line": 13,
+   "endLine": 19,
+   "supertypes": [
+    {
+     "name": "Display",
+     "text": "Display",
+     "relation": "implements",
+     "line": 40
+    },
+    {
+     "name": "Debug",
+     "text": "Debug",
+     "relation": "implements",
+     "line": 44
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Store.name",
+     "name": "name",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "pub name: String",
+     "line": 17,
+     "endLine": 17,
+     "calls": []
+    },
+    {
+     "symbol": "Store.count",
+     "name": "count",
+     "kind": "field",
+     "visibility": "private",
+     "signature": "count: u32",
+     "line": 18,
+     "endLine": 18,
+     "calls": []
+    },
+    {
+     "symbol": "Store.new",
+     "name": "new",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "pub fn new() -> Self",
+     "line": 30,
+     "endLine": 30,
+     "calls": [
+      {
+       "callee": "new",
+       "receiver": "String",
+       "kind": "call",
+       "line": 30
+      }
+     ]
+    },
+    {
+     "symbol": "Store.get",
+     "name": "get",
+     "kind": "method",
+     "visibility": "internal",
+     "signature": "pub(crate) fn get(&self, id: u32) -> u32",
+     "line": 31,
+     "endLine": 36,
+     "calls": [
+      {
+       "callee": "helper",
+       "receiver": "self",
+       "kind": "call",
+       "line": 35
+      },
+      {
+       "callee": "run",
+       "receiver": "util",
+       "kind": "call",
+       "line": 35
+      },
+      {
+       "callee": "new",
+       "receiver": "Vec::<u32>",
+       "kind": "call",
+       "line": 35
+      },
+      {
+       "callee": "len",
+       "receiver": "Vec::<u32>::new()",
+       "kind": "call",
+       "line": 35
+      }
+     ]
+    },
+    {
+     "symbol": "Store.helper",
+     "name": "helper",
+     "kind": "method",
+     "visibility": "private",
+     "signature": "fn helper(&self, x: u32) -> u32",
+     "line": 37,
+     "endLine": 37,
+     "calls": []
+    },
+    {
+     "symbol": "Store.fmt",
+     "name": "fmt",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result",
+     "line": 41,
+     "endLine": 41,
+     "calls": []
+    },
+    {
+     "symbol": "Store.fmt",
+     "name": "fmt",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result",
+     "line": 45,
+     "endLine": 45,
+     "calls": [
+      {
+       "callee": "Ok",
+       "receiver": null,
+       "kind": "call",
+       "line": 45
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "symbol": "Color",
+   "name": "Color",
+   "kind": "enum",
+   "declared": true,
+   "namespace": null,
+   "line": 21,
+   "endLine": 21,
+   "supertypes": [],
+   "members": []
+  },
+  {
+   "symbol": "Bits",
+   "name": "Bits",
+   "kind": "union",
+   "declared": true,
+   "namespace": null,
+   "line": 22,
+   "endLine": 22,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Bits.i",
+     "name": "i",
+     "kind": "field",
+     "visibility": "private",
+     "signature": "i: u32",
+     "line": 22,
+     "endLine": 22,
+     "calls": []
+    },
+    {
+     "symbol": "Bits.f",
+     "name": "f",
+     "kind": "field",
+     "visibility": "private",
+     "signature": "f: f32",
+     "line": 22,
+     "endLine": 22,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Repo",
+   "name": "Repo",
+   "kind": "trait",
+   "declared": true,
+   "namespace": null,
+   "line": 24,
+   "endLine": 27,
+   "supertypes": [
+    {
+     "name": "Clone",
+     "text": "Clone",
+     "relation": "extends",
+     "line": 24
+    },
+    {
+     "name": "Display",
+     "text": "Display",
+     "relation": "extends",
+     "line": 24
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Repo.get",
+     "name": "get",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "fn get(&self, id: u32) -> u32",
+     "line": 25,
+     "endLine": 25,
+     "calls": []
+    },
+    {
+     "symbol": "Repo.put",
+     "name": "put",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "fn put(&mut self)",
+     "line": 26,
+     "endLine": 26,
+     "calls": [
+      {
+       "callee": "get",
+       "receiver": "self",
+       "kind": "call",
+       "line": 26
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "symbol": "Vec",
+   "name": "Vec",
+   "kind": null,
+   "declared": false,
+   "namespace": null,
+   "line": null,
+   "endLine": null,
+   "supertypes": [
+    {
+     "name": "Repo",
+     "text": "Repo",
+     "relation": "implements",
+     "line": 48
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Vec.get",
+     "name": "get",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "fn get(&self, id: u32) -> u32",
+     "line": 49,
+     "endLine": 49,
+     "calls": []
+    }
+   ]
+  }
+ ],
+ "declarations": [
+  {
+   "symbol": "LIMIT",
+   "name": "LIMIT",
+   "kind": "constant",
+   "visibility": "public",
+   "signature": "pub const LIMIT: u32 = 10",
+   "line": 4,
+   "endLine": 4,
+   "calls": []
+  },
+  {
+   "symbol": "COUNTER",
+   "name": "COUNTER",
+   "kind": "variable",
+   "visibility": "private",
+   "signature": "static COUNTER: u32 = 0",
+   "line": 5,
+   "endLine": 5,
+   "calls": []
+  },
+  {
+   "symbol": "Id",
+   "name": "Id",
+   "kind": "type-alias",
+   "visibility": "private",
+   "signature": "type Id = u32",
+   "line": 6,
+   "endLine": 6,
+   "calls": []
+  },
+  {
+   "symbol": "twice",
+   "name": "twice",
+   "kind": "macro",
+   "visibility": "private",
+   "signature": "macro_rules! twice { ($x:expr) => { $x * 2 }; }",
+   "line": 8,
+   "endLine": 10,
+   "calls": []
+  },
+  {
+   "symbol": "tests",
+   "name": "tests",
+   "kind": "namespace",
+   "visibility": "private",
+   "signature": "mod tests",
+   "line": 52,
+   "endLine": 55,
+   "calls": []
+  },
+  {
+   "symbol": "tests.check",
+   "name": "check",
+   "kind": "function",
+   "visibility": "public",
+   "signature": "pub fn check()",
+   "line": 54,
+   "endLine": 54,
+   "calls": []
+  },
+  {
+   "symbol": "free",
+   "name": "free",
+   "kind": "function",
+   "visibility": "private",
+   "signature": "fn free(x: u32) -> u32",
+   "line": 57,
+   "endLine": 57,
+   "calls": []
+  },
+  {
+   "symbol": "free.inner",
+   "name": "inner",
+   "kind": "function",
+   "visibility": "private",
+   "signature": "fn inner()",
+   "line": 57,
+   "endLine": 57,
+   "calls": []
+  }
+ ],
+ "imports": [
+  {
+   "source": "std::fmt::{self, Display}",
+   "line": 1
+  },
+  {
+   "source": "crate::util",
+   "line": 2
+  },
+  {
+   "source": "super::*",
+   "line": 53
+  }
+ ]
+}

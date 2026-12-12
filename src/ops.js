@@ -368,6 +368,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
         editorLink: ok ? fileLink({ ...checkoutOf(l.source), path: l.path, line: loc.line, endLine: loc.endLine }) : null,
         reason: ok ? (described ? (described.why ?? sizeLine(described.change)) : null) : loc.reason,
         change: described?.change ?? null,
+        ...(loc.approximate ? { approximate: true } : {}), // only when true: a parsed file's reply is unchanged
       };
     };
     return { uses, locs, addUse, resolve, anchorStatusOf };

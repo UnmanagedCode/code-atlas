@@ -1,81 +1,19 @@
-// Definitions and their qualified names in a syntax tree (docs/anchors.md → Qualified names), and the body hash.
+// Normalising and hashing definition bodies (docs/anchors.md → Hash). The definitions themselves are found by definitions.js.
 import { createHash } from 'node:crypto';
-import { COMMENT_TYPES, DEFINITION_TYPES, LOCAL_DEFINITION_VALUES, STRING_TYPES, grammarFor } from './languages.js';
+import { COMMENT_TYPES, FAMILIES, STRING_TYPES, grammarFor } from './languages.js';
 
-const NAME_RE = /^#?[A-Za-z_$][\w$]*$/;
-const DOTTED_RE = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
-
-const DECLARATION_WRAPPERS = new Set(['lexical_declaration', 'variable_declaration', 'export_statement']);
-
-/** Whether a JS `variable_declarator` sits at the top of a module or a namespace, not inside a function or block. */
-function isTopLevel(declarator) {
-  let n = declarator.parent;
-  while (n && DECLARATION_WRAPPERS.has(n.type)) n = n.parent;
-  return n?.type === 'program' || (n?.type === 'statement_block' && n.parent?.type === 'internal_module');
-}
-
-/**
- * The name a definition node contributes, the node whose text is its body, and whether it counts as a definition of its
- * own (`counts`: a block-scoped data local does not, yet still qualifies the definitions nested in it); null when the
- * node is not a definition at all.
- */
-function definitionOf(node, family, parentType) {
-  const field = (f) => node.childForFieldName(f);
-  if (family === 'python') {
-    if (node.type === 'assignment') {
-      // Module- or class-level only: the nearest enclosing definition is none or a class.
-      const left = field('left');
-      if (left?.type !== 'identifier' || (parentType && parentType !== 'class_definition')) return null;
-      return { name: left.text, body: node, counts: true };
-    }
-    const name = field('name')?.text;
-    if (!name || !NAME_RE.test(name)) return null;
-    const body = node.parent?.type === 'decorated_definition' ? node.parent : node;
-    return { name, body, counts: true };
-  }
-  let nameNode;
-  if (node.type === 'field_definition') nameNode = field('property');
-  else nameNode = field('name');
-  if (!nameNode) return null;
-  if (node.type === 'variable_declarator' && nameNode.type !== 'identifier') return null;
-  const name = nameNode.text;
-  if (node.type === 'internal_module' ? !DOTTED_RE.test(name) : !NAME_RE.test(name)) return null;
-  const counts = node.type !== 'variable_declarator' || isTopLevel(node) || LOCAL_DEFINITION_VALUES.includes(field('value')?.type);
-  return { name, body: node, counts };
-}
-
-/** Every definition in `tree`: `[{qname, startLine, endLine, startIndex, endIndex, text}]`, lines 1-based, indexes in UTF-16 units, in document order. */
-export function definitions(tree, family) {
-  const types = new Set(DEFINITION_TYPES[family]);
-  const out = [];
-  const stack = [{ node: tree.rootNode, chain: [], parentType: null }];
-  while (stack.length) {
-    const { node, chain, parentType } = stack.pop();
-    let nextChain = chain;
-    let nextParent = parentType;
-    if (types.has(node.type)) {
-      const def = definitionOf(node, family, parentType);
-      if (def) {
-        nextChain = [...chain, def.name];
-        nextParent = node.type;
-        const b = def.body;
-        if (def.counts) out.push({ qname: nextChain.join('.'), startLine: b.startPosition.row + 1, endLine: b.endPosition.row + 1, startIndex: b.startIndex, endIndex: b.endIndex, text: b.text });
-      }
-    }
-    const kids = node.namedChildren;
-    for (let i = kids.length - 1; i >= 0; i--) stack.push({ node: kids[i], chain: nextChain, parentType: nextParent });
-  }
-  return out;
-}
+export { definitions } from './definitions.js';
 
 /**
  * The comment ranges of `tree`, `[{start, end}]` in UTF-16 units, in document order. A JSX expression holding nothing but
- * a comment (`{/* x *\/}`) counts as the comment, so it leaves no empty `{}` behind.
+ * a comment (`{/* x *\/}`) counts as the comment, so it leaves no empty `{}` behind. A comment's own trailing line break is not part of it.
  */
 export function commentRanges(tree, family) {
   return tree.rootNode.descendantsOfType(COMMENT_TYPES[family]).map((n) => {
     const whole = n.parent?.type === 'jsx_expression' && n.parent.namedChildCount === 1 ? n.parent : n;
-    return { start: whole.startIndex, end: whole.endIndex };
+    // A line comment some grammars end after its line break (Rust doc comments) does not take the break with it.
+    const lineBreak = whole === n && n.text.endsWith('\n') ? (n.text.endsWith('\r\n') ? 2 : 1) : 0;
+    return { start: whole.startIndex, end: whole.endIndex - lineBreak };
   });
 }
 
@@ -172,8 +110,8 @@ function exactLines(text) {
   return { lines, rows: lines.map((_, i) => i + 1), segs: lines.map(() => null) };
 }
 
-/** The normalised lines of a whole file (a file-level anchor): `normalize` for a file with no grammar, else `exactLines`. */
-export const fileBody = (text, path) => (grammarFor(path) ? exactLines(text) : normalize(text));
+/** The normalised lines of a whole file (a file-level anchor): `exactLines` for a family whose `fileHash` is `exact` (JavaScript, TypeScript, Python), else `normalize`. */
+export const fileBody = (text, path) => (FAMILIES[grammarFor(path)?.family]?.fileHash === 'exact' ? exactLines(text) : normalize(text));
 
 /** The current-scheme hash of normalised `lines`: the `v2:` marker and 16 hex characters of their sha256. */
 export const bodyHash = (lines) => `v2:${createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex').slice(0, 16)}`;
@@ -187,3 +125,6 @@ export function legacyBodyHash(text) {
   const norm = text.replace(/\r\n/g, '\n').split('\n').map((l) => l.replace(/[ \t\r\f\v]+$/, '')).join('\n');
   return createHash('sha256').update(norm, 'utf8').digest('hex').slice(0, 16);
 }
+
+/** The hash of a text-fallback body: the `t1:` marker and 16 hex characters of the sha256 of its normalised lines (no comment is stripped). */
+export const textHash = (lines) => `t1:${createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex').slice(0, 16)}`;

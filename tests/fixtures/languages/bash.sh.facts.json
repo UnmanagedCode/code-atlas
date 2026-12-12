@@ -1,0 +1,114 @@
+{
+ "language": "bash",
+ "approximate": false,
+ "types": [],
+ "declarations": [
+  {
+   "symbol": "build",
+   "name": "build",
+   "kind": "function",
+   "visibility": null,
+   "signature": "build()",
+   "line": 7,
+   "endLine": 11,
+   "calls": [
+    {
+     "callee": "echo",
+     "receiver": null,
+     "kind": "call",
+     "line": 9
+    },
+    {
+     "callee": "make",
+     "receiver": null,
+     "kind": "call",
+     "line": 10
+    }
+   ]
+  },
+  {
+   "symbol": "with-dash",
+   "name": "with-dash",
+   "kind": "function",
+   "visibility": null,
+   "signature": "function with-dash",
+   "line": 13,
+   "endLine": 16,
+   "calls": [
+    {
+     "callee": "git",
+     "receiver": null,
+     "kind": "call",
+     "line": 14
+    },
+    {
+     "callee": "lib::build",
+     "receiver": null,
+     "kind": "call",
+     "line": 15
+    }
+   ]
+  },
+  {
+   "symbol": "lib::build",
+   "name": "lib::build",
+   "kind": "function",
+   "visibility": null,
+   "signature": "lib::build ()",
+   "line": 18,
+   "endLine": 24,
+   "calls": [
+    {
+     "callee": "cat",
+     "receiver": null,
+     "kind": "call",
+     "line": 19
+    }
+   ]
+  },
+  {
+   "symbol": "lib::build.inner",
+   "name": "inner",
+   "kind": "function",
+   "visibility": null,
+   "signature": "inner()",
+   "line": 23,
+   "endLine": 23,
+   "calls": [
+    {
+     "callee": "true",
+     "receiver": null,
+     "kind": "call",
+     "line": 23
+    }
+   ]
+  },
+  {
+   "symbol": "ordinary",
+   "name": "ordinary",
+   "kind": "function",
+   "visibility": null,
+   "signature": "function ordinary()",
+   "line": 26,
+   "endLine": 26,
+   "calls": [
+    {
+     "callee": "ls",
+     "receiver": null,
+     "kind": "call",
+     "line": 26
+    }
+   ]
+  }
+ ],
+ "imports": [
+  {
+   "source": "./lib/common.sh",
+   "line": 2
+  },
+  {
+   "source": "/etc/profile",
+   "line": 3
+  }
+ ]
+}

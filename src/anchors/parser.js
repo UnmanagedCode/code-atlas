@@ -35,3 +35,29 @@ export async function parse(text, grammar, { budgetMs = PARSE_BUDGET_MS, now = (
   if (!tree) parser.reset();
   return tree;
 }
+
+const queries = new WeakMap();
+
+/**
+ * The compiled query `source` for `language` (a tree's `language`), cached beside the parser. A query that does not compile
+ * throws, naming `family` (the registry test compiles every one, so this never happens at runtime).
+ */
+export function queryFor(language, source, family) {
+  let bySource = queries.get(language);
+  if (!bySource) queries.set(language, (bySource = new Map()));
+  let q = bySource.get(source);
+  if (!q) {
+    try {
+      q = new TS.Query(language, source);
+    } catch (e) {
+      throw new Error(`the ${family} query for ${language.name ?? "this grammar"} does not compile: ${e.message}`);
+    }
+    bySource.set(source, q);
+  }
+  return q;
+}
+
+/** The loaded Language of `grammar` (the registry test compiles each query against it). */
+export async function languageOf(grammar) {
+  return (await parserFor(grammar)).language;
+}

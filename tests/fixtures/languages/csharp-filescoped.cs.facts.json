@@ -1,0 +1,30 @@
+{
+ "language": "csharp",
+ "approximate": false,
+ "types": [
+  {
+   "symbol": "Store",
+   "name": "Store",
+   "kind": "class",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 3,
+   "endLine": 6,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Store.Run",
+     "name": "Run",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "public void Run()",
+     "line": 5,
+     "endLine": 5,
+     "calls": []
+    }
+   ]
+  }
+ ],
+ "declarations": [],
+ "imports": []
+}

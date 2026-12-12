@@ -1,0 +1,346 @@
+{
+ "language": "cpp",
+ "approximate": false,
+ "types": [
+  {
+   "symbol": "Store",
+   "name": "Store",
+   "kind": "class",
+   "declared": true,
+   "namespace": "acme.billing",
+   "line": 7,
+   "endLine": 20,
+   "supertypes": [
+    {
+     "name": "Base",
+     "text": "Base",
+     "relation": "extends",
+     "line": 7
+    },
+    {
+     "name": "Mixin",
+     "text": "Mixin",
+     "relation": "extends",
+     "line": 7
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Store.count",
+     "name": "count",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "int count",
+     "line": 12,
+     "endLine": 12,
+     "calls": []
+    },
+    {
+     "symbol": "Store.a",
+     "name": "a",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "int a, b",
+     "line": 13,
+     "endLine": 13,
+     "calls": []
+    },
+    {
+     "symbol": "Store.b",
+     "name": "b",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "int a, b",
+     "line": 13,
+     "endLine": 13,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Limit",
+     "name": "Limit",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "static const int Limit = 10",
+     "line": 14,
+     "endLine": 14,
+     "calls": []
+    },
+    {
+     "symbol": "Store.inl",
+     "name": "inl",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "void inl(int x)",
+     "line": 15,
+     "endLine": 15,
+     "calls": [
+      {
+       "callee": "helper",
+       "receiver": null,
+       "kind": "call",
+       "line": 15
+      },
+      {
+       "callee": "push_back",
+       "receiver": "this->items",
+       "kind": "call",
+       "line": 15
+      },
+      {
+       "callee": "run",
+       "receiver": "util",
+       "kind": "call",
+       "line": 15
+      }
+     ]
+    },
+    {
+     "symbol": "Store.secret",
+     "name": "secret",
+     "kind": "field",
+     "visibility": "private",
+     "signature": "int secret",
+     "line": 18,
+     "endLine": 18,
+     "calls": []
+    },
+    {
+     "symbol": "Store.hidden",
+     "name": "hidden",
+     "kind": "method",
+     "visibility": "private",
+     "signature": "void hidden()",
+     "line": 19,
+     "endLine": 19,
+     "calls": []
+    },
+    {
+     "symbol": "Store.get",
+     "name": "get",
+     "kind": "method",
+     "visibility": null,
+     "signature": "int Store::get(int id)",
+     "line": 36,
+     "endLine": 41,
+     "calls": [
+      {
+       "callee": "Point",
+       "receiver": null,
+       "kind": "new",
+       "line": 39
+      },
+      {
+       "callee": "max",
+       "receiver": "std",
+       "kind": "call",
+       "line": 40
+      }
+     ]
+    },
+    {
+     "symbol": "Store.Store",
+     "name": "Store",
+     "kind": "constructor",
+     "visibility": null,
+     "signature": "Store::Store() : count(0)",
+     "line": 43,
+     "endLine": 43,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Point",
+   "name": "Point",
+   "kind": "struct",
+   "declared": true,
+   "namespace": "acme.billing",
+   "line": 22,
+   "endLine": 22,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Point.x",
+     "name": "x",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "int x",
+     "line": 22,
+     "endLine": 22,
+     "calls": []
+    },
+    {
+     "symbol": "Point.y",
+     "name": "y",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "int y",
+     "line": 22,
+     "endLine": 22,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Bits",
+   "name": "Bits",
+   "kind": "union",
+   "declared": true,
+   "namespace": "acme.billing",
+   "line": 23,
+   "endLine": 23,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Bits.i",
+     "name": "i",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "int i",
+     "line": 23,
+     "endLine": 23,
+     "calls": []
+    },
+    {
+     "symbol": "Bits.f",
+     "name": "f",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "float f",
+     "line": 23,
+     "endLine": 23,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Color",
+   "name": "Color",
+   "kind": "enum",
+   "declared": true,
+   "namespace": "acme.billing",
+   "line": 24,
+   "endLine": 24,
+   "supertypes": [],
+   "members": []
+  },
+  {
+   "symbol": "Box",
+   "name": "Box",
+   "kind": "class",
+   "declared": true,
+   "namespace": "acme.billing",
+   "line": 26,
+   "endLine": 31,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Box.value",
+     "name": "value",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "T value",
+     "line": 29,
+     "endLine": 29,
+     "calls": []
+    },
+    {
+     "symbol": "Box.take",
+     "name": "take",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "T take()",
+     "line": 30,
+     "endLine": 30,
+     "calls": []
+    }
+   ]
+  }
+ ],
+ "declarations": [
+  {
+   "symbol": "maxOf",
+   "name": "maxOf",
+   "kind": "function",
+   "visibility": null,
+   "signature": "T maxOf(T a, T b)",
+   "line": 33,
+   "endLine": 34,
+   "calls": []
+  },
+  {
+   "symbol": "ptr",
+   "name": "ptr",
+   "kind": "function",
+   "visibility": null,
+   "signature": "int *ptr(int *p)",
+   "line": 46,
+   "endLine": 46,
+   "calls": []
+  },
+  {
+   "symbol": "ref",
+   "name": "ref",
+   "kind": "function",
+   "visibility": null,
+   "signature": "int& ref(int& r)",
+   "line": 47,
+   "endLine": 47,
+   "calls": []
+  },
+  {
+   "symbol": "uint",
+   "name": "uint",
+   "kind": "type-alias",
+   "visibility": null,
+   "signature": "typedef unsigned int uint",
+   "line": 49,
+   "endLine": 49,
+   "calls": []
+  },
+  {
+   "symbol": "Id",
+   "name": "Id",
+   "kind": "type-alias",
+   "visibility": null,
+   "signature": "using Id = int",
+   "line": 50,
+   "endLine": 50,
+   "calls": []
+  },
+  {
+   "symbol": "anon",
+   "name": "anon",
+   "kind": "function",
+   "visibility": null,
+   "signature": "void anon()",
+   "line": 53,
+   "endLine": 53,
+   "calls": []
+  },
+  {
+   "symbol": "free_fn",
+   "name": "free_fn",
+   "kind": "function",
+   "visibility": null,
+   "signature": "int free_fn(int a)",
+   "line": 56,
+   "endLine": 56,
+   "calls": []
+  }
+ ],
+ "imports": [
+  {
+   "source": "vector",
+   "line": 1
+  },
+  {
+   "source": "store.h",
+   "line": 2
+  },
+  {
+   "source": "std",
+   "line": 3
+  }
+ ]
+}

@@ -28,9 +28,15 @@ async function resolve(files, anchors) {
   return anchors.map(([path, symbol]) => out.get(`${path}#${symbol ?? ''}`));
 }
 
+// A small valid program per grammar: one statement is not valid in every language.
+const SAMPLES = {
+  javascript: 'let x = 1;\n', typescript: 'let x = 1;\n', tsx: 'let x = 1;\n', python: 'x = 1\n', csharp: 'class A { }\n', java: 'class A { }\n',
+  go: 'package a\n', rust: 'fn a() {}\n', cpp: 'int a;\n', php: '<?php $a = 1;\n', ruby: 'a = 1\n', bash: 'a=1\n', powershell: '$a = 1\n',
+};
+
 test('every grammar loads and parses (pins the wasm ABI to the runtime)', async () => {
   for (const g of new Set(Object.values(LANGUAGES))) {
-    const tree = await parse(g.family === 'python' ? 'x = 1\n' : 'let x = 1;\n', g);
+    const tree = await parse(SAMPLES[g.name], g);
     assert.ok(tree, g.name);
     assert.equal(tree.rootNode.hasError, false, g.name);
     tree.delete();
