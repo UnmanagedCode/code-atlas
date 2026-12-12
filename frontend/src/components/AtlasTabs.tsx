@@ -11,7 +11,7 @@ import { cn, relativeTime } from '@/lib/utils';
 import { useApp } from '@/state/appContext';
 import { KIND_INFO, KIND_LIST } from '@/theme/kinds';
 import { isStale, STATUS_INFO } from '@/theme/status';
-import { ownerLabel } from '@shared/model/refs.js';
+import { isStructuralOwner, ownerLabel } from '@shared/model/refs.js';
 import { ApproximateMark } from './ApproximateMark';
 import { ChangeCounts, ChangeTag } from './ChangeChip';
 import { KindGlyph, StatusBadge, StatusDot } from './StatusBadge';
@@ -178,10 +178,10 @@ function ProblemsList({ target, problems, read }: { target: Target; problems: Pr
   );
 }
 
-/** An anchor owner in words after the status: an element, a flow step, a sketch node or edge, or a class-view type, member or relation. */
+/** An anchor owner in words after the status: an element, a flow step, a sketch node or edge, a class-view type, member or relation, or a sequence message or participant. */
 function ownerText(o: AnchorOwner, fallback: string): string {
   if (o.element) return ` · ${o.element}`;
-  if (o.type !== undefined || o.relation !== undefined) return ` · ${ownerLabel(o)}`;
+  if (isStructuralOwner(o)) return ` · ${ownerLabel(o)}`;
   if (o.step !== undefined) return ` · step ${o.step + 1}`;
   if (o.edge !== undefined) return ` · edge ${o.edge + 1}`;
   return o.node ? ` · node ${o.node}` : fallback;
@@ -255,7 +255,7 @@ function ConformanceList({ conformance }: { conformance: Conformance | undefined
   return (
     <div className="space-y-3 pt-1">
       <p className="px-2 text-xs text-muted-foreground">
-        {counts.resolved} of {anchors.length} {conformance.items ? (anchors.length === 1 ? 'anchor or class concept' : 'anchors and class concepts') : (anchors.length === 1 ? 'anchor' : 'anchors')} built as the transition shows them
+        {counts.resolved} of {anchors.length} {conformance.items ? (anchors.length === 1 ? 'anchor or view item' : 'anchors and view items') : (anchors.length === 1 ? 'anchor' : 'anchors')} built as the transition shows them
         {counts.pending ? `, ${counts.pending} to build` : ''}{counts.diverged ? `, ${counts.diverged} diverged` : ''}{counts.unknown ? `, ${counts.unknown} unknown` : ''}.
       </p>
       {notices.map((n, i) => <p key={i} className="rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-xs">{n}</p>)}

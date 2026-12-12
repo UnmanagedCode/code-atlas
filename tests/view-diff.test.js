@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CHANGE_KINDS as SCHEMA_KINDS } from '../src/model/schema.js';
-import { CHANGE_KINDS, diffClass, diffFlow, diffMap, pairClass } from '../src/model/viewDiff.js';
+import { CHANGE_KINDS, diffClass, diffFlow, diffMap, diffSequence, pairClass } from '../src/model/viewDiff.js';
 
 const MAP = {
   id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['a', 'b', 'c'],
@@ -203,4 +203,61 @@ test('pairClass is diffClass\'s pairing', () => {
   assert.equal(none.types.a, null);
   assert.deepEqual(none.members.a, [null, null, null, null]);
   assert.deepEqual(none.relations, [null, null]);
+});
+
+const msg = (from, to, label, extra = {}) => ({ from, to, label, ...extra });
+const SEQ = {
+  id: 's', title: 'S', tier: 'schema', type: 'sequence',
+  participants: [{ id: 'u', name: 'User' }, { id: 'api', element: 'api' }, { id: 'gw', type: { view: 'cls', type: 'gateway' } }],
+  messages: [
+    msg('u', 'api', 'pay'),
+    msg('api', 'gw', 'charge', { call: 'charge', anchor: { path: 'a.ts', symbol: 'Api.pay' } }),
+    msg('gw', 'api', 'ok', { kind: 'return' }),
+    msg('api', 'u', 'done', { kind: 'return' }),
+  ],
+  fragments: [{ kind: 'opt', label: 'card', first: 1, last: 2 }],
+};
+
+// Invariant: one sequence diff, shared by the backend and the viewer: messages merge by LCS on from|to|label with removed ones at
+// their before place, a pair is changed by kind, call, note or anchor, participants pair by id, fragments enclose removed messages.
+test('diffSequence: LCS merge, changes by kind, call, note or anchor, participants by id, fragments, afterIndex, null sides', () => {
+  const same = diffSequence(SEQ, SEQ, {});
+  assert.deepEqual(same.doc, SEQ);
+  assert.ok(same.messages.every((c) => c === null) && values(same.participants).every((c) => c === null));
+  assert.deepEqual(same.afterIndex, [0, 1, 2, 3]);
+
+  const after = {
+    ...SEQ,
+    participants: [SEQ.participants[0], { id: 'api', element: 'api', name: 'API' }, { id: 'log', name: 'Log' }],
+    messages: [
+      SEQ.messages[0],
+      msg('api', 'log', 'audit', { kind: 'async' }),
+      { ...SEQ.messages[3] },
+    ],
+    fragments: [{ kind: 'opt', label: 'card', first: 1, last: 1 }],
+  };
+  const d = diffSequence(SEQ, after, {});
+  assert.deepEqual(d.doc.messages.map((m) => m.label), ['pay', 'charge', 'ok', 'audit', 'done'], 'removed messages at their before place, before the added ones of the gap');
+  assert.deepEqual(d.messages, [null, 'removed', 'removed', 'added', null]);
+  assert.deepEqual(d.afterIndex, [0, null, null, 1, 2]);
+  assert.deepEqual(d.doc.fragments, [{ kind: 'opt', label: 'card', first: 3, last: 3 }], 'remapped onto the merged messages');
+  assert.deepEqual(d.doc.participants.map((p) => p.id), ['u', 'api', 'gw', 'log'], 'a removed participant at its before place');
+  assert.deepEqual(d.participants, { u: null, api: 'changed', gw: 'removed', log: 'added' });
+
+  for (const [field, value] of [['kind', 'async'], ['call', 'settle'], ['note', 'n'], ['anchor', { path: 'a.ts', symbol: 'Api.other' }]]) {
+    const changed = diffSequence(SEQ, { ...SEQ, messages: SEQ.messages.map((m, i) => (i === 1 ? { ...m, [field]: value } : m)) }, {});
+    assert.deepEqual(changed.messages, [null, 'changed', null, null], field);
+  }
+  const typed = diffSequence(SEQ, { ...SEQ, participants: SEQ.participants.map((p) => (p.id === 'gw' ? { ...p, type: { view: 'cls', type: 'other' } } : p)) }, {});
+  assert.equal(typed.participants.gw, 'changed', 'another type is a changed participant');
+  assert.equal(diffSequence(SEQ, SEQ, { api: 'changed' }).participants.api, 'changed', 'an element the transition changes');
+  // A removed message inside a fragment stays enclosed by it.
+  const wide = diffSequence(SEQ, { ...SEQ, messages: [SEQ.messages[0], SEQ.messages[1], SEQ.messages[3]], fragments: [{ kind: 'opt', label: 'card', first: 1, last: 2 }] }, {});
+  assert.deepEqual(wide.doc.fragments, [{ kind: 'opt', label: 'card', first: 1, last: 3 }], 'the removed reply sits inside the box');
+
+  const added = diffSequence(null, SEQ, {});
+  assert.ok(added.messages.every((c) => c === 'added') && values(added.participants).every((c) => c === 'added'));
+  const removed = diffSequence(SEQ, null, {});
+  assert.ok(removed.messages.every((c) => c === 'removed') && values(removed.participants).every((c) => c === 'removed'));
+  assert.deepEqual(removed.afterIndex, [null, null, null, null]);
 });

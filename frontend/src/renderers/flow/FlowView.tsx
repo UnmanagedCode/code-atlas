@@ -1,60 +1,19 @@
 // Flow views: a sequence diagram (lifelines and numbered arrows) or swimlanes (one lane per participant, one card per
 // step). Lines are SVG; nodes, labels and links are HTML in the shared look.
 import { APPROXIMATE_TITLE, ApproximateMark } from '@/components/ApproximateMark';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChangeTag } from '@/components/ChangeChip';
 import { NodeBox } from '@/components/NodeBox';
 import { ZoomStage } from '@/components/ZoomStage';
 import { loadFonts, textMeasurer } from '@/lib/measureText';
 import { formatAnchor } from '@shared/model/anchorString.js';
-import type { AnchorStatus, Change, FlowDoc, Step } from '@/lib/types';
+import type { AnchorStatus, FlowDoc, Step } from '@/lib/types';
 import { str } from '@/lib/utils';
-import { CHANGES } from '@/theme/change';
 import { isStale, STATUS_INFO } from '@/theme/status';
 import { useReportRender } from '../renderState';
 import type { RendererProps } from '../types';
-import { FRAG, LANE, SEQ, layoutFlow, type FlowTextWidth, type LaneFragment, type SeqFragment, type SequenceLayout, type SwimlaneLayout } from './layoutFlow';
-
-const LINE = 'color-mix(in oklab, var(--foreground) 55%, var(--background))';
-const LIFE = 'color-mix(in oklab, var(--muted-foreground) 40%, transparent)';
-const FRAME = 'color-mix(in oklab, var(--muted-foreground) 88%, transparent)';
-const FRAME_FILL = 'color-mix(in oklab, var(--muted) 70%, transparent)';
-
-type Boxed = SeqFragment | LaneFragment;
-const fragmentName = (f: Boxed, label: string) => `${f.kind} fragment: ${label}, steps ${f.first + 1}–${f.last + 1}`;
-
-/** Each fragment's rounded frame, then its else dividers: drawn under the arrows. */
-function FragmentFrames({ boxes, dividers }: { boxes: Boxed[]; dividers: (f: Boxed) => { at: number; x1: number; x2: number; y1: number; y2: number }[] }) {
-  return (
-    <>
-      {[...boxes].sort((a, b) => a.depth - b.depth).map((f) => (
-        <g key={f.index}>
-          <rect x={f.x} y={f.y} width={f.w} height={f.h} rx="6" style={{ fill: FRAME_FILL, stroke: FRAME }} strokeWidth="1" />
-          {dividers(f).map((d) => <line key={d.at} x1={d.x1} x2={d.x2} y1={d.y1} y2={d.y2} style={{ stroke: FRAME }} strokeWidth="1" strokeDasharray="5 4" />)}
-        </g>
-      ))}
-    </>
-  );
-}
-
-const Kind = ({ kind }: { kind: string }) => <span className="atlas-flow-fragment-kind" style={{ width: FRAG.KIND_W - 6 }}>{kind}</span>;
-
-/** A sequence fragment's header tab and the guard under each else divider, as an unobtrusive named group over its frame. */
-function SeqFragmentLabels({ f }: { f: SeqFragment }) {
-  return (
-    <div role="group" aria-label={fragmentName(f, f.label)} className="pointer-events-none absolute" style={{ left: f.x, top: f.y, width: f.w, height: f.h }}>
-      <div className="atlas-flow-fragment-tab" style={{ left: FRAG.PAD, top: 3 }}>
-        <Kind kind={f.kind} />
-        <div style={{ width: f.w - FRAG.KIND_W - 2 * FRAG.PAD }}>{f.lines.map((l, i) => <div key={i}>{i === 0 ? '[' : ''}{l}{i === f.lines.length - 1 ? ']' : ''}</div>)}</div>
-      </div>
-      {f.elses.map((e) => (
-        <div key={e.at} className="atlas-flow-fragment-guard" title={e.label} style={{ left: FRAG.PAD + FRAG.KIND_W, top: e.y - f.y + 3, width: f.w - FRAG.KIND_W - 2 * FRAG.PAD }}>
-          {e.lines.map((l, i) => <div key={i}>{i === 0 ? '[' : ''}{l}{i === e.lines.length - 1 ? ']' : ''}</div>)}
-        </div>
-      ))}
-    </div>
-  );
-}
+import { FRAG, LANE, SEQ, layoutFlow, type FlowTextWidth, type LaneFragment, type SequenceLayout, type SwimlaneLayout } from './layoutFlow';
+import { FragmentFrames, Kind, LIFE, LINE, Markers, SequenceDiagram, fragmentName, head } from './SequenceDiagram';
 
 /** A swimlane fragment's tab in its band row, and each else's guard beside its divider; one line each, cut with the full text on hover. */
 function LaneFragmentLabels({ f }: { f: LaneFragment }) {
@@ -72,29 +31,6 @@ function LaneFragmentLabels({ f }: { f: LaneFragment }) {
     </div>
   );
 }
-
-/** The arrowheads: plain, and with `marked` (transition mode) one per change kind, in that change's colour. */
-function Markers({ marked }: { marked: boolean }) {
-  const heads = [{ suffix: '', ink: LINE }, ...(marked ? CHANGES.map((c) => ({ suffix: `-${c}`, ink: `var(--atlas-change-${c})` })) : [])];
-  return (
-    <defs>
-      {heads.map(({ suffix, ink }) => (
-        <Fragment key={suffix}>
-          <marker id={`atlas-arrow-filled${suffix}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
-            <path d="M0 0.5 L10 5 L0 9.5 Z" style={{ fill: ink }} />
-          </marker>
-          <marker id={`atlas-arrow-open${suffix}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
-            <path d="M1 1 L9 5 L1 9" fill="none" style={{ stroke: ink }} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-          </marker>
-        </Fragment>
-      ))}
-    </defs>
-  );
-}
-
-const head = (filled: boolean, change: Change | null | undefined) => `url(#atlas-arrow-${filled ? 'filled' : 'open'}${change ? `-${change}` : ''})`;
-const marker = (s: Step, change: Change | null | undefined) => head((s.kind ?? 'sync') === 'sync', change);
-const dash = (s: Step) => (s.kind === 'reply' ? '5 4' : undefined);
 
 /** A step's label: plain text, or a code link with a stale badge when the step is anchored. */
 function StepLabel({ step, anchor }: { step: Step; anchor: AnchorStatus | null }) {
@@ -124,7 +60,7 @@ function useStepAnchors(doc: FlowDoc, anchors: AnchorStatus[], afterIndex: (numb
 }
 
 /** The width of step-label text in the font labels render with, once the page's fonts (cc's Geist) have loaded; undefined until then. */
-function useLabelMeasure(): FlowTextWidth | undefined {
+export function useLabelMeasure(): FlowTextWidth | undefined {
   const [measure, setMeasure] = useState<FlowTextWidth>();
   useEffect(() => {
     let live = true;
@@ -160,46 +96,21 @@ function Header({ ref_, x, y, props }: { ref_: string; x: number; y: number; pro
 }
 
 function Sequence({ layout, stepAnchors, ...props }: { layout: SequenceLayout; stepAnchors: (AnchorStatus | null)[] } & RendererProps) {
-  const { footers } = layout;
+  const steps = (props.reply.view as FlowDoc).steps;
+  const change = (i: number) => props.marks?.steps?.[i];
   return (
-    <>
-      <svg className="absolute inset-0 overflow-visible" width={layout.width} height={layout.height} aria-hidden>
-        <Markers marked={!!props.marks} />
-        <FragmentFrames boxes={layout.fragments} dividers={(f) => (f as SeqFragment).elses.map((e) => ({ at: e.at, x1: f.x, x2: f.x + f.w, y1: e.y, y2: e.y }))} />
-        {layout.columns.map((c) => (
-          <line key={c.ref} data-change={props.marks?.elements[c.ref] ?? undefined} x1={c.x} x2={c.x} y1={layout.lifeTop} y2={footers ? layout.lifeBottom + SEQ.FOOT_GAP : layout.lifeBottom} style={{ stroke: LIFE }} strokeWidth="1.25" strokeDasharray="4 4" />
-        ))}
-        {layout.steps.map((s) => {
-          const dir = s.x2 >= s.x1 ? 1 : -1;
-          return (
-            <g key={s.index} className="atlas-flow-arrow" data-change={props.marks?.steps?.[s.index] ?? undefined}>
-              {s.self ? (
-                <path d={`M${s.x1 + 9} ${s.y} H${s.x1 + SEQ.SELF_W} V${s.y + s.selfH} H${s.x1 + 3}`} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.step)} markerEnd={marker(s.step, props.marks?.steps?.[s.index])} strokeLinejoin="round" />
-              ) : (
-                <line x1={s.x1 + dir * 9} y1={s.y} x2={s.x2 - dir * 2} y2={s.y} style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.step)} markerEnd={marker(s.step, props.marks?.steps?.[s.index])} />
-              )}
-              <circle cx={s.x1} cy={s.y} r="9" style={{ fill: 'var(--primary)' }} />
-              <text x={s.x1} y={s.y} dy="0.35em" textAnchor="middle" style={{ fill: 'var(--primary-foreground)', font: '700 10px var(--atlas-font)' }}>{s.index + 1}</text>
-            </g>
-          );
-        })}
-      </svg>
-      {layout.columns.map((c) => <Header key={c.ref} ref_={c.ref} x={c.x} y={8} props={props} />)}
-      {footers && layout.columns.map((c) => <Header key={`f-${c.ref}`} ref_={c.ref} x={c.x} y={layout.lifeBottom + SEQ.FOOT_GAP} props={props} />)}
-      {layout.fragments.map((f) => <SeqFragmentLabels key={f.index} f={f} />)}
-      {layout.steps.map((s) => (
-        <div
-          key={s.index}
-          data-step={s.index}
-          data-change={props.marks?.steps?.[s.index] ?? undefined}
-          className="atlas-flow-label whitespace-normal [overflow-wrap:anywhere]"
-          style={s.self ? { left: s.labelX, top: s.labelY, transform: 'translate(0, -50%)', textAlign: 'left', width: s.labelW, maxWidth: s.labelW } : { left: s.labelX, top: s.labelY, width: s.labelW, maxWidth: s.labelW }}
-        >
-          <span className="block">{props.marks?.steps?.[s.index] && <ChangeTag change={props.marks.steps[s.index]!} className="mr-1" />}<StepLabel step={s.step} anchor={stepAnchors[s.index]} /></span>
-          {str(s.step.note) && <span className="atlas-flow-note">{str(s.step.note)}</span>}
-        </div>
-      ))}
-    </>
+    <SequenceDiagram
+      layout={layout}
+      marks={props.marks ? { columns: props.marks.elements, steps: props.marks.steps ?? [] } : undefined}
+      kindOf={(i) => steps[i]?.kind ?? 'sync'}
+      header={(ref, x, y) => <Header ref_={ref} x={x} y={y} props={props} />}
+      label={(i) => (
+        <>
+          <span className="block">{change(i) && <ChangeTag change={change(i)!} className="mr-1" />}<StepLabel step={steps[i]} anchor={stepAnchors[i]} /></span>
+          {str(steps[i].note) && <span className="atlas-flow-note">{str(steps[i].note)}</span>}
+        </>
+      )}
+    />
   );
 }
 

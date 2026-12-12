@@ -27,13 +27,17 @@ export interface ClassMember { name: string; kind: string; visibility?: string; 
 export interface ClassType { id: string; name: string; kind: string; description?: string; anchor?: Anchor; members?: ClassMember[] }
 export interface ClassRelation { from: string; to: string; kind: 'inherits' | 'implements' | 'composes' | 'aggregates' | 'uses'; label?: string; anchor?: Anchor }
 export interface ClassDoc extends ViewBase { tier: 'schema'; type: 'class'; types: ClassType[]; relations?: ClassRelation[] }
-export type ViewDoc = MapDoc | FlowDoc | ClassDoc | SketchDoc | CanvasDoc;
+/** A sequence participant: an element ref, a class-view type `{view, type}`, or neither (an actor, named by `name`). */
+export interface SequenceParticipant { id: string; name?: string; element?: string; type?: { view: string; type: string } }
+export interface SequenceMessage { from: string; to: string; label: string; kind?: 'sync' | 'async' | 'return'; call?: string; note?: string; anchor?: Anchor }
+export interface SequenceDoc extends ViewBase { tier: 'schema'; type: 'sequence'; participants: SequenceParticipant[]; messages: SequenceMessage[]; fragments?: Fragment[] }
+export type ViewDoc = MapDoc | FlowDoc | ClassDoc | SequenceDoc | SketchDoc | CanvasDoc;
 
-export interface AnchorOwner { element?: string; view?: string; step?: number; node?: string; edge?: number; type?: string; member?: number; relation?: number }
+export interface AnchorOwner { element?: string; view?: string; step?: number; node?: string; edge?: number; type?: string; member?: number; relation?: number; message?: number; participant?: string }
 /** What changed in a `changed` anchor since its stamp (docs/protocol.md → Shapes). */
 export interface AnchorChange { added: number; removed: number; lines: number; in: string[]; diff: string; truncated: boolean }
-export interface AnchorStatus { ref: string; owner: AnchorOwner; status: Status; line: number | null; endLine: number | null; editorLink: string | null; reason: string | null; change: AnchorChange | null; /** Read by approximate text match (no grammar for the file type). */ approximate?: boolean; /** A class item whose cited lines are in another file than `ref`'s. */ evidencePath?: string; /** A class relation item: `From — kind To`. */ label?: string }
-export interface ViewStatus { id: string; status: ViewStatusName; verifiedAt: VerifiedAt | null; rearranged: boolean; commitReachable: boolean | null; elements: { ref: string; status: Status }[]; anchors: AnchorStatus[]; /** Class views only: each type, member and relation checked against the code. */ items?: AnchorStatus[]; problems: Problem[] }
+export interface AnchorStatus { ref: string; owner: AnchorOwner; status: Status; line: number | null; endLine: number | null; editorLink: string | null; reason: string | null; change: AnchorChange | null; /** Read by approximate text match (no grammar for the file type). */ approximate?: boolean; /** A class item whose cited lines are in another file than `ref`'s. */ evidencePath?: string; /** A class relation item (`From — kind To`) or a sequence message item (`From → To: call`). */ label?: string }
+export interface ViewStatus { id: string; status: ViewStatusName; verifiedAt: VerifiedAt | null; rearranged: boolean; commitReachable: boolean | null; elements: { ref: string; status: Status }[]; anchors: AnchorStatus[]; /** Class and sequence views only: each type, member, relation or checked message against the code. */ items?: AnchorStatus[]; problems: Problem[] }
 
 /** What a transition does to an item (`CHANGE_KINDS`). */
 export type Change = 'added' | 'removed' | 'changed';
@@ -48,7 +52,7 @@ export interface Conformance {
   id: string;
   counts: Record<Verdict, number>;
   anchors: ConformanceItem[];
-  /** Class views among the transition's entries only. */
+  /** Class and sequence views among the transition's entries only. */
   items?: ConformanceItem[];
   conflicts: { kind: 'element' | 'view'; id: string; change: 'add' | 'replace' | 'delete'; reason: string }[];
   notices: string[];

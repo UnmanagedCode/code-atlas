@@ -28,10 +28,10 @@ export function viewportScale(frame) {
   });
 }
 
-/** The smallest on-screen font size (px) among the visible elements matching `selector`, zoom included. */
+/** The smallest on-screen font size (px) among the visible elements matching `selector`, zoom included (React Flow's, else ZoomStage's). */
 export function effectivePx(frame, selector) {
   return frame.evaluate((sel) => {
-    const v = document.querySelector('.react-flow__viewport');
+    const v = document.querySelector('.react-flow__viewport') ?? document.querySelector('.atlas-stage > div:first-child');
     const scale = v ? new DOMMatrixReadOnly(getComputedStyle(v).transform).a : 1;
     const sizes = [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize) * scale);
     return sizes.length ? Math.min(...sizes) : null;
@@ -137,8 +137,8 @@ export function flowMetrics(frame) {
       const p = boxes[i]; const q = boxes[j];
       if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) overlaps++;
     }
-    // A step's arrow row is marked by its numbered circle, in step order.
-    const circles = [...document.querySelectorAll('svg circle[r="9"]')].map((c) => c.getBoundingClientRect());
+    // A step's arrow row is marked by its number badge, in step order.
+    const circles = [...document.querySelectorAll('svg .atlas-flow-num-badge')].map((c) => c.getBoundingClientRect());
     let overArrows = 0;
     for (let i = 0; i + 1 < boxes.length && i + 1 < circles.length; i++) if (boxes[i].bottom > circles[i + 1].top + 1) overArrows++;
     const lifelines = [...document.querySelectorAll('svg line[stroke-dasharray="4 4"]')].map((l) => l.getBoundingClientRect().left);
@@ -178,8 +178,8 @@ export function flowFit(frame) {
 }
 
 /**
- * A flow's fragments as drawn. Each `[role="group"][aria-label*=" fragment: "]` names its steps (`steps a–b`, 1-based, as the
- * circles are numbered). Counts: `stepsOutside` (steps of a group's range whose circle, label or card is not wholly in its
+ * A flow's fragments as drawn. Each `[role="group"][aria-label*=" fragment: "]` names its steps (`steps a–b`, or a sequence view's `messages a–b`, 1-based, as the
+ * badges are numbered). Counts: `stepsOutside` (steps of a group's range whose number badge, label or card is not wholly in its
  * box), `foreignInside` (steps outside the range that touch the box), `labelOverlaps` (header tabs and else guards over a
  * step label, a card or each other) and `notNested` (a group whose range lies in another's, but whose box does not), and `wrappedGuards` / `unstackedGuards` (else guards of two or more lines, and those whose lines do not stack; sequence only, as swimlane guards are one line).
  */
@@ -188,7 +188,7 @@ export function fragmentMetrics(frame) {
     const rectOf = (e) => e.getBoundingClientRect();
     const touches = (p, q) => p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1;
     const within = (p, q) => p.left >= q.left - 1 && p.right <= q.right + 1 && p.top >= q.top - 1 && p.bottom <= q.bottom + 1;
-    const circles = [...document.querySelectorAll('svg circle[r="9"]')];
+    const circles = [...document.querySelectorAll('svg .atlas-flow-num-badge')];
     const stepBoxes = (k) => [
       circles[k],
       document.querySelector(`.atlas-flow-label[data-step="${k}"]`),
@@ -196,7 +196,7 @@ export function fragmentMetrics(frame) {
     ].filter(Boolean).map(rectOf);
     const total = Math.max(circles.length, ...[...document.querySelectorAll('[data-step]')].map((e) => Number(e.getAttribute('data-step')) + 1));
     const groups = [...document.querySelectorAll('[role="group"][aria-label*=" fragment: "]')].map((e) => {
-      const m = /steps (\d+)–(\d+)$/.exec(e.getAttribute('aria-label') ?? '');
+      const m = /(?:steps|messages) (\d+)–(\d+)$/.exec(e.getAttribute('aria-label') ?? '');
       return { e, rect: rectOf(e), a: m ? Number(m[1]) - 1 : 0, b: m ? Number(m[2]) - 1 : 0 };
     });
     let stepsOutside = 0;

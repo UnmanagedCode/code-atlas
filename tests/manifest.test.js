@@ -7,7 +7,7 @@ import { createTools } from '../src/mcp/tools.js';
 import { formatAnchor } from '../src/model/anchorString.js';
 import { parseRef } from '../src/model/refs.js';
 import { EDGE_FAMILIES } from '../src/sketch/families.js';
-import { ATLAS_SCOPES, CANONICAL_KEYS, CHANGE_KINDS, FLOW_STYLES, FRAGMENT_KINDS, GROUP_KINDS, ID_RE, KINDS, MEMBER_KINDS, MODES, PROJECT_RE, RELATION_KINDS, STEP_KINDS, TIERS, TYPE_KINDS, VIEW_TYPES, VISIBILITIES } from '../src/model/schema.js';
+import { ATLAS_SCOPES, CANONICAL_KEYS, CHANGE_KINDS, FLOW_STYLES, FRAGMENT_KINDS, GROUP_KINDS, ID_RE, KINDS, MEMBER_KINDS, MESSAGE_KINDS, MODES, PROJECT_RE, RELATION_KINDS, STEP_KINDS, TIERS, TYPE_KINDS, VIEW_TYPES, VISIBILITIES } from '../src/model/schema.js';
 import { RENDER_SIDES } from '../src/render/renderView.js';
 import { VERDICTS } from '../src/transitionOps.js';
 import { checkSchema } from './_jsonSchemaSubset.js';
@@ -253,6 +253,9 @@ test('put_view carries every tier, type and the shape of each view key', () => {
   // The class shape: every key of its objects, and each vocabulary as a run of `a`|`b` values equal to the code's list.
   for (const k of [...CANONICAL_KEYS.classType, ...CANONICAL_KEYS.member, ...CANONICAL_KEYS.relation]) assert.ok(w.has(k), `class key ${k}`);
   for (const list of [TYPE_KINDS, MEMBER_KINDS, VISIBILITIES, RELATION_KINDS]) assert.match(d, new RegExp(joined(list)), list.join('|'));
+  // The sequence shape: every key of its objects, and the message kinds as a run equal to MESSAGE_KINDS.
+  for (const k of [...CANONICAL_KEYS.participant, ...CANONICAL_KEYS.typeRef, ...CANONICAL_KEYS.message]) assert.ok(w.has(k), `sequence key ${k}`);
+  assert.match(d, new RegExp(joined(MESSAGE_KINDS)), MESSAGE_KINDS.join('|'));
 });
 
 test('draft_class_view is a tool, takes the checkout selectors, and its items schemas are the anchors\'', () => {
@@ -306,7 +309,8 @@ test('the cross-atlas ref and anchor forms the descriptions give are the ones th
   assert.ok(!/element id/.test(view.replace(/an element ref is an element id,/, '')), 'element ref is the one term for a reference');
 });
 
-test('every owner schema has the same properties, including edge and the class-view type, member and relation', () => {
+// Invariant: every owner shape a reply can carry (sequence message and participant included) is declared, identically in every output.
+test('every owner schema has the same properties, including edge, the class-view type, member and relation, and the sequence message and participant', () => {
   const owners = [];
   const walk = (node) => {
     if (!node || typeof node !== 'object') return;
@@ -316,8 +320,10 @@ test('every owner schema has the same properties, including edge and the class-v
   for (const name of ['get_view', 'put_elements', 'put_view', 'check']) walk(tool(name).outputSchema);
   assert.ok(owners.length >= 4, 'an owner in each of the four outputs');
   for (const o of owners) {
-    assert.deepEqual(Object.keys(o.properties).sort(), ['edge', 'element', 'member', 'node', 'relation', 'step', 'type', 'view']);
+    assert.deepEqual(Object.keys(o.properties).sort(), ['edge', 'element', 'member', 'message', 'node', 'participant', 'relation', 'step', 'type', 'view']);
     assert.equal(o.properties.edge.type, 'integer');
+    assert.equal(o.properties.message.type, 'integer');
+    assert.equal(o.properties.participant.type, 'string');
     assert.equal(o.properties.member.type, 'integer');
     assert.equal(o.properties.relation.type, 'integer');
     assert.equal(o.description, owners[0].description);

@@ -1,7 +1,7 @@
 // Transition mode of the atlas operations (docs/protocol.md → Transitions): reads of the after picture, writes into a
 // transition file, conformance, apply and discard. Composed into createOps (src/ops.js), which hands it the core it shares.
 import { DESCRIPTION_MAX, MCP_BODY_MAX_BYTES, TITLE_MAX, TRANSITIONS_MAX, TRANSITION_BYTES_MAX } from './limits.js';
-import { viewAnchors } from './model/refs.js';
+import { participantAnchors, viewAnchors } from './model/refs.js';
 import { isId } from './model/schema.js';
 import { ITEM_KINDS, changesOf, composeAfter, conflictsOf, deleteEntry, entriesOf, putEntry, validateTransition } from './model/transition.js';
 import { parseBlocks } from './model/transitionBlock.js';
@@ -39,7 +39,7 @@ export function transitionArg(args, name = 'transition') {
 }
 
 /**
- * `core` is createOps's: `{open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf,
+ * `core` is createOps's: `{hasItems, open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf,
  * commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo,
  * pictureOf, checkElementsInput, checkViewInput, deleteLists, canvasOf}`.
  */
@@ -113,6 +113,7 @@ export function createTransitionOps(core) {
       } else {
         const v = actx.model.views.get(id);
         if (v?.doc) for (const va of viewAnchors(v.doc, v.source)) if (va.anchor) r.addUse(va.anchor, va.owner, va.hash, va.blob);
+        if (v?.doc) for (const pa of participantAnchors(v.doc, actx.model)) r.addUse(pa.anchor, pa.owner);
       }
     }
   }
@@ -133,13 +134,13 @@ export function createTransitionOps(core) {
     await r.resolve(preset);
     const judged = (s) => ({ ref: s.ref, owner: s.owner, status: s.status, verdict: verdictOf(s.status), reason: s.reason, ...(s.approximate ? { approximate: true } : {}), ...(s.label ? { label: s.label } : {}) });
     const anchors = r.uses.map((u) => judged(r.anchorStatusOf(u)));
-    // The class views among the put entries: each type, member and relation, judged as an anchor is.
-    const classViews = entriesOf(doc).filter(({ kind, entry }) => kind === 'view' && !entry.delete).map(({ id }) => actx.model.views.get(id)?.doc).filter((d) => d?.tier === 'schema' && d.type === 'class');
+    // The class and sequence views among the put entries: each type, member, relation and checked message, judged as an anchor is.
+    const itemViews = entriesOf(doc).filter(({ kind, entry }) => kind === 'view' && !entry.delete).map(({ id }) => actx.model.views.get(id)?.doc).filter(core.hasItems);
     const items = [];
-    for (const d of classViews) for (const i of await r.itemsOf(d)) items.push(judged(i));
+    for (const d of itemViews) for (const i of await r.itemsOf(d)) items.push(judged(i));
     const counts = Object.fromEntries(VERDICTS.map((v) => [v, [...anchors, ...items].filter((a) => a.verdict === v).length]));
     const conflicts = conflictsOf(actx.base, doc).map(({ kind, id, change, reason }) => ({ kind, id, change, reason }));
-    return { id: actx.tid, counts, anchors, ...(classViews.length ? { items } : {}), conflicts, notices: [...(actx.notices ?? [])] };
+    return { id: actx.tid, counts, anchors, ...(itemViews.length ? { items } : {}), conflicts, notices: [...(actx.notices ?? [])] };
   }
 
   /** The summary of each transition of the opened atlas, by id (`baseProblems`: the base picture's, so `valid` judges only what a transition adds). */
@@ -421,6 +422,7 @@ export function createTransitionOps(core) {
     const anchors = await putAnchors(ctx, after, (r, actx) => {
       const v = actx.model.views.get(view.id);
       if (v?.doc) for (const va of viewAnchors(v.doc, v.source)) if (va.anchor) r.addUse(va.anchor, va.owner, va.hash, va.blob);
+      if (v?.doc) for (const pa of participantAnchors(v.doc, actx.model)) r.addUse(pa.anchor, pa.owner);
     });
     return { atlas: core.written(ctx.info), view: view.id, created: !before.model.views.has(view.id), anchors, transition: ctx.tid };
   }
@@ -496,7 +498,7 @@ export function createTransitionOps(core) {
     const blocking = conf.anchors.filter((a) => a.verdict !== 'resolved');
     const blockingItems = (conf.items ?? []).filter((a) => a.verdict !== 'resolved');
     if (blocking.length || blockingItems.length) {
-      const what = `${blocking.length} anchor(s)${blockingItems.length ? ` and ${blockingItems.length} class-view item(s)` : ''}`;
+      const what = `${blocking.length} anchor(s)${blockingItems.length ? ` and ${blockingItems.length} view item(s)` : ''}`;
       throw new Refusal('TRANSITION_UNBUILT', `${what} of the transition are not built as it shows them (pending ${conf.counts.pending}, diverged ${conf.counts.diverged}, unknown ${conf.counts.unknown})`, { anchors: blocking, ...(conf.items ? { items: blockingItems } : {}) });
     }
     const baseProblems = await core.atlasProblems(ctx.model, { scope: ctx.info.scope, external: ev.external });

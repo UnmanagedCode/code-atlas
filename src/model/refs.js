@@ -48,7 +48,7 @@ function walkGroups(groups, at, out) {
 
 /**
  * Every element ref a view mentions, `{ref, path, role}`. `role` is `shown` for the refs that put an element in the
- * view (map nodes, flow participants, sketch node elements, canvas data-atlas-el) and `member`/`endpoint` for the
+ * view (map nodes, flow participants, sequence element participants, sketch node elements, canvas data-atlas-el) and `member`/`endpoint` for the
  * refs that must point back at a shown one.
  */
 export function viewRefs(view, source) {
@@ -69,6 +69,11 @@ export function viewRefs(view, source) {
     });
   } else if (view.tier === 'schema' && view.type === 'class') {
     // A class view shows no elements: its types are its own.
+  } else if (view.tier === 'schema' && view.type === 'sequence') {
+    // Participants are view-local; only an element participant shows an element. Messages name participant ids.
+    arr(view.participants).forEach((p, i) => {
+      if (p && typeof p === 'object' && p.element !== undefined) out.push({ ref: p.element, path: `$.participants[${i}].element`, role: 'shown' });
+    });
   } else if (view.tier === 'sketch') {
     for (const [node, m] of Object.entries(obj(view.nodes))) {
       if (m && typeof m === 'object' && 'element' in m) out.push({ ref: m.element, path: `$.nodes.${node}.element`, role: 'shown' });
@@ -87,7 +92,8 @@ export function shownRefs(view, source) {
 }
 
 /**
- * The anchors a view carries itself (not its elements'): flow step anchors, sketch `{anchor}` nodes, sketch edge anchors and canvas
+ * The anchors a view carries itself (not its elements'): flow step anchors, class-view type, member and relation anchors, sequence
+ * message anchors, sketch `{anchor}` nodes, sketch edge anchors and canvas
  * `data-atlas-anchor` values. Each is `{anchor, owner, path, hash, blob}`: `anchor` is `{project?, path, symbol?}` or null
  * when the canvas string does not parse (`error` says why), `hash` and `blob` the stored ones (canvas: `anchorHashes` and
  * `anchorBlobs` under the value's normalised string form).
@@ -110,6 +116,10 @@ export function viewAnchors(view, source) {
     arr(view.relations).forEach((r, k) => {
       if (r?.anchor && typeof r.anchor === 'object') out.push({ anchor: r.anchor, owner: { view: view.id, relation: k }, path: `$.relations[${k}].anchor`, hash: r.anchor.hash, blob: r.anchor.blob });
     });
+  } else if (view.tier === 'schema' && view.type === 'sequence') {
+    arr(view.messages).forEach((m, i) => {
+      if (m?.anchor && typeof m.anchor === 'object') out.push({ anchor: m.anchor, owner: { view: view.id, message: i }, path: `$.messages[${i}].anchor`, hash: m.anchor.hash, blob: m.anchor.blob });
+    });
   } else if (view.tier === 'sketch') {
     for (const [node, m] of Object.entries(obj(view.nodes))) {
       if (m && typeof m === 'object' && m.anchor && typeof m.anchor === 'object') out.push({ anchor: m.anchor, owner: { view: view.id, node }, path: `$.nodes.${node}.anchor`, hash: m.anchor.hash, blob: m.anchor.blob });
@@ -128,12 +138,39 @@ export function viewAnchors(view, source) {
   return out;
 }
 
-/** Whether an anchor owner is a class-view type, member or relation: the anchors the structure-only rule keys on (docs/anchors.md → Class-view anchors). */
-export const isClassOwner = (owner) => !!owner && (owner.type !== undefined || owner.relation !== undefined);
+/**
+ * The anchor of the class-view type each type participant of sequence view `view` names (`{view, type}`), read from that class
+ * view's document in `model`: `[{anchor, owner: {view, participant}}]`. Not `viewAnchors`: the anchor lives in the class view's
+ * document, so it is resolved under the sequence view but never stamped through it.
+ */
+export function participantAnchors(view, model) {
+  const out = [];
+  if (!view || view.tier !== 'schema' || view.type !== 'sequence') return out;
+  for (const p of arr(view.participants)) {
+    const ref = p?.type;
+    if (!ref || typeof ref !== 'object' || typeof p.id !== 'string') continue;
+    const cls = model.views.get(ref.view)?.doc;
+    if (cls?.tier !== 'schema' || cls.type !== 'class') continue;
+    const t = arr(cls.types).find((x) => x?.id === ref.type);
+    if (t?.anchor && typeof t.anchor === 'object') out.push({ anchor: t.anchor, owner: { view: view.id, participant: p.id } });
+  }
+  return out;
+}
 
-/** An anchor owner (`{element}`, or `{view, step}` / `{view, node}` / `{view, edge}` / `{view, type[, member]}` / `{view, relation}` / `{view}`) in words. */
+/**
+ * Whether an anchor owner is a class-view type, member or relation, a sequence message or a sequence participant: the anchors
+ * the structure-only rule keys on (docs/anchors.md → Statuses).
+ */
+export const isStructuralOwner = (owner) => !!owner && (owner.type !== undefined || owner.relation !== undefined || owner.message !== undefined || owner.participant !== undefined);
+
+/**
+ * An anchor owner (`{element}`, or `{view, step}` / `{view, node}` / `{view, edge}` / `{view, type[, member]}` / `{view, relation}` /
+ * `{view, message}` / `{view, participant}` / `{view}`) in words.
+ */
 export function ownerLabel(owner) {
   if (owner.element !== undefined) return `element ${owner.element}`;
+  if (owner.message !== undefined) return `message ${owner.message} of ${owner.view}`;
+  if (owner.participant !== undefined) return `participant ${owner.participant} of ${owner.view}`;
   if (owner.member !== undefined) return `member ${owner.member} of type ${owner.type} in ${owner.view}`;
   if (owner.type !== undefined) return `type ${owner.type} of ${owner.view}`;
   if (owner.relation !== undefined) return `relation ${owner.relation} of ${owner.view}`;

@@ -11,6 +11,7 @@ What code-atlas offers the agents who describe a codebase and the humans who rea
 |---|---|---|
 | schema, `map` | logical structure: what exists and what talks to what | nodes, groups (boundaries, layers), labelled edges |
 | schema, `flow` | a functional flow: who does what, in order | participants and ordered steps, each step optionally anchored; steps optionally boxed in alt/opt/loop fragments |
+| schema, `sequence` | code-level calls between types or functions, in order, checked by name | participants (elements, class-view types or actors) and ordered messages, each naming the member it calls and anchored at the calling method; alt/opt/loop fragments |
 | sketch | a picture Mermaid draws better (state machine, ER, timeline) | Mermaid source plus tables mapping its nodes to elements or anchors and its edges to anchors |
 | canvas | anything else | an HTML fragment using the toolkit's classes and `data-atlas-*` attributes |
 
@@ -18,6 +19,12 @@ What code-atlas offers the agents who describe a codebase and the humans who rea
 - An element's `drill` names a deeper view: clicking it goes there instead of into the code.
 
 Class views describe a component's types, members and relations and are checked against the code's structure, not its bodies; agents draft one from code with `draft_class_view` ([class-views.md](class-views.md)).
+
+Sequence views describe calls between code-level participants; `check` says per message whether the caller still makes that call, matched by name ([sequence-views.md](sequence-views.md)). Which to use for an ordered story:
+
+- a **flow** for element-level functional steps (its step anchors drift by body hash);
+- a **sequence view** for code-level calls checked against the code;
+- a Mermaid **`sequenceDiagram` sketch** for an unchecked picture.
 
 ## Where an atlas lives
 
@@ -81,6 +88,7 @@ Other statuses are not stale: `unverified` (an anchor with no stored hash, a vie
     - edge labels show only while zoomed in (`EDGE_LABEL_MIN_ZOOM`) or while one of the edge's nodes is hovered or selected, so a big map stays legible at fit; a label wraps to at most two lines (`LABEL_MAX_LINES`) and a longer one ellipsizes on its last line, with the full text on hover;
     - **Focus on neighbours** (the stage controls' last button, enabled with an element selected; `focus=1` in the link) re-lays the map out as only the selected element, its neighbours and the edges to and from it, with wrapped labels, fitted beside the Inspector; a banner above the picture offers **Show whole map**, and selecting another element keeps the focus; the control is hidden, and a `focus=1` link shows the whole map, when the stage is smaller than `FOCUS_MIN_STAGE` (a window resized below it leaves focus; switching away from the view and back keeps it);
   - **flow**: a sequence diagram (lifelines, numbered arrows: solid filled = sync, solid open = async, dashed open = reply; notes; self-steps as loops; step labels wrap, never truncate, and their rows grow to fit) or swimlanes (a lane per participant, a card per step). In both, fragments (`alt` with dashed `else` branches, `opt`, `loop`) are boxes with a header tab naming the kind and condition; nested ones stack. Swimlane fragment labels are one line, cut with the full text on hover;
+  - **sequence**: the flow's sequence drawing with a header per participant (an element's box, a type's `«kind»` and name linking to its code with a button showing it in its class view, an actor's name); each message label links to its calling method and shows its status (`differs` when the caller no longer makes the call); a long view stays legible: it fits its width at no less than `SEQ_MIN_FIT_ZOOM`, is cropped and pannable, a chip names the messages (and participants) in view and the participants' names stay pinned at the top once their headers scroll away ([sequence-views.md](sequence-views.md#the-viewer));
   - **class**: a type box per type (kind, name, fields and methods with visibility marks), UML relation ends, supertypes above subtypes; each member row shows its own status (`differs`, `missing`, `planned`); a click selects a type and opens its Type Inspector, a click on a row opens its code ([class-views.md](class-views.md#the-viewer));
   - **sketch**: the Mermaid diagram in cc's colours, mapped nodes and edges clickable ([canvas.md → Sketches](canvas.md#sketches-mermaid));
   - **canvas**: the agent's HTML page, with the same boxes and badges.
@@ -94,7 +102,7 @@ Other statuses are not stale: `unverified` (an anchor with no stored hash, a vie
   - **The label "edited":** wherever the viewer shows the change kind `changed` (node and step tags, the view chip "Edited in this transition", the bar's and Transitions list's counts, the Views list, the legend) it reads **edited**, in a colour apart from the drift status `changed` (anchored code moved); the API value stays `changed` (`CHANGE_INFO` in `frontend/src/theme/change.ts`). A node's tag sits on its top-left corner, opposite its status badge; on a node that also has a badge, on its bottom-left corner. A sketch or canvas shows its after source plainly. The view header names the view's change; the legend gains a Transition section.
   - **Before**: the current atlas's view, plain. A view only one side has shows *Added in this transition* or *Removed in this transition*, with a link to the other side.
   - Lists, selections and drills within the atlas keep transition mode; a drill into another atlas leaves it.
-- **Approximate mark:** `≈` sits wherever an anchor or class-view item status was read by text match (no grammar for the file type): on map nodes, flow steps, sketch badges, canvas marks, the Inspector, the Drift and Build lists and class rows.
+- **Approximate mark:** `≈` sits wherever an anchor or class- or sequence-view item status was read by text match (no grammar for the file type): on map nodes, flow steps, sketch badges, canvas marks, the Inspector, the Drift and Build lists, class rows and sequence message labels.
 - **Stale badges** (changed, missing, ambiguous, differs) sit on the element, the step or the link; the header counts stale views and opens the Drift tab. Calm statuses show only in lists and the inspector. An element a view shows that does not exist appears as a dashed ghost.
 - **Re-check** re-reads the atlas and re-checks the code (it never stamps). A link arriving from cc re-checks too. **⋯ → Reload atlases** forgets every cached read and loads again what the page shows (in transition mode, the transition's read, check and view).
 - **Deep links:** the page's state is its query string, so every view and element has a link: `http://cc.internal/#plugin/code-atlas/?project=<p>&view=<id>&el=<ref>` ([protocol.md → Deep links](protocol.md#deep-links)).

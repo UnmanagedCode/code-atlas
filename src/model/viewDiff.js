@@ -1,5 +1,5 @@
 // What a transition does to one schema view, as the viewer draws it (docs/schema.md → View diff): the union of the
-// before and after documents, with a change per node, edge, step and participant. Pure, and imported by the viewer
+// before and after documents, with a change per node, edge, step, message and participant. Pure, and imported by the viewer
 // through `@shared`, so the backend and the viewer share one diff.
 import { CHANGE_KINDS } from './schema.js';
 import { normalizeSignature } from './signature.js';
@@ -98,43 +98,57 @@ export function diffMap(before, after, elementChanges = {}) {
 }
 
 /**
- * The diff of flow `before` → `after` (either null). Returns `{doc, steps: (change|null)[], afterIndex: (number|null)[],
- * participants: {ref: change|null}}`. Steps merge by a longest common subsequence on `from|to|label`: a matched step
- * whose kind, note or anchor differs is `changed`, a before-only step stays at its before place (`removed`, placed before
- * the added ones of the same gap). `afterIndex` maps each merged step to its index in after (null for a removed one).
- * Participants are after's with the removed ones at their before place. `doc.fragments` are after's, remapped onto the
- * merged steps, so a fragment encloses the removed steps inside it.
+ * `before` and `after` merged by a longest common subsequence on `keyOf`: a matched item is after's, marked `changed` when
+ * `changed(x, y)` says so, else null; a before-only item stays at its before place (`removed`, placed before the added ones of
+ * the same gap). Returns `{list, marks, afterIndex, mergedOf}`: `afterIndex` maps each merged item to its index in after (null for
+ * a removed one), `mergedOf` each after index to its merged index.
  */
-export function diffFlow(before, after, elementChanges = {}) {
-  const b = before ?? {};
-  const a = after ?? before ?? {};
-  const bs = list(b.steps);
-  const as = after ? list(after.steps) : [];
-  const pairs = lcs(bs.map(stepKey), as.map(stepKey));
-
-  const stepList = [];
-  const steps = [];
+export function mergeOrdered(before, after, keyOf, changed) {
+  const pairs = lcs(before.map(keyOf), after.map(keyOf));
+  const merged = [];
+  const marks = [];
   const afterIndex = [];
-  const mergedOf = new Map(); // after index → merged index
+  const mergedOf = new Map();
   let i = 0;
   let j = 0;
   const flush = (untilI, untilJ) => {
-    for (; i < untilI; i++) { stepList.push(bs[i]); steps.push('removed'); afterIndex.push(null); }
-    for (; j < untilJ; j++) { mergedOf.set(j, stepList.length); stepList.push(as[j]); steps.push('added'); afterIndex.push(j); }
+    for (; i < untilI; i++) { merged.push(before[i]); marks.push('removed'); afterIndex.push(null); }
+    for (; j < untilJ; j++) { mergedOf.set(j, merged.length); merged.push(after[j]); marks.push('added'); afterIndex.push(j); }
   };
   for (const [pi, pj] of pairs) {
     flush(pi, pj);
-    const x = bs[pi];
-    const y = as[pj];
-    const changed = (x.kind ?? null) !== (y.kind ?? null) || (x.note ?? null) !== (y.note ?? null) || anchorOf(x.anchor) !== anchorOf(y.anchor);
-    mergedOf.set(pj, stepList.length);
-    stepList.push(y);
-    steps.push(changed ? 'changed' : null);
+    mergedOf.set(pj, merged.length);
+    merged.push(after[pj]);
+    marks.push(changed(before[pi], after[pj]) ? 'changed' : null);
     afterIndex.push(pj);
     i = pi + 1;
     j = pj + 1;
   }
-  flush(bs.length, as.length);
+  flush(before.length, after.length);
+  return { list: merged, marks, afterIndex, mergedOf };
+}
+
+/** `fragments` (after's) with their indexes moved onto the merged list `mergedOf` maps to, so a fragment encloses the removed items inside it. */
+export function remapFragments(fragments, mergedOf) {
+  const at = (k) => mergedOf.get(k) ?? k;
+  return list(fragments).map((f) => ({
+    ...f, first: at(f.first), last: at(f.last),
+    ...(Array.isArray(f.else) ? { else: f.else.map((e) => ({ ...e, at: at(e.at) })) } : {}),
+  }));
+}
+
+/**
+ * The diff of flow `before` → `after` (either null). Returns `{doc, steps: (change|null)[], afterIndex: (number|null)[],
+ * participants: {ref: change|null}}`. Steps merge by a longest common subsequence on `from|to|label` (`mergeOrdered`): a matched step
+ * whose kind, note or anchor differs is `changed`, a before-only step stays at its before place. `afterIndex` maps each merged step
+ * to its index in after (null for a removed one). Participants are after's with the removed ones at their before place.
+ * `doc.fragments` are after's, remapped onto the merged steps, so a fragment encloses the removed steps inside it.
+ */
+export function diffFlow(before, after, elementChanges = {}) {
+  const b = before ?? {};
+  const a = after ?? before ?? {};
+  const changed = (x, y) => (x.kind ?? null) !== (y.kind ?? null) || (x.note ?? null) !== (y.note ?? null) || anchorOf(x.anchor) !== anchorOf(y.anchor);
+  const m = mergeOrdered(list(b.steps), after ? list(after.steps) : [], stepKey, changed);
 
   const beforeParts = list(b.participants);
   const afterParts = after ? list(after.participants) : [];
@@ -143,14 +157,46 @@ export function diffFlow(before, after, elementChanges = {}) {
   const partList = mergeKeepingPlace(beforeParts, afterParts);
   const participants = Object.fromEntries(partList.map((r) => [r, memberChange(r, inBefore.has(r), inAfter.has(r), elementChanges)]));
 
-  const at = (k) => mergedOf.get(k) ?? k;
-  const fragments = (after ? list(after.fragments) : []).map((f) => ({
-    ...f, first: at(f.first), last: at(f.last),
-    ...(Array.isArray(f.else) ? { else: f.else.map((e) => ({ ...e, at: at(e.at) })) } : {}),
+  const fragments = remapFragments(after ? after.fragments : [], m.mergedOf);
+  const doc = { ...a, participants: partList, steps: m.list, ...(fragments.length || a.fragments ? { fragments } : {}) };
+  return { doc, steps: m.marks, afterIndex: m.afterIndex, participants };
+}
+
+/** A sequence message's identity across a transition: `from|to|label`, as a flow step's. */
+const messageKey = stepKey;
+
+const typeRefOf = (t) => (t && typeof t === 'object' ? JSON.stringify([t.view ?? null, t.type ?? null]) : null);
+
+/**
+ * The diff of sequence view `before` → `after` (either null). Returns `{doc, participants: {id: change|null}, messages: (change|null)[],
+ * afterIndex: (number|null)[]}`. Messages merge by a longest common subsequence on `from|to|label` (`mergeOrdered`): a matched message
+ * whose kind, call, note or anchor differs is `changed`. Participants pair by `id`: one is `changed` when its name, element or type
+ * differs, or when the transition changes its element (`elementChanges`); a removed one stays at its before place. `doc.fragments`
+ * are after's, remapped onto the merged messages.
+ */
+export function diffSequence(before, after, elementChanges = {}) {
+  const b = before ?? {};
+  const a = after ?? before ?? {};
+  const changed = (x, y) => (x.kind ?? null) !== (y.kind ?? null) || (x.call ?? null) !== (y.call ?? null) || (x.note ?? null) !== (y.note ?? null) || anchorOf(x.anchor) !== anchorOf(y.anchor);
+  const m = mergeOrdered(list(b.messages), after ? list(after.messages) : [], messageKey, changed);
+
+  const idOf = (p) => p?.id;
+  const beforeParts = new Map(list(b.participants).map((p) => [idOf(p), p]));
+  const afterParts = new Map((after ? list(after.participants) : []).map((p) => [idOf(p), p]));
+  const ids = mergeKeepingPlace([...beforeParts.keys()], [...afterParts.keys()]);
+  const partList = ids.map((id) => afterParts.get(id) ?? beforeParts.get(id));
+  const participants = Object.fromEntries(ids.map((id) => {
+    const x = beforeParts.get(id);
+    const y = afterParts.get(id);
+    if (!x) return [id, 'added'];
+    if (!y) return [id, 'removed'];
+    const own = (x.name ?? null) !== (y.name ?? null) || (x.element ?? null) !== (y.element ?? null) || typeRefOf(x.type) !== typeRefOf(y.type);
+    return [id, own || (typeof y.element === 'string' && elementChanges?.[y.element] === 'changed') ? 'changed' : null];
   }));
 
-  const doc = { ...a, participants: partList, steps: stepList, ...(fragments.length || a.fragments ? { fragments } : {}) };
-  return { doc, steps, afterIndex, participants };
+  const fragments = remapFragments(after ? after.fragments : [], m.mergedOf);
+  const doc = { ...a, participants: partList, messages: m.list, ...(fragments.length || a.fragments ? { fragments } : {}) };
+  return { doc, participants, messages: m.marks, afterIndex: m.afterIndex };
 }
 
 const memberSig = (m) => normalizeSignature(m?.signature);

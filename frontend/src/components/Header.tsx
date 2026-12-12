@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { collapseCrumbs } from '@/lib/trail';
 import { cn } from '@/lib/utils';
-import { LegendContent } from './Legend';
+import { LegendContent, type LegendTier } from './Legend';
 
 /** `lead` crumbs (the atlas, its project) stay when a long trail collapses. */
 export interface Crumb { label: string; onClick?: () => void; lead?: true }
@@ -19,7 +19,7 @@ interface Props {
   onRecheck: () => void;
   onReload: () => void;
   onMenu: () => void;
-  tier: 'map' | 'flow' | 'class' | null;
+  tier: LegendTier;
   /** Transition mode: the legend explains its marks. */
   transition?: boolean;
 }

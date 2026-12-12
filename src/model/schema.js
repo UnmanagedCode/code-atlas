@@ -1,5 +1,5 @@
 // The atlas model's vocabulary (docs/schema.md). Validation lives in validate.js; serialisation order in CANONICAL_KEYS.
-import { ANCHOR_PATH_MAX, ID_MAX, PROJECT_NAME_MAX, SYMBOL_MAX } from '../limits.js';
+import { ANCHOR_PATH_MAX, ID_MAX, NAME_MAX, PROJECT_NAME_MAX, SYMBOL_MAX } from '../limits.js';
 
 /** The format version atlas.json carries; any other is FORMAT_UNSUPPORTED. */
 export const FORMAT_VERSION = 1;
@@ -17,6 +17,9 @@ export const isProjectName = (v) => typeof v === 'string' && v.length <= PROJECT
 export const SYMBOL_SEGMENT_RE = /#?[A-Za-z_$][\w$]*(?:(?:-|::)[\w$]+)*[?!=]?/;
 export const SYMBOL_RE = new RegExp(`^${SYMBOL_SEGMENT_RE.source}(?:\\.${SYMBOL_SEGMENT_RE.source})*$`);
 export const isSymbol = (v) => typeof v === 'string' && v.length <= SYMBOL_MAX && SYMBOL_RE.test(v);
+// A sequence message's `call`: the one member name the caller's body must call, as a single symbol segment.
+const CALL_RE = new RegExp(`^${SYMBOL_SEGMENT_RE.source}$`);
+export const isCallName = (v) => typeof v === 'string' && v.length <= NAME_MAX && CALL_RE.test(v);
 
 // A stamped body hash: the current scheme carries the `v2:` marker (`t1:` for a text-match anchor, docs/anchors.md → Hash); an unmarked one is the old scheme (docs/anchors.md →
 // Old-scheme hashes), compared only through the old-scheme hash and never written.
@@ -50,9 +53,11 @@ export const MERMAID_ID_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export const KINDS = ['actor', 'ui', 'service', 'module', 'store', 'queue', 'external'];
 export const TIERS = ['schema', 'sketch', 'canvas'];
-export const VIEW_TYPES = ['map', 'flow', 'class'];
+export const VIEW_TYPES = ['map', 'flow', 'class', 'sequence'];
 export const FLOW_STYLES = ['sequence', 'swimlane'];
 export const STEP_KINDS = ['sync', 'async', 'reply'];
+/** A sequence view's message kinds (docs/sequence-views.md). */
+export const MESSAGE_KINDS = ['sync', 'async', 'return'];
 export const FRAGMENT_KINDS = ['alt', 'opt', 'loop'];
 export const GROUP_KINDS = ['boundary', 'layer'];
 export const ATLAS_SCOPES = ['project', 'cross'];
@@ -93,11 +98,14 @@ export const CANONICAL_KEYS = {
   meta: ['atlas', 'title'],
   element: ['id', 'kind', 'name', 'description', 'technology', 'tags', 'anchors', 'drill'],
   anchor: ['project', 'path', 'symbol', 'hash', 'blob'],
-  view: ['id', 'title', 'description', 'tier', 'type', 'style', 'verifiedAt', 'nodes', 'groups', 'edges', 'participants', 'steps', 'fragments', 'types', 'relations', 'anchorHashes', 'anchorBlobs'],
+  view: ['id', 'title', 'description', 'tier', 'type', 'style', 'verifiedAt', 'nodes', 'groups', 'edges', 'participants', 'steps', 'messages', 'fragments', 'types', 'relations', 'anchorHashes', 'anchorBlobs'],
   verifiedAt: ['commit', 'at', 'dirty', 'worktree', 'arrangement'],
   group: ['id', 'label', 'kind', 'members', 'groups'],
   edge: ['from', 'to', 'label', 'technology'],
   step: ['from', 'to', 'label', 'kind', 'note', 'anchor'],
+  participant: ['id', 'name', 'element', 'type'],
+  typeRef: ['view', 'type'],
+  message: ['from', 'to', 'label', 'kind', 'call', 'note', 'anchor'],
   fragment: ['kind', 'label', 'first', 'last', 'else'],
   fragmentElse: ['at', 'label'],
   classType: ['id', 'name', 'kind', 'description', 'anchor', 'members'],
@@ -116,6 +124,7 @@ export const VIEW_TIER_KEYS = {
   map: ['type', 'nodes', 'groups', 'edges'],
   flow: ['type', 'style', 'participants', 'steps', 'fragments'],
   class: ['type', 'types', 'relations'],
+  sequence: ['type', 'participants', 'messages', 'fragments'],
   sketch: ['nodes', 'edges'],
   canvas: ['anchorHashes', 'anchorBlobs'],
 };

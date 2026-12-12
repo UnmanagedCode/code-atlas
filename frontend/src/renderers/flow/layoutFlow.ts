@@ -1,11 +1,14 @@
-// The deterministic layout of a flow view: the same view always gives the same picture. Pure; no DOM.
+// The deterministic layout of a flow view, and of a sequence view's lifelines and messages: the same view always gives the same
+// picture. Pure; no DOM.
 import { wrapLines } from '@/lib/measureText';
 import { analyzeFragments } from '@shared/model/fragments.js';
 import type { FlowDoc, Fragment, Step } from '@/lib/types';
 
-export const SEQ = { COL: 200, HEADER_H: 56, TOP_GAP: 30, LINE: 16, PAD_BELOW: 26, SELF_W: 34, SELF_H: 20, FOOT: 30, FOOTERS_AFTER: 6, FOOT_GAP: 4, HEAD_BOX: 36 } as const;
+export const SEQ = { COL: 200, HEADER_H: 56, TOP_GAP: 30, LINE: 16, PAD_BELOW: 26, SELF_W: 34, SELF_H: 20, FOOT: 30, FOOTERS_AFTER: 6, FOOT_GAP: 4, HEAD_BOX: 36, NUM_R: 9, NUM_DIGIT_W: 8 } as const;
 // FOOTERS_AFTER: a flow with more steps repeats its headers below the lifelines, FOOT_GAP under them. HEAD_BOX: the
-// tallest header box (a store's small node box), which the layout's height reserves for those footers.
+// tallest header box (a store's small node box), which the layout's height reserves for those footers. NUM_R: the radius of a
+// row's number badge (a circle, or a pill for a longer number), centred on the arrow's start. NUM_DIGIT_W: a digit's advance in
+// `.atlas-flow-num`, rounded up (tied to its font size by tests/style-guard.test.js).
 /** The label div's horizontal padding (`.atlas-flow-label`), which the text wraps inside. */
 const LABEL_PAD_W = 8;
 /** The `[` and `]` the viewer puts round a guard's text. */
@@ -14,14 +17,22 @@ const GUARD_BRACKETS_W = 14;
 export type FlowTextWidth = (text: string) => number;
 const estimateFlowWidth: FlowTextWidth = (text) => text.length * 7.2;
 
+/** The font size of a step's or message's note (`.atlas-flow-note`): the smallest text a sequence draws that carries meaning. */
+export const NOTE_FONT_PX = 11;
+/** The lowest zoom a sequence view's fit goes to in the viewer: notes stay at 10 px, labels above. A larger picture is cropped and pans. */
+export const SEQ_MIN_FIT_ZOOM = 10 / NOTE_FONT_PX;
+
 /** Fragment boxes: margins and the rows a header, an else and a box's foot reserve. */
 export const FRAG = { PAD: 8, INSET: 6, KIND_W: 40, HEAD: 22, ELSE: 20, FOOT: 10, ROW: 22, LINE: 16 } as const;
 
 export const LANE = { H: 88, LABEL_W: 184, CARD_W: 152, CARD_H: 66, PITCH: 176, GAP_LEFT: 28, PAD_RIGHT: 28 } as const;
 
+/** What a sequence row draws from a flow step or a sequence message. */
+export interface SeqItem { from: string; to: string; label: string; note?: string }
+
 export interface SeqStep {
   index: number;
-  step: Step;
+  step: SeqItem;
   /** Lifeline x of `from` and `to`. */
   x1: number;
   x2: number;
@@ -38,6 +49,24 @@ export interface SeqStep {
   noteLines: string[];
   /** The self-loop's height (a self-step grows with its wrapped label). */
   selfH: number;
+  /** The label box's height, padding included: its wrapped lines', or its drawn height where that was measured and is taller. */
+  labelH: number;
+}
+
+/** `.atlas-flow-label`'s bottom padding, under the label's lines. */
+const LABEL_PAD_B = 3;
+
+/** The width of row number `n`'s badge: a circle (`2·NUM_R`) while its digits fit in one, a pill as wide as they need past that. */
+export const numW = (n: number) => Math.max(2 * SEQ.NUM_R, String(n).length * SEQ.NUM_DIGIT_W + 2);
+
+/**
+ * The vertical extent of row `s` as drawn, in layout px: its number badge, its arrow and its label box (`labelH`, which holds the
+ * drawn height of a label whose badge or tag wrapped once the viewer measured it). A self loop's bottom reaches `NUM_R` below the
+ * loop, past its arrowhead.
+ */
+export function rowSpan(s: SeqStep): { top: number; bottom: number } {
+  if (!s.self) return { top: Math.min(s.y - SEQ.NUM_R, s.labelY - s.labelH), bottom: s.y + SEQ.NUM_R };
+  return { top: Math.min(s.y - SEQ.NUM_R, s.labelY - s.labelH / 2), bottom: Math.max(s.y + s.selfH + SEQ.NUM_R, s.labelY + s.labelH / 2) };
 }
 
 export interface SeqFragment {
@@ -59,6 +88,8 @@ export interface SeqFragment {
 
 export interface SequenceLayout {
   style: 'sequence';
+  /** What the rows are: a flow's steps or a sequence view's messages. */
+  unit: SeqUnit;
   width: number;
   height: number;
   columns: { ref: string; x: number }[];
@@ -99,13 +130,21 @@ export interface SwimlaneLayout {
 }
 
 export type FlowLayout = SequenceLayout | SwimlaneLayout;
+export type SeqUnit = 'step' | 'message';
+/**
+ * What `layoutSequence` lays out: the column refs in order, the rows (an entry that is not an object is skipped, keeping indexes),
+ * and fragments over the rows. `drawnLabelH(index)`: the height a row's label box was drawn at, padding included, where the viewer
+ * measured it (text wrapping is measured, an inline badge or tag beside it is not): the row reserves the larger of it and its lines.
+ */
+export interface SequenceInput { participants: string[]; steps: readonly unknown[]; fragments?: Fragment[]; unit?: SeqUnit; drawnLabelH?: (index: number) => number | undefined }
 
 // A stored view may break the schema (missing lists, non-object steps): lay out what is usable, keep step indexes.
 const participantsOf = (doc: FlowDoc): string[] => [...new Set((Array.isArray(doc.participants) ? doc.participants : []).filter((p): p is string => typeof p === 'string'))];
-const stepsOf = (doc: FlowDoc): [Step, number][] => (Array.isArray(doc.steps) ? doc.steps : []).map((s, i) => [s, i] as [Step, number]).filter(([s]) => !!s && typeof s === 'object');
+const rowsOf = <T,>(rows: readonly unknown[] | undefined): [T, number][] => (Array.isArray(rows) ? rows : []).map((s, i) => [s, i] as [T, number]).filter(([s]) => !!s && typeof s === 'object');
+const stepsOf = (doc: FlowDoc): [Step, number][] => rowsOf<Step>(doc.steps);
 
 /** The fragments safe to draw, outer first within equal ranges, each with the count of kept fragments containing it. */
-function fragmentsOf(doc: FlowDoc): { index: number; f: Fragment; depth: number }[] {
+function fragmentsOf(doc: { steps?: readonly unknown[]; fragments?: Fragment[] }): { index: number; f: Fragment; depth: number }[] {
   const list = Array.isArray(doc.fragments) ? doc.fragments : [];
   const kept = analyzeFragments(list, Array.isArray(doc.steps) ? doc.steps.length : 0).kept as number[];
   const contains = (o: number, i: number) => list[o].first <= list[i].first && list[i].last <= list[o].last && (list[o].first !== list[i].first || list[o].last !== list[i].last || o < i);
@@ -114,16 +153,17 @@ function fragmentsOf(doc: FlowDoc): { index: number; f: Fragment; depth: number 
 
 /** `measure` sizes step labels in their rendered font; without it a safe over-estimate is used. */
 export function layoutFlow(doc: FlowDoc, measure: FlowTextWidth = estimateFlowWidth): FlowLayout {
-  return doc.style === 'swimlane' ? swimlane(doc) : sequence(doc, measure);
+  return doc.style === 'swimlane' ? swimlane(doc) : layoutSequence({ participants: participantsOf(doc), steps: doc.steps, fragments: doc.fragments }, measure);
 }
 
-function sequence(doc: FlowDoc, measure: FlowTextWidth): SequenceLayout {
-  const parts = participantsOf(doc);
+/** The lifelines and rows of a sequence: a flow's (style `sequence`) or a sequence view's. `measure` as for `layoutFlow`. */
+export function layoutSequence(doc: SequenceInput, measure: FlowTextWidth = estimateFlowWidth): SequenceLayout {
+  const parts = doc.participants;
   const col = new Map(parts.map((p, i) => [p, i]));
   const xOf = (ref: string) => (col.get(ref) ?? 0) * SEQ.COL + SEQ.COL / 2;
   const columns = parts.map((ref) => ({ ref, x: xOf(ref) }));
   // What each step's row needs, from its endpoints and text alone: the fragments' x-pass reads it before any y is known.
-  const prep = stepsOf(doc).map(([step, index]) => {
+  const prep = rowsOf<SeqItem>(doc.steps).map(([step, index]) => {
     const self = step.from === step.to;
     const x1 = xOf(step.from);
     const x2 = xOf(step.to);
@@ -131,7 +171,8 @@ function sequence(doc: FlowDoc, measure: FlowTextWidth): SequenceLayout {
     const labelW = self ? SEQ.COL - SEQ.SELF_W - 20 : Math.max(120, Math.abs(x2 - x1) - 24);
     const lines = wrapLines(typeof step.label === 'string' ? step.label : '', labelW - LABEL_PAD_W, measure);
     const noteLines = typeof step.note === 'string' && step.note ? wrapLines(step.note, labelW - LABEL_PAD_W, measure) : [];
-    return { step, index, self, x1, x2, labelW, lines, noteLines, labelH: (lines.length + noteLines.length) * SEQ.LINE };
+    const box = Math.max((lines.length + noteLines.length) * SEQ.LINE + LABEL_PAD_B, doc.drawnLabelH?.(index) ?? 0);
+    return { step, index, self, x1, x2, labelW, lines, noteLines, box, labelH: box - LABEL_PAD_B };
   });
 
   // x-pass: each box spans its steps' columns, narrower the deeper it nests, and reaches past a self-label in range.
@@ -174,11 +215,11 @@ function sequence(doc: FlowDoc, measure: FlowTextWidth): SequenceLayout {
     if (p.self) {
       const y = top + 6;
       const selfH = Math.max(SEQ.SELF_H, p.labelH);
-      steps.push({ index: p.index, step: p.step, x1: p.x1, x2: p.x2, y, self: true, labelX: p.x1 + SEQ.SELF_W + 10, labelY: y + selfH / 2, labelW: p.labelW, lines: p.lines, noteLines: p.noteLines, selfH });
+      steps.push({ index: p.index, step: p.step, x1: p.x1, x2: p.x2, y, self: true, labelX: p.x1 + SEQ.SELF_W + 10, labelY: y + selfH / 2, labelW: p.labelW, lines: p.lines, noteLines: p.noteLines, selfH, labelH: p.box });
       top = y + selfH + SEQ.PAD_BELOW;
     } else {
       const y = top + p.labelH + 6;
-      steps.push({ index: p.index, step: p.step, x1: p.x1, x2: p.x2, y, self: false, labelX: (p.x1 + p.x2) / 2, labelY: y - 4, labelW: p.labelW, lines: p.lines, noteLines: p.noteLines, selfH: SEQ.SELF_H });
+      steps.push({ index: p.index, step: p.step, x1: p.x1, x2: p.x2, y, self: false, labelX: (p.x1 + p.x2) / 2, labelY: y - 4, labelW: p.labelW, lines: p.lines, noteLines: p.noteLines, selfH: SEQ.SELF_H, labelH: p.box });
       top = y + SEQ.PAD_BELOW;
     }
     const ending = endsAt(p.index);
@@ -192,7 +233,7 @@ function sequence(doc: FlowDoc, measure: FlowTextWidth): SequenceLayout {
   const labelRight = (s: SeqStep) => (s.self ? s.labelX + s.labelW : s.labelX + s.labelW / 2);
   const width = Math.max(Math.max(1, parts.length) * SEQ.COL, ...fragments.map((f) => f.x + f.w + FRAG.PAD), ...steps.map(labelRight));
   const height = lifeBottom + Math.max(SEQ.FOOT, footers ? SEQ.FOOT_GAP + SEQ.HEAD_BOX : 0);
-  return { style: 'sequence', width, height, columns, steps, fragments, lifeTop: SEQ.HEADER_H, lifeBottom, footers };
+  return { style: 'sequence', unit: doc.unit ?? 'step', width, height, columns, steps, fragments, lifeTop: SEQ.HEADER_H, lifeBottom, footers };
 }
 
 function swimlane(doc: FlowDoc): SwimlaneLayout {

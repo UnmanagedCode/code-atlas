@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { arrangementHash } from '../src/model/arrangement.js';
-import { isClassOwner, ownerLabel, shownRefs, viewAnchors, viewRefs } from '../src/model/refs.js';
+import { isStructuralOwner, ownerLabel, shownRefs, viewAnchors, viewRefs } from '../src/model/refs.js';
 import { carryViewStamps, unstampView } from '../src/model/stamps.js';
 import { CANONICAL_KEYS, MEMBER_KINDS, TYPE_KINDS } from '../src/model/schema.js';
 import { validateAtlas } from '../src/model/validate.js';
@@ -81,9 +81,9 @@ test('a class view shows no elements and carries its anchors at the three positi
     ['$.relations[0].anchor', { view: 'cls', relation: 0 }],
   ]);
   assert.deepEqual(got.map(([, o]) => ownerLabel(o)), ['type store of cls', 'member 0 of type store in cls', 'relation 0 of cls']);
-  assert.ok(got.every(([, o]) => isClassOwner(o)));
-  assert.equal(isClassOwner({ view: 'v', step: 1 }), false);
-  assert.equal(isClassOwner({ element: 'x' }), false);
+  assert.ok(got.every(([, o]) => isStructuralOwner(o)));
+  assert.equal(isStructuralOwner({ view: 'v', step: 1 }), false);
+  assert.equal(isStructuralOwner({ element: 'x' }), false);
 });
 
 test('unstampView drops class anchor stamps and carryViewStamps restores them by anchor key', () => {

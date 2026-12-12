@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FlowDoc, Fragment } from '@/lib/types';
-import { FRAG, LANE, SEQ, layoutFlow, type SequenceLayout, type SwimlaneLayout } from './layoutFlow';
+import { FRAG, LANE, SEQ, layoutFlow, layoutSequence, type SequenceLayout, type SwimlaneLayout } from './layoutFlow';
 
 const doc = (style: 'sequence' | 'swimlane'): FlowDoc => ({
   id: 'f', title: 'F', tier: 'schema', type: 'flow', style, participants: ['ui', 'api', 'db'],
@@ -238,5 +238,20 @@ describe('layoutFlow', () => {
       for (let i = 1; i < heights.length; i++) expect(heights[i]).toBeGreaterThanOrEqual(heights[i - 1]);
       expect(heights[3]).toBeGreaterThan(heights[0]);
     });
+  });
+});
+
+// Invariant: a sequence view's messages lay out exactly as the equivalent flow's steps (same columns, rows, labels, fragments and size);
+// only the unit the fragments are named in differs, so the two renderers can never drift apart.
+describe('layoutSequence', () => {
+  it('lays out participant ids and messages with the same geometry as layoutFlow for the equivalent flow', () => {
+    const flow = fdoc('sequence');
+    const messages = (flow.steps as { from: string; to: string; label: string; note?: string; kind?: string }[]).map(({ kind, ...m }) => ({ ...m, kind: kind === 'reply' ? 'return' : kind, call: 'x' }));
+    const seq = layoutSequence({ participants: flow.participants as string[], steps: messages, fragments: FRAGMENTS, unit: 'message' }, width);
+    const plain = layoutFlow(flow, width) as SequenceLayout;
+    const strip = (l: SequenceLayout) => ({ ...l, unit: null, steps: l.steps.map(({ step, ...s }) => ({ ...s, from: step.from, to: step.to })) });
+    expect(seq.unit).toBe('message');
+    expect(plain.unit).toBe('step');
+    expect(strip(seq)).toEqual(strip(plain));
   });
 });
