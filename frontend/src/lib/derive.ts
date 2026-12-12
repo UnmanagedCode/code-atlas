@@ -1,8 +1,25 @@
 // Facts the pages compute from the replies: one place, so every list and badge agrees.
 import { isStale, statusRank } from '@/theme/status';
-import type { AtlasReply, CheckReply, Status, Target, ViewStatus, ViewSummary } from './types';
+import type { AnchorOwner, AtlasReply, CheckReply, Status, Target, ViewStatus, ViewSummary } from './types';
 
 export const atlasName = (t: Target) => (t.scope === 'cross' ? 'Cross-project' : t.worktree ?? t.project);
+
+/**
+ * A class concept (a type, a member or a relation) is listed by its anchor and by its item; this keeps one entry per concept, the
+ * worse status winning, in the place of the first. Entries of any other owner (an element, a node, a step) pass through as they are.
+ */
+export function onePerConcept<T extends { owner: AnchorOwner; status: Status }>(list: T[]): T[] {
+  const at = new Map<string, number>();
+  const out: T[] = [];
+  for (const a of list) {
+    const o = a.owner;
+    if (o.type === undefined && o.relation === undefined) { out.push(a); continue; }
+    const key = JSON.stringify([o.view, o.type, o.member, o.relation]);
+    const i = at.get(key);
+    if (i === undefined) { at.set(key, out.length); out.push(a); } else if (statusRank(a.status) < statusRank(out[i].status)) out[i] = a;
+  }
+  return out;
+}
 
 export const TIER_ORDER = ['map', 'flow', 'class', 'sketch', 'canvas'] as const;
 export type TierKey = (typeof TIER_ORDER)[number] | 'unreadable';

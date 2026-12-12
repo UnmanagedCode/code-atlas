@@ -35,6 +35,13 @@ const edgePoints = (frame) => frame.evaluate(() => {
   return out;
 });
 
+/** Whether `a` and `b` (selectors) are both on screen and their boxes do not overlap. */
+const apart = (frame, a, b) => frame.evaluate(([x, y]) => {
+  const [r, q] = [document.querySelector(x)?.getBoundingClientRect(), document.querySelector(y)?.getBoundingClientRect()];
+  if (!r || !q) return false;
+  return r.right <= q.left || q.right <= r.left || r.bottom <= q.top || q.bottom <= r.top;
+}, [a, b]);
+
 /** Relations drawn, those whose marker exists, and lines running through a type box they do not join (screen coordinates). */
 const edges = (frame) => frame.evaluate(() => {
   const boxes = new Map([...document.querySelectorAll('.react-flow__node-classType')].map((e) => [e.getAttribute('data-id'), e.getBoundingClientRect()]));
@@ -95,6 +102,14 @@ export default async function classView(ctx) {
     metric(`${tag} text`, { namePx: await effectivePx(app(), '.atlas-type-name'), rowPx, zoom: await stage.getAttribute('data-atlas-zoom'), cropped, cut: (await truncated(app(), '.atlas-type-text')).length });
     check(rowPx >= 9.95, `${tag}: member rows are at least 10px on screen (${rowPx?.toFixed(1)})`);
     if (w === 1920) check(cropped !== null, `${tag}: the fit stops at the minimum zoom and the view is marked cropped`);
+    // The cue: an overview while the picture runs past the stage, none when it fits; it keeps clear of the zoom controls.
+    const mini = app().locator('.react-flow__minimap');
+    if (cropped !== null) {
+      check(await mini.isVisible(), `${tag}: a cropped view shows the overview`);
+      check(await apart(app(), '.react-flow__minimap', '.atlas-stage-controls'), `${tag}: the overview does not touch the zoom controls`);
+      const m = await mini.boundingBox();
+      check(m !== null && m.x >= 0 && m.y >= 0 && m.x + m.width <= w && m.y + m.height <= h, `${tag}: the overview is inside the window`);
+    } else check(await mini.count() === 0, `${tag}: a view that fits shows no overview`);
     await shot(`fit-${tag}`);
   }
 
@@ -149,6 +164,7 @@ export default async function classView(ctx) {
   await app().locator('.react-flow__node-element').first().waitFor();
   await page.waitForTimeout(300);
   check(await app().locator('.atlas-node[data-atlas-el="order-model"]').getAttribute('data-atlas-status') === 'changed', 'the element on Order reads changed: a body edit counts for an element');
+  check(await app().locator('.react-flow__minimap').count() === 0, 'a map draws no overview');
   check(await app().locator('.atlas-node[data-atlas-el="cart-ui"] .atlas-approximate').count() === 1, 'the Kotlin-anchored element carries the approximate mark');
   await shot('map-approximate');
   await app().locator('.atlas-node[data-atlas-el="order-model"]').click();
@@ -168,6 +184,13 @@ export default async function classView(ctx) {
     const changed = (c) => app().locator(`.atlas-type-row[data-change="${c}"]`);
     check(await changed('added').count() === 1 && await changed('changed').count() === 1 && await changed('removed').count() === 2, `${tag}: one added, one edited and two removed member rows (price, Close)`);
     check(await app().locator('.atlas-type-row[data-atlas-status="planned"]').count() >= 2, `${tag}: rows still to build read planned`);
+    // A member keeps its own status in the diff: `ship` is ok in the code (the item of its own), the added `invoice()` is planned.
+    const rowOf = (type, name) => app().locator(`.atlas-type[data-atlas-type="${type}"] .atlas-type-row`).filter({ hasText: name }).first();
+    check(await rowOf('order', 'ship(').getAttribute('data-atlas-status') === 'ok', `${tag}: the unchanged member ship reads ok, not the status of the added invoice`);
+    check(await rowOf('order', 'invoice()').getAttribute('data-atlas-status') === 'planned', `${tag}: the added member invoice reads planned`);
+    // The row tags sit at the left of their row: inside the window even where the box is cut at the edge.
+    const tags = await app().locator('.atlas-type[data-atlas-type="order"] .atlas-type-row > .atlas-change-tag').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight }; }));
+    check(tags.length === 3 && tags.every((r) => r.l >= 0 && r.r <= r.w && r.t >= 0 && r.b <= r.h), `${tag}: the three row tags of the edited type are inside the window (${tags.length})`);
     const rel = (c) => app().locator(`.react-flow__edge-path[data-change="${c}"]`);
     check(await rel('added').count() === 1 && await rel('removed').count() === 1, `${tag}: the added and the removed relation are marked`);
     const lines = await paint(app());
@@ -177,6 +200,16 @@ export default async function classView(ctx) {
     check(lines.filter((l) => l.change === 'added' || l.change === 'removed').every((l) => /-(added|removed)$/.test(l.marker ?? '')), `${tag}: marked relations end in the marker of their change`);
     check(await app().locator('.atlas-type-row > .atlas-change-tag').count() === 4, `${tag}: each changed member row carries its change tag`);
     check(await boxOverlaps(app(), '.atlas-type') === 0, `${tag}: no overlap with the ghosts drawn`);
+    if (w === 1920) {
+      await type('order').locator('.atlas-type-head').click();
+      await app().getByRole('complementary', { name: 'Type Order' }).waitFor();
+      const planned = await app().locator('[data-member-status="planned"]').allInnerTexts();
+      check(planned.length === 2 && planned.some((t) => t.includes('invoice')) && planned.some((t) => t.includes('total')), `${tag}: the Inspector reads exactly the edited total and the added invoice as planned (${planned.length})`);
+      check(await app().locator('[data-member-status="ok"]', { hasText: 'ship' }).count() === 1, `${tag}: the Inspector reads ship as ok`);
+      check(await apart(app(), '.react-flow__minimap', '.atlas-inspector'), `${tag}: the overview keeps clear of the open Inspector`);
+      await shot(`transition-inspector-${tag}`);
+      await app().getByRole('button', { name: 'Close inspector' }).click();
+    }
     await shot(`transition-${tag}`);
   }
 }

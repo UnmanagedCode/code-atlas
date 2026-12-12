@@ -32,7 +32,7 @@ export type ViewDoc = MapDoc | FlowDoc | ClassDoc | SketchDoc | CanvasDoc;
 export interface AnchorOwner { element?: string; view?: string; step?: number; node?: string; edge?: number; type?: string; member?: number; relation?: number }
 /** What changed in a `changed` anchor since its stamp (docs/protocol.md → Shapes). */
 export interface AnchorChange { added: number; removed: number; lines: number; in: string[]; diff: string; truncated: boolean }
-export interface AnchorStatus { ref: string; owner: AnchorOwner; status: Status; line: number | null; endLine: number | null; editorLink: string | null; reason: string | null; change: AnchorChange | null; /** Read by approximate text match (no grammar for the file type). */ approximate?: boolean }
+export interface AnchorStatus { ref: string; owner: AnchorOwner; status: Status; line: number | null; endLine: number | null; editorLink: string | null; reason: string | null; change: AnchorChange | null; /** Read by approximate text match (no grammar for the file type). */ approximate?: boolean; /** A class item whose cited lines are in another file than `ref`'s. */ evidencePath?: string }
 export interface ViewStatus { id: string; status: ViewStatusName; verifiedAt: VerifiedAt | null; rearranged: boolean; commitReachable: boolean | null; elements: { ref: string; status: Status }[]; anchors: AnchorStatus[]; /** Class views only: each type, member and relation checked against the code. */ items?: AnchorStatus[]; problems: Problem[] }
 
 /** What a transition does to an item (`CHANGE_KINDS`). */

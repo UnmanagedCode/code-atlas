@@ -49,12 +49,12 @@ Single sources: vocabularies in `src/model/schema.js` (`TYPE_KINDS`, `MEMBER_KIN
 - **Approximate facts** (a file read by text match, `approximate: true` on the item): existence only. Signature, visibility and relations are not compared.
 - **Overloads** are matched by signature: each view member meets its own overload.
 - **TS interface members and overload signatures** are facts members but not anchor definitions: never anchor them. The member without an anchor is looked up by name.
-- **Evidence file.** An item's `path` and line are the file of the code it cites (the member's or relation's own anchor, else the type's). An unanchored member is looked up only in the type anchor's file.
+- **Evidence file.** An item's `path` and lines are the file of the code fact it cites: a member's own anchor, else the file of the fact found (a supertype, field, method or call of a relation; a member of the type), else the type's anchor. A relation's own anchor is never evidence. When that file differs from the one in `ref`, the item carries `evidencePath` and text replies print `ref (evidencePath:lines)`. An unanchored member is looked up only in the type anchor's file.
 - **Known limit:** an empty `impl T for S {}` in another file than `S` is not drafted as a relation, and a relation added by hand for it reads `missing`: check reads the type anchor's file and the files of member anchors only.
 
 ### Signatures
 
-Compared as tokens (`signatureMatches`), never by characters, so formatting never differs. The view may omit what precedes the name (visibility, modifiers, declaration keywords, `SIGNATURE_PREFIX_WORDS`); what follows the name must be equal, and a signature the code cut before the name (`SIGNATURE_MAX_CHARS`) matches by name; except that a view signature ending in `…` may truncate. A `$` or `#` sigil belongs to the name (PHP, Ruby).
+Compared as tokens (`signatureMatches`), never by characters, so formatting never differs. The view may omit what precedes the name (visibility, modifiers, declaration keywords, `SIGNATURE_PREFIX_WORDS`); what follows the name must be equal, and a signature the code cut before the name (`SIGNATURE_MAX_CHARS`) is compared on what is known of its start (`compareSignature`: visibility and modifier words aside, a view's text before the name no longer than the known start must equal its end, a longer one must begin with it): a contradiction is `differs`, a compatible start `ok`, and a view that says nothing before the name `unsupported` (nothing decides); an overload that really matches is preferred to a cut one; except that a view signature ending in `…` may truncate. A `$` or `#` sigil belongs to the name (PHP, Ruby).
 
 ### Relations
 
@@ -81,9 +81,9 @@ Evaluated in the transition's after picture against the code:
 ## The viewer
 
 - Renderer: `frontend/src/renderers/class/` — React Flow over an ELK layered layout, top-down, supertypes above their subtypes (`toClassElkGraph.ts`). A type is a box: kind line (`«interface»`), name, a fields compartment, a constructors-and-methods compartment; rows past `TYPE_ROWS_MAX` fold into `+n more`; a row's full text is its `title`.
-- Row status shows as a left bar, a dot and a change tag; a visibility glyph's `title` names the visibility; a type's own stale status as a corner badge. `≈` marks an approximate item (also on map nodes, flow steps and sketches).
+- Row status shows as a left bar, a dot and a change tag at the row's left, next to the stripe (so it stays in view where the box is cut); a visibility glyph's `title` names the visibility; a type's own stale status as a corner badge. `≈` marks an approximate item (also on map nodes, flow steps and sketches).
 - Relations use UML ends (`RELATION_INFO` in `relations.ts`): `inherits` solid + hollow triangle, `implements` dashed + hollow triangle, `composes` filled diamond, `aggregates` hollow diamond, `uses` dashed + open arrow. Diamonds sit at the `from` end.
 - A click on a type's header selects it (`route.el` = its id) and opens the **Type Inspector** (members and relations with their statuses and editor links); a click on a member row opens its code (`editorLink`) and selects its type; a row without a link only selects. A click on a relation edge opens its link.
-- Fit: a class view never fits below `CLASS_MIN_FIT_ZOOM` (rows stay at least 10px); a larger picture is cropped (`data-atlas-cropped`) and pannable. The Legend shows Relations first and no Elements section.
+- Fit: a class view never fits below `CLASS_MIN_FIT_ZOOM` (rows stay at least 10px); a larger picture is cropped (`data-atlas-cropped`) and pannable, and while the picture runs past the stage an overview (a React Flow `MiniMap`, bottom right, left of the zoom controls and of an open Inspector) shows where the view is and pans it. The Legend shows Relations first and no Elements section.
 - Transition mode marks types, members and relations from `diffClass` (new, edited, removed ghosts in place); `planned` rows read in italics.
 - `render_view` draws class views like maps.

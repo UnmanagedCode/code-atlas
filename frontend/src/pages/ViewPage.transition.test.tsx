@@ -19,7 +19,7 @@ vi.mock('@/renderers/class/ClassView', () => ({
     <ul aria-label="classes">
       {(p.reply.view as ClassDoc).types.map((t) => (
         <li key={t.id} data-change={p.marks?.types?.[t.id] ?? undefined}>{t.id}
-          <ul>{(t.members ?? []).map((m, i) => <li key={i} data-change={p.marks?.members?.[t.id]?.[i] ?? undefined} data-status={p.reply.status.items?.find((a) => a.owner.type === t.id && a.owner.member === i)?.status}>{m.name}</li>)}</ul>
+          <ul>{(t.members ?? []).map((m, i) => <li key={i} data-change={p.marks?.members?.[t.id]?.[i] ?? undefined} data-status={p.reply.status.items?.find((a) => a.owner.type === t.id && a.owner.member === i)?.status} data-anchor-status={p.reply.status.anchors.find((a) => a.owner.type === t.id && a.owner.member === i)?.status}>{m.name}</li>)}</ul>
         </li>
       ))}
       <li data-relations>{(p.marks?.relations ?? []).map((c) => c ?? '-').join(',')}</li>
@@ -163,5 +163,20 @@ describe('ViewPage in transition mode', () => {
     const rows = [...list.querySelectorAll('li[data-change], li[data-status]')].map((li) => `${li.firstChild?.textContent}:${(li as HTMLElement).dataset.change ?? ''}:${(li as HTMLElement).dataset.status ?? ''}`);
     expect(rows).toEqual(['order:changed:', 'gone:removed:', 'total::differs', 'ship:added:planned', 'invoice:added:']);
     expect(list.querySelector('[data-relations]')?.textContent).toBe('removed');
+  });
+
+  // Invariant: a member anchor's status (`status.anchors`, which has no item when it does not resolve) lands on the member it names after
+  // the removed rows shift the indexes, exactly as an item's does: the anchor of `ship` never shows on `total`.
+  it('anchor statuses are re-indexed to the merged members like items', async () => {
+    const before: ClassDoc = { id: 'classes', title: 'Classes', tier: 'schema', type: 'class', types: [{ id: 'order', name: 'Order', kind: 'class', members: [{ name: 'gone', kind: 'method' }, { name: 'total', kind: 'method' }] }], relations: [] };
+    const after: ClassDoc = { ...before, types: [{ id: 'order', name: 'Order', kind: 'class', members: [{ name: 'total', kind: 'method' }, { name: 'ship', kind: 'method' }] }] };
+    const anchor = { ref: 'x', owner: { view: 'classes', type: 'order', member: 1 }, status: 'planned' as const, line: null, endLine: null, editorLink: null, reason: 'no definition named Order.ship', change: null };
+    const reply: ViewReply = { ...SHOP_MAP_VIEW, view: after, elements: [], status: { ...SHOP_MAP_VIEW.status, id: 'classes', anchors: [anchor] }, transition: { id: T, change: 'changed', elements: {}, before: { view: before, source: null, elements: [], status: { ...SHOP_MAP_VIEW.status, id: 'classes' } } } };
+    vi.stubGlobal('fetch', transitionFetch({ classes: reply }));
+    history.replaceState(null, '', `/?project=shop&view=classes&transition=${T}`);
+    render(<App store={new AtlasStore()} />);
+    const list = await screen.findByRole('list', { name: 'classes' });
+    const rows = [...list.querySelectorAll('ul ul > li')].map((li) => `${li.firstChild?.textContent}:${(li as HTMLElement).dataset.anchorStatus ?? ''}`);
+    expect(rows).toEqual(['gone:', 'total:', 'ship:planned']);
   });
 });

@@ -12,7 +12,7 @@ import { viewContext } from '@/lib/context';
 import { TIER_LABEL, tierKey, viewsShowing } from '@/lib/derive';
 import { atlasRoute, replaceRoute, type Route } from '@/lib/route';
 import { useTheme } from '@/lib/theme';
-import type { AtlasReply, Change, CheckReply, ClassDoc, FlowDoc, MapDoc, Target, ViewReply } from '@/lib/types';
+import type { AnchorStatus, AtlasReply, Change, CheckReply, ClassDoc, FlowDoc, MapDoc, Target, ViewReply } from '@/lib/types';
 import { diffClass, diffFlow, diffMap } from '@shared/model/viewDiff.js';
 import { CHANGE_INFO } from '@/theme/change';
 import { cn, relativeTime, shortDate } from '@/lib/utils';
@@ -92,13 +92,16 @@ export function sideOf(reply: ViewReply, side: 'before' | undefined): Side {
     const d = diffClass(before as ClassDoc | null, doc);
     // The items' owners index the after document; the merged one has removed members among them.
     const merged = d.doc.types as ClassDoc['types'];
-    const items = reply.status.items?.map((a) => {
+    // Anchors and items alike: both name a member by its index in the after document.
+    const remap = (a: AnchorStatus) => {
       if (a.owner.type === undefined || a.owner.member === undefined) return a;
       const was = doc.types.find((x) => x.id === a.owner.type)?.members?.[a.owner.member];
       const at = was ? merged.find((x) => x.id === a.owner.type)?.members?.indexOf(was) ?? -1 : -1;
       return at < 0 ? a : { ...a, owner: { ...a.owner, member: at } };
-    });
-    return { reply: { ...reply, view: d.doc as ClassDoc, status: items ? { ...reply.status, items } : reply.status }, marks: { elements: {}, types: d.types as Record<string, Change | null>, members: d.members as Record<string, (Change | null)[]>, relations: d.relations as (Change | null)[] }, change: t.change, absent: null };
+    };
+    const items = reply.status.items?.map(remap);
+    const status = { ...reply.status, anchors: reply.status.anchors.map(remap), ...(items ? { items } : {}) };
+    return { reply: { ...reply, view: d.doc as ClassDoc, status }, marks: { elements: {}, types: d.types as Record<string, Change | null>, members: d.members as Record<string, (Change | null)[]>, relations: d.relations as (Change | null)[] }, change: t.change, absent: null };
   }
   // Removed nodes and participants are drawn from their before documents.
   const have = new Set(reply.elements.map((e) => e.id));

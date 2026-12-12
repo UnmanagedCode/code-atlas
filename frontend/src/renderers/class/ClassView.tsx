@@ -1,6 +1,7 @@
 // Class views: React Flow over an ELK layout (layered, top-down: supertypes above subtypes, orthogonal routes). A type is a box
 // of its kind, name and member rows; relations end in UML marks. Not editable: the atlas is written by agents.
-import { Handle, Position, ReactFlow, ReactFlowProvider, type Edge, type Node, type NodeProps } from '@xyflow/react';
+import { runsPast } from '@/components/ZoomStage';
+import { Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, useViewport, type Edge, type Node, type NodeProps } from '@xyflow/react';
 import { Loader2, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApproximateMark } from '@/components/ApproximateMark';
@@ -38,8 +39,8 @@ function RowView({ row, typeId, data }: { row: Row; typeId: string; data: TypeDa
     const change = worst2(row.hidden.map((r) => props.marks?.members?.[typeId]?.[r.index] ?? null));
     return (
       <div className="atlas-type-row atlas-type-more" data-atlas-status={st && LOUD.has(st) ? st : undefined} data-change={change ?? undefined} title={row.hidden.map((r) => r.text).join('\n')}>
-        <span className="atlas-type-text">+{row.hidden.length} more</span>
         {change && <ChangeTag change={change} />}
+        <span className="atlas-type-text">+{row.hidden.length} more</span>
         {st && LOUD.has(st) && <StatusDot status={st} />}
       </div>
     );
@@ -57,9 +58,9 @@ function RowView({ row, typeId, data }: { row: Row; typeId: string; data: TypeDa
       title={[a?.reason ? `${a.status}: ${a.reason}` : null, text].filter(Boolean).join('\n')}
       onClick={(e) => { e.stopPropagation(); if (link) openLink(link); props.onActivate(typeId); }}
     >
+      {change && <ChangeTag change={change} />}
       <span className="atlas-type-vis" title={member.visibility} role={member.visibility ? 'img' : undefined} aria-label={member.visibility}>{VISIBILITY_GLYPH[member.visibility ?? ''] ?? ''}</span>
       <span className="atlas-type-text">{text}</span>
-      {change && <ChangeTag change={change} />}
       {a?.approximate && <ApproximateMark />}
       {a && LOUD.has(a.status) && <StatusDot status={a.status} />}
     </div>
@@ -158,6 +159,15 @@ function NoTypes(props: RendererProps) {
   return <EmptyState icon={TriangleAlert} title="This class view shows no types">{props.reply.status.problems.length ? 'Its problems are listed above.' : 'Its types list is empty.'}</EmptyState>;
 }
 
+/** The overview shown only while the picture runs past the stage: it says there is more, and pans to it. */
+function CropMap({ layout, box }: { layout: ClassLayout; box: React.RefObject<HTMLDivElement | null> }) {
+  const { x, y, zoom } = useViewport();
+  const w = box.current?.clientWidth;
+  const h = box.current?.clientHeight;
+  if (!w || !h || !runsPast(x, y, zoom, layout.width, layout.height, w, h)) return null;
+  return <MiniMap className="atlas-class-minimap" ariaLabel="Overview: the view runs past the edge, drag to pan" pannable zoomable nodeColor="var(--muted-foreground)" nodeStrokeColor="transparent" nodeBorderRadius={2} maskColor="color-mix(in oklab, var(--background) 70%, transparent)" maskStrokeColor="var(--primary)" maskStrokeWidth={2} />;
+}
+
 function ClassCanvas(props: RendererProps) {
   const doc = props.reply.view as ClassDoc;
   const { layout, error } = useClassLayout(doc);
@@ -211,6 +221,7 @@ function ClassCanvas(props: RendererProps) {
           zoomOnDoubleClick={false}
         >
           <Controls layout={layout} box={box} clearOverlays={false} focus={undefined} chrome={props.chrome} minFitZoom={props.chrome ? CLASS_MIN_FIT_ZOOM : undefined} />
+          {props.chrome && <CropMap layout={layout} box={box} />}
         </ReactFlow>
       </div>
     </ReactFlowProvider>

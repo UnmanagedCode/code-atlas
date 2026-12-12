@@ -262,3 +262,16 @@ test('draft_class_view text: header counts, skipped files, notes, then the docum
   assert.match(text, /note: a note/);
   assert.deepEqual(JSON.parse(text.split('\n').at(-1)), doc);
 });
+
+// Invariant: an item whose cited lines are in another file than its ref's prints that file's path with the lines (the ref stays
+// the from-type's); an item in the ref's own file prints `ref:lines` as before.
+test('a class item with evidence in another file prints that path with the lines', () => {
+  const items = [
+    item('src/a.go#Store', { view: 'cv', relation: 0 }, 'differs', { line: 52, endLine: 55, evidencePath: 'src/b.go', reason: 'x' }),
+    item('src/a.go#Store.Get', { view: 'cv', type: 'store', member: 0 }, 'differs', { line: 7, endLine: 8, reason: 'y' }),
+  ];
+  const text = views.check(check([view('cv', 'differs', [], { items })]), {});
+  assert.match(text, /differs\s+src\/a\.go#Store \(src\/b\.go:52-55\) — relation 0 of cv/);
+  assert.ok(!text.includes('src/a.go#Store:52'));
+  assert.match(text, /src\/a\.go#Store\.Get:7-8 — /);
+});

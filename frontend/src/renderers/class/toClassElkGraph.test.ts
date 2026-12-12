@@ -57,4 +57,19 @@ describe('class layout', () => {
     const last = inherits.points[inherits.points.length - 1];
     expect(first[1]).toBeGreaterThan(last[1]);
   });
+
+  // Invariant: an implemented interface is laid out above its implementer, and the `implements` line runs from the implementer up to the
+  // interface, like an inherits line (an interface is a supertype too).
+  it('puts an implemented interface above its implementer', async () => {
+    const doc: ClassDoc = {
+      id: 'c', title: 'C', tier: 'schema', type: 'class',
+      types: [{ id: 'impl', name: 'Impl', kind: 'class' }, { id: 'iface', name: 'Iface', kind: 'interface' }],
+      relations: [{ from: 'impl', to: 'iface', kind: 'implements' }],
+    };
+    const laid = fromClassElk(await new ELK().layout(toClassElkGraph(doc)), doc);
+    const at = (id: string) => laid.types.find((t) => t.id === id)!;
+    expect(at('iface').y).toBeLessThan(at('impl').y);
+    const pts = laid.relations[0].points;
+    expect(pts[0][1]).toBeGreaterThan(pts[pts.length - 1][1]);
+  });
 });

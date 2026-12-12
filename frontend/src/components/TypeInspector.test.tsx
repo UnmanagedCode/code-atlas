@@ -33,6 +33,19 @@ describe('TypeInspector', () => {
     expect(screen.getAllByText('missing').length).toBeGreaterThan(0);
   });
 
+  // Invariant: a type with an anchor but neither an item nor an anchor status reads "Not checked yet.", not "Not anchored to code.".
+  it('says a type with an anchor and no status is not checked yet', () => {
+    show([], []);
+    expect(screen.getByText('Not checked yet.')).toBeTruthy();
+    expect(screen.queryByText('Not anchored to code.')).toBeNull();
+  });
+
+  // Invariant: an item with no line, link or reason adds no empty Code block under its row.
+  it('mounts no Code block for an item with nothing to show', () => {
+    show([item({ view: 'c', type: 'order', member: 1 }, 'ok', { line: null, endLine: null, editorLink: null, reason: null })]);
+    expect(document.querySelector('[data-member-status="ok"]')?.querySelector('.mt-1')).toBeNull();
+  });
+
   // Invariant: the reason shows beside the editor link, for the type's own row and for members, so a `differs` item names what differs.
   it('shows an item’s reason as well as its Open in editor link', () => {
     const link = 'http://cc.internal/#open/file/?path=x';

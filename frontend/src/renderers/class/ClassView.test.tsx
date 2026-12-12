@@ -130,6 +130,9 @@ describe('ClassView', () => {
     const more = boxes()[0].querySelector<HTMLElement>('.atlas-type-more')!;
     expect(more.textContent).toContain('+4 more');
     expect([more.dataset.atlasStatus, more.dataset.change]).toEqual(['differs', 'added']);
+    // What the reader sees: the tag and the status dot inside the row, not only the data attributes.
+    expect(more.querySelector('.atlas-change-tag')?.textContent).toBe('new');
+    expect(more.querySelector('.atlas-dot')?.getAttribute('aria-label')).toBe('differs');
   });
 
   // Invariant: ready is reported once the layout has drawn.

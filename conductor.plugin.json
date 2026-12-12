@@ -912,6 +912,10 @@
                         "type": "boolean",
                         "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
                       },
+                      "evidencePath": {
+                        "type": "string",
+                        "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                      },
                       "editorLink": {
                         "type": [
                           "string",
@@ -1092,6 +1096,10 @@
                       "approximate": {
                         "type": "boolean",
                         "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                      },
+                      "evidencePath": {
+                        "type": "string",
+                        "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
                       },
                       "editorLink": {
                         "type": [
@@ -1406,6 +1414,10 @@
                                 "type": "boolean",
                                 "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
                               },
+                              "evidencePath": {
+                                "type": "string",
+                                "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                              },
                               "editorLink": {
                                 "type": [
                                   "string",
@@ -1586,6 +1598,10 @@
                               "approximate": {
                                 "type": "boolean",
                                 "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                              },
+                              "evidencePath": {
+                                "type": "string",
+                                "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
                               },
                               "editorLink": {
                                 "type": [
@@ -1887,6 +1903,10 @@
                     "type": "boolean",
                     "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
                   },
+                  "evidencePath": {
+                    "type": "string",
+                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                  },
                   "editorLink": {
                     "type": [
                       "string",
@@ -2178,6 +2198,10 @@
                   "approximate": {
                     "type": "boolean",
                     "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                  },
+                  "evidencePath": {
+                    "type": "string",
+                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
                   },
                   "editorLink": {
                     "type": [
@@ -3003,6 +3027,10 @@
                           "type": "boolean",
                           "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
                         },
+                        "evidencePath": {
+                          "type": "string",
+                          "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                        },
                         "editorLink": {
                           "type": [
                             "string",
@@ -3183,6 +3211,10 @@
                         "approximate": {
                           "type": "boolean",
                           "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                        },
+                        "evidencePath": {
+                          "type": "string",
+                          "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
                         },
                         "editorLink": {
                           "type": [
@@ -4239,6 +4271,10 @@
                   "approximate": {
                     "type": "boolean",
                     "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                  },
+                  "evidencePath": {
+                    "type": "string",
+                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
                   },
                   "editorLink": {
                     "type": [

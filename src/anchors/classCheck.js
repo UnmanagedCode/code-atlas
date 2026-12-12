@@ -1,11 +1,11 @@
 // Conformance of a class view against code facts (docs/class-views.md → Items and statuses). Pure: the caller supplies the
 // resolved locations, the facts of each file and its source lines, so the rules here are testable on canned facts.
 import { formatAnchor } from '../model/anchorString.js';
-import { signatureMatches } from '../model/signature.js';
+import { compareSignature } from '../model/signature.js';
 
 /**
  * @typedef {{state: string, planned?: boolean, reason?: string}} ClassLocation
- * @typedef {{owner: any, ref: string, status: string, reason: string | null, line: number | null, endLine: number | null, approximate: boolean, source: string | undefined, path: string}} ItemResult
+ * @typedef {{owner: any, ref: string, evidencePath?: string, status: string, reason: string | null, line: number | null, endLine: number | null, approximate: boolean, source: string | undefined, path: string}} ItemResult
  * @typedef {{locationOf: (a: any) => ClassLocation | null, factsOf: (a: any) => any | null, linesOf: (a: any, from: number, to: number) => string[], sourceOf: (a: any) => string | undefined, keyOf: (a: any) => string | null, base?: {members: Map<string, any[]>, relations: Set<string>} | null}} ClassDeps
  */
 
@@ -78,6 +78,8 @@ export function checkClassView(view, deps) {
       owner, ref: formatAnchor({ project: anchor.project, path: anchor.path, symbol }), status, reason: reason ?? null,
       // The path and source are those of the file the line comes from (`extra.evidence`: a member's own anchor, a Go method's file), else the anchor's.
       line: extra.line ?? null, endLine: extra.endLine ?? null, approximate: extra.approximate === true, source: sourceOf(extra.evidence ?? anchor), path: (extra.evidence ?? anchor).path,
+      // Set only when the cited lines are in another file than the ref's.
+      ...((extra.evidence ?? anchor).path !== anchor.path ? { evidencePath: extra.evidence.path } : {}),
     });
   };
   const plan = new Map(); // type id → {mode, ...}
@@ -198,8 +200,12 @@ function evalMember(m, t, tfs, factsOf, typeApproximate) {
   if (approximate) return { status: 'ok', reason: null, candidate: candidates[0], approximate, evidence };
   let kept = candidates;
   if (typeof m.signature === 'string') {
-    kept = candidates.filter((c) => c.signature === null || signatureMatches(m.signature, c.signature, m.name));
+    // Each candidate meets the view's signature: a full match first, then one only compatible (cut before the name), then one without a signature.
+    const met = candidates.map((c) => ({ c, how: c.signature === null ? 'none' : compareSignature(m.signature, c.signature, m.name) }));
+    const rank = { match: 0, prefix: 1, none: 2 };
+    kept = met.filter((x) => x.how in rank).sort((a, b) => rank[a.how] - rank[b.how]).map((x) => x.c);
     if (!kept.length) {
+      if (met.some((x) => x.how === 'unknown')) return { status: 'unsupported', reason: `the code's signature is cut before the name: ${quoteList(candidates.map((c) => c.signature))} cannot be compared with the view's`, candidate: candidates[0], approximate, evidence };
       return { status: 'differs', reason: `signature differs: view "${m.signature}", code ${quoteList(candidates.map((c) => c.signature))}`, candidate: candidates[0], approximate, evidence };
     }
   }

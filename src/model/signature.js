@@ -67,32 +67,64 @@ function splitAtName(tokens, name) {
   return null;
 }
 
+const stripWords = (tokens) => {
+  let i = 0;
+  while (i < tokens.length - 1 && SIGNATURE_PREFIX_WORDS.includes(tokens[i])) i++;
+  return tokens.slice(i);
+};
+
+/** Whether a view token and a known code token can be the same: equal, or (the last known token only) the cut fell inside the word. */
+const sameToken = (view, known, cutHere) => view === known || (cutHere && view.startsWith(known));
+
 /**
- * Whether the view's signature `view` says what the code's `code` declares for the member `name`. The view may leave out
- * what precedes the name; from the name on every token must match. A signature cut at the facts cap (ending in `…`) on
- * either side matches up to the shorter one. A view signature without the name never matches.
+ * How the view's pre-name tokens `v` meet the known start `known` of a code signature cut before the name (so the name and
+ * everything after it are unknown). Visibility and modifier words are not compared. A view that says nothing before the name
+ * is `unknown`; a view no longer than the known start must equal its end, a longer one must begin with it (the cut may fall
+ * inside the last known token); anything else `differs`.
  */
-export function signatureMatches(view, code, name) {
+function comparePre(v, known) {
+  const view = stripWords(v);
+  const code = stripWords(known);
+  if (!view.length) return 'unknown';
+  if (!code.length) return 'prefix';
+  if (view.length <= code.length) {
+    const tail = code.slice(code.length - view.length);
+    return view.every((t, i) => sameToken(t, tail[i], i === view.length - 1)) ? 'prefix' : 'differs';
+  }
+  return code.every((t, i) => sameToken(view[i], t, i === code.length - 1)) ? 'prefix' : 'differs';
+}
+
+/**
+ * How the view's signature `view` meets the code's `code` for the member `name`: `match`, `differs`, `prefix` (the code's text was
+ * cut by the facts cap before the name, and what precedes the name is compatible: the rest cannot be compared) or `unknown` (cut
+ * before the name and the view says nothing before it, so nothing decides). The view may leave out what precedes the name; from
+ * the name on every token must match. A signature cut at the cap (ending in `…`) on either side matches up to the shorter one.
+ * A view signature without the name never matches.
+ */
+export function compareSignature(view, code, name) {
   const v = splitAtName(signatureTokens(view), name);
-  const c = splitAtName(signatureTokens(code), name);
-  if (!v) return false;
-  // Facts cut a long signature at the cap; when the cut fell before the name there is nothing to compare, so it matches by name.
-  if (!c) return signatureTokens(code).at(-1) === '…';
-  if (v.pre.length > c.pre.length || !v.pre.every((t, i) => t === c.pre[c.pre.length - v.pre.length + i])) return false;
+  const ct = signatureTokens(code);
+  const c = splitAtName(ct, name);
+  if (!v) return 'differs';
+  if (!c) return ct.at(-1) === '…' ? comparePre(v.pre, ct.slice(0, -1)) : 'differs';
+  if (v.pre.length > c.pre.length || !v.pre.every((t, i) => t === c.pre[c.pre.length - v.pre.length + i])) return 'differs';
   const cutV = v.post[v.post.length - 1] === '…';
   const cutC = c.post[c.post.length - 1] === '…';
   const pv = cutV ? v.post.slice(0, -1) : v.post;
   const pc = cutC ? c.post.slice(0, -1) : c.post;
-  if (!cutV && !cutC) return pv.length === pc.length && pv.every((t, i) => t === pc[i]);
+  if (!cutV && !cutC) return pv.length === pc.length && pv.every((t, i) => t === pc[i]) ? 'match' : 'differs';
   const n = Math.min(pv.length, pc.length);
   for (let i = 0; i < n; i++) {
     const last = i === n - 1;
     // The cut may land inside a word: the cut side's last token is a prefix of the other's.
     const cutSide = (cutV && pv.length === n) || (cutC && pc.length === n);
-    if (pv[i] !== pc[i] && !(last && cutSide && (pv[i].startsWith(pc[i]) || pc[i].startsWith(pv[i])))) return false;
+    if (pv[i] !== pc[i] && !(last && cutSide && (pv[i].startsWith(pc[i]) || pc[i].startsWith(pv[i])))) return 'differs';
   }
-  return true;
+  return 'match';
 }
+
+/** Whether the view's signature says what the code declares: `compareSignature` is `match` or `prefix`. */
+export const signatureMatches = (view, code, name) => ['match', 'prefix'].includes(compareSignature(view, code, name));
 
 /** A signature in one canonical string, for telling two members apart and for pairing: the tokens joined by one space. */
 export const normalizeSignature = (text) => signatureTokens(text).join(' ');

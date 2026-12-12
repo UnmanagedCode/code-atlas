@@ -173,6 +173,8 @@ test('items cite the file of their evidence, and an unanchored member is not fou
   const items = run(view, files);
   const rel = items.find((i) => i.owner.relation === 0);
   assert.deepEqual([rel.status, rel.path, rel.line, rel.endLine], ['ok', 'b.go', 52, 55]);
+  assert.equal(rel.evidencePath, 'b.go', 'the ref is the from-type\'s (a.go): the other file is named');
+  assert.equal(items.find((i) => i.owner.type === 'store' && i.owner.member === undefined).evidencePath, undefined, 'an item in its ref\'s own file names none');
   const get = items.find((i) => i.owner.member === 0);
   assert.deepEqual([get.path, get.line], ['b.go', 52]);
   const only = items.find((i) => i.owner.member === 1);
@@ -191,4 +193,23 @@ test('baseItemIndex keys a member by its own anchor, an unanchored one by its ty
   const idx = baseItemIndex([view], keyOf);
   assert.deepEqual([...idx.members.keys()].sort(), ['a.go#Store\u0000Put', 'b.go#Store.Get']);
   assert.deepEqual([...idx.relations], ['a.go#Store\u0000uses\u0000Other']);
+});
+
+// Invariant: a member whose code signature the facts cut before the name reads differs when the view's text before the name
+// contradicts the known start, ok when compatible, and unsupported (never ok) when the view says nothing to compare; among overloads
+// the one whose signature actually matches is the candidate (its lines), ahead of a cut one.
+test('a code signature cut before the name: differs on contradiction, ok when compatible, unsupported when undecidable; overloads prefer the real match', () => {
+  const known = `public static final java.util.Map<${'String, '.repeat(40)}`;
+  const cut = M('get', { signature: `${known}…`, line: 20, endLine: 22 });
+  const one = (signature, ...more) => run(VIEW([T({ members: [{ name: 'get', kind: 'method', signature }] })]), { 'src/s.ts': FACTS([TF({ members: [cut, ...more] })]) })[1];
+  const d = one('void get(int a)');
+  assert.equal(d.status, 'differs');
+  assert.match(d.reason, /signature differs/);
+  assert.equal(one(`java.util.Map<${'String, '.repeat(40)}String> get(id: string)`).status, 'ok');
+  const u = one('get(id: string)');
+  assert.equal(u.status, 'unsupported');
+  assert.match(u.reason, /cut before the name/);
+  const real = M('get', { signature: 'get(id: string)', line: 30, endLine: 31 });
+  const paired = one('get(id: string)', real);
+  assert.deepEqual([paired.status, paired.line], ['ok', 30]);
 });

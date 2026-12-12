@@ -16,6 +16,7 @@ const heading = 'mb-2 text-[11px] font-semibold tracking-wider text-muted-foregr
 
 /** Where the item's code is (lines, an editor link) and, whatever its link, why its status is what it is. */
 function Code({ a }: { a: AnchorStatus }) {
+  if (!a.line && !a.editorLink && !a.reason) return null;
   return (
     <div className="mt-1 space-y-1 text-xs text-muted-foreground">
       {(a.line || a.editorLink) && (

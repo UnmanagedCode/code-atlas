@@ -66,7 +66,9 @@ const APPROXIMATE = ' — approximate (text match)';
 /** One anchor: status, ref and lines, owner, the views reaching it (compact check), the approximate marker, the reason. No editor link: that is JSON only. */
 function anchorLine(a, indent = '  ', inViews = null) {
   const loc = a.line ? `:${a.line}${a.endLine && a.endLine > a.line ? `-${a.endLine}` : ''}` : '';
-  return `${indent}${a.status.padEnd(11)} ${a.ref}${loc} — ${ownerLabel(a.owner)}${inViews ? ` (in ${inViews.join(', ')})` : ''}${a.approximate ? APPROXIMATE : ''}${a.reason ? ` — ${a.reason}` : ''}`;
+  // Lines of another file than the ref's (a relation found in a method of a second file) are printed with that file's path.
+  const where = a.evidencePath ? `${a.ref} (${a.evidencePath}${loc})` : `${a.ref}${loc}`;
+  return `${indent}${a.status.padEnd(11)} ${where} — ${ownerLabel(a.owner)}${inViews ? ` (in ${inViews.join(', ')})` : ''}${a.approximate ? APPROXIMATE : ''}${a.reason ? ` — ${a.reason}` : ''}`;
 }
 
 const verifiedClause = (s) => (s.verifiedAt ? `${s.rearranged ? 'rearranged since verified' : 'verified'} ${s.verifiedAt.at}${s.verifiedAt.commit ? ` at ${s.verifiedAt.commit.slice(0, 12)}` : ''}${s.verifiedAt.worktree ? ` in worktree ${s.verifiedAt.worktree}` : ''}${s.verifiedAt.dirty ? ' + uncommitted' : ''}${s.commitReachable === false ? ', not reachable from HEAD' : ''}` : 'never verified');

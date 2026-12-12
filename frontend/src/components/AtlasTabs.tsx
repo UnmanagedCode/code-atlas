@@ -4,7 +4,7 @@ import { ExternalLink, GitPullRequestDraft, OctagonAlert, Search, TriangleAlert 
 import { useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { driftedViews, elementStatusIn, groupViews, statusById, TIER_LABEL } from '@/lib/derive';
+import { driftedViews, elementStatusIn, groupViews, onePerConcept, statusById, TIER_LABEL } from '@/lib/derive';
 import { atlasRoute, routeOf } from '@/lib/route';
 import type { AnchorOwner, AtlasReply, Change, CheckReply, Conformance, Problem, Target, ViewSummary } from '@/lib/types';
 import { cn, relativeTime } from '@/lib/utils';
@@ -195,7 +195,7 @@ function DriftList({ target, check, read }: { target: Target; check: CheckReply 
   return (
     <ul className="space-y-2 pt-1">
       {drifted.map((v) => {
-        const anchors = [...v.anchors, ...(v.items ?? [])].filter((a) => isStale(a.status));
+        const anchors = onePerConcept([...v.anchors, ...(v.items ?? [])]).filter((a) => isStale(a.status));
         const ghosts = v.elements.filter((e) => e.status === 'missing' && !v.anchors.some((a) => a.owner.element === e.ref));
         return (
           <li key={v.id} className="rounded-lg border bg-card p-2">
@@ -248,9 +248,10 @@ const VERDICT_LABEL = { pending: 'To build', diverged: 'Diverged', unknown: 'Unk
 /** Transition mode's Drift tab: what of the transition is still to build, what the code contradicts, its conflicts and notices. */
 function ConformanceList({ conformance }: { conformance: Conformance | undefined }) {
   if (!conformance) return <p className="px-2 py-3 text-sm text-muted-foreground">Checking the code…</p>;
-  const { counts, conflicts, notices } = conformance;
-  const anchors = [...conformance.anchors, ...(conformance.items ?? [])];
+  const { conflicts, notices } = conformance;
+  const anchors = onePerConcept([...conformance.anchors, ...(conformance.items ?? [])]);
   const open = anchors.filter((a) => a.verdict !== 'resolved');
+  const counts = { resolved: anchors.length - open.length, pending: open.filter((a) => a.verdict === 'pending').length, diverged: open.filter((a) => a.verdict === 'diverged').length, unknown: open.filter((a) => a.verdict === 'unknown').length };
   return (
     <div className="space-y-3 pt-1">
       <p className="px-2 text-xs text-muted-foreground">

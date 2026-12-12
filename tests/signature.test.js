@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { codeFacts } from '../src/anchors/facts.js';
-import { draftSignature, normalizeSignature, signatureMatches, signatureTokens } from '../src/model/signature.js';
+import { draftSignature, normalizeSignature, signatureMatches, compareSignature, signatureTokens } from '../src/model/signature.js';
 
 // Invariants pinned here (docs/class-views.md → Signatures): formatting never differs; strings are kept verbatim; a view may omit
 // what precedes the member name but never what follows it; a missing name never matches; a signature cut at the facts cap
@@ -81,12 +81,20 @@ test('a draft signature always matches the code signature it came from, across t
   assert.ok(checked >= 12, `only ${checked} signatures sampled`);
 });
 
-// Invariant: a code signature the facts cut before the member name has nothing comparable, so it matches by name (never differs),
-// and the draft omits a signature whose text cannot contain the name.
-test('a code signature cut before the name matches by name, and its draft is omitted', () => {
-  const cut = `public static final java.util.Map<${'String, '.repeat(40)}…`;
-  assert.ok(signatureMatches('get(id: string)', cut, 'get'), 'nothing to compare: matches by name');
-  assert.ok(!signatureMatches('get(id: string)', 'put(id: string)', 'get'), 'an uncut code signature without the name still differs');
+// Invariant: when the facts cut a code signature before the member name, only what precedes the name can be compared. A view whose
+// text before the name contradicts the known start differs; a compatible one matches (`prefix`, not `match`: the rest is unknown); a
+// view that says nothing before the name cannot be decided (`unknown`, never a match). The draft omits a signature without the name.
+test('a code signature cut before the name is compared on the known start only', () => {
+  const known = `public static final java.util.Map<${'String, '.repeat(40)}`;
+  const cut = `${known}…`;
+  assert.equal(compareSignature('void get(int a)', cut, 'get'), 'differs', 'a contradicting return type');
+  assert.ok(!signatureMatches('void get(int a)', cut, 'get'));
+  assert.equal(compareSignature(`java.util.Map<${'String, '.repeat(40)}String> get(id: string)`, cut, 'get'), 'prefix', 'the known start is the start of the view\'s');
+  assert.ok(signatureMatches(`java.util.Map<${'String, '.repeat(40)}String> get(id: string)`, cut, 'get'));
+  assert.equal(compareSignature(`java.util.List<String> get(id: string)`, cut, 'get'), 'differs', 'a longer view that does not begin with the known start');
+  assert.equal(compareSignature('get(id: string)', cut, 'get'), 'unknown', 'nothing before the name to compare');
+  assert.ok(!signatureMatches('get(id: string)', cut, 'get'));
+  assert.equal(compareSignature('get(id: string)', 'put(id: string)', 'get'), 'differs', 'an uncut code signature without the name still differs');
   assert.equal(draftSignature(cut, 'get'), undefined);
   assert.equal(draftSignature('public int get(int a)', 'get'), 'int get(int a)');
 });

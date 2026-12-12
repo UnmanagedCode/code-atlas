@@ -80,4 +80,21 @@ describe('AtlasTabs', () => {
     expect(screen.getByText(/not built yet/)).toBeTruthy();
     expect(screen.getAllByLabelText('approximate')).toHaveLength(1);
   });
+
+  // Invariant: the Build tab lists each class concept once: an anchor and an item of one type are a single entry (the worse verdict's), and
+  // the count line counts concepts, not entries.
+  it('the Build tab shows a class concept once when it is both an anchor and an item', () => {
+    const ctx = { route: {}, target, nav: { go: () => {} }, state: {}, store: {} } as unknown as AppCtx;
+    const row = (ref: string, owner: AnchorOwner, status: ConformanceItem['status'], verdict: ConformanceItem['verdict'], reason: string | null = null): ConformanceItem => ({ ref, owner, status, verdict, reason });
+    const owner = { view: 'cls', type: 'invoice' };
+    const transition: Conformance = {
+      id: 't', counts: { resolved: 0, pending: 2, diverged: 0, unknown: 0 }, conflicts: [], notices: [],
+      anchors: [row('src/inv.ts#Invoice', owner, 'planned', 'pending', 'not built yet')],
+      items: [row('src/inv.ts#Invoice', owner, 'planned', 'pending', 'not built yet')],
+    };
+    const after: AtlasReply = { ...read, transition: { id: 't', title: 'T', description: null, changes: null, conflicts: 0, valid: true, links: null, entries: { elements: [], views: [] }, problems: [] } };
+    render(<AppContext.Provider value={ctx}><TooltipProvider><AtlasTabs target={target} read={after} check={{ ...check, transition }} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
+    expect(screen.getAllByText(/type invoice of cls/)).toHaveLength(1);
+    expect(screen.getByText(/0 of 1 anchor and class-view items built.*1 to build/)).toBeTruthy();
+  });
 });
