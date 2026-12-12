@@ -1,7 +1,7 @@
 // Sequence views: lifelines and numbered message arrows between participants (elements, class-view types, actors), drawn with the
 // flow's sequence layout. A message's label links to its calling method and carries the worse of its anchor's and its item's status.
 import { Boxes, User } from 'lucide-react';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { APPROXIMATE_TITLE, ApproximateMark } from '@/components/ApproximateMark';
 import { ChangeTag } from '@/components/ChangeChip';
 import { NodeBox } from '@/components/NodeBox';
@@ -118,15 +118,39 @@ function CropCue({ layout, t, stage, nameOf }: { layout: SequenceLayout; t: Stag
   );
 }
 
+/**
+ * The drawn height of each label box in `pic` (a `width`-wide picture, maybe scaled), by row index, in layout px; null when the
+ * picture is not laid out (no size).
+ */
+function drawnLabelHeights(pic: HTMLElement, width: number): number[] | null {
+  const scale = pic.getBoundingClientRect().width / width;
+  if (!(scale > 0)) return null;
+  const out: number[] = [];
+  for (const l of pic.querySelectorAll<HTMLElement>('.atlas-flow-label[data-step]')) out[Number(l.dataset.step)] = l.getBoundingClientRect().height / scale;
+  return out;
+}
+
+const sameHeights = (a: number[], b: number[]) => a.length === b.length && a.every((h, i) => Math.abs(h - (b[i] ?? 0)) < 0.25);
+
 export default function SequenceView(props: RendererProps) {
   const doc = props.reply.view as SequenceDoc;
   const measure = useLabelMeasure();
-  // Drawn once the label font has loaded and the layout was measured in it.
-  useReportRender(props.onRenderState, measure ? 'ready' : 'pending');
   const parts = useMemo(() => participantsOf(doc), [doc]);
   const byId = useMemo(() => new Map(parts.map((p) => [p.id, p])), [parts]);
   const messages = Array.isArray(doc.messages) ? doc.messages : [];
-  const layout = useMemo(() => layoutSequence({ participants: parts.map((p) => p.id), steps: Array.isArray(doc.messages) ? doc.messages : [], fragments: doc.fragments, unit: 'message' }, measure), [doc, parts, measure]);
+  // A label's badge, tag or ≈ can wrap past its measured text: each row reserves the height its label was drawn at, measured
+  // before paint, so the layout and the crop cue's rows hold what is drawn.
+  const [drawn, setDrawn] = useState<number[]>([]);
+  const [settled, setSettled] = useState(false);
+  const layout = useMemo(() => layoutSequence({ participants: parts.map((p) => p.id), steps: Array.isArray(doc.messages) ? doc.messages : [], fragments: doc.fragments, unit: 'message', drawnLabelH: (i) => drawn[i] }, measure), [doc, parts, measure, drawn]);
+  const pic = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!pic.current || !measure) return;
+    const next = drawnLabelHeights(pic.current, layout.width);
+    if (next && !sameHeights(next, drawn)) { setDrawn(next); setSettled(false); } else setSettled(true);
+  });
+  // Drawn once the label font has loaded, the layout was measured in it and holds the labels' drawn heights.
+  useReportRender(props.onRenderState, measure && settled ? 'ready' : 'pending');
   const { anchors, items } = props.reply.status;
   const of = (list: AnchorStatus[] | undefined, i: number) => list?.find((a) => a.owner.message === i);
   const nameOf = (id: string) => {
@@ -146,18 +170,20 @@ export default function SequenceView(props: RendererProps) {
       minFit={props.chrome ? SEQ_MIN_FIT_ZOOM : undefined}
       overlay={props.chrome ? (t, stage) => <CropCue layout={layout} t={t} stage={stage} nameOf={nameOf} /> : undefined}
     >
-      <SequenceDiagram
-        layout={layout}
-        marks={props.marks ? { columns: props.marks.participants ?? {}, steps: props.marks.messages ?? [] } : undefined}
-        kindOf={(i) => arrowKind(messages[i])}
-        header={(ref, x, y) => <Header p={byId.get(ref)} x={x} y={y} props={props} />}
-        label={(i) => (
-          <>
-            <span className="block" data-message={i}>{change(i) && <ChangeTag change={change(i)!} className="mr-1" />}<MessageLabel m={messages[i]} anchor={of(anchors, i)} item={of(items, i)} /></span>
-            {str(messages[i].note) && <span className="atlas-flow-note">{str(messages[i].note)}</span>}
-          </>
-        )}
-      />
+      <div ref={pic} className="absolute top-0 left-0" style={{ width: layout.width, height: layout.height }}>
+        <SequenceDiagram
+          layout={layout}
+          marks={props.marks ? { columns: props.marks.participants ?? {}, steps: props.marks.messages ?? [] } : undefined}
+          kindOf={(i) => arrowKind(messages[i])}
+          header={(ref, x, y) => <Header p={byId.get(ref)} x={x} y={y} props={props} />}
+          label={(i) => (
+            <>
+              <span className="block" data-message={i}>{change(i) && <ChangeTag change={change(i)!} className="mr-1" />}<MessageLabel m={messages[i]} anchor={of(anchors, i)} item={of(items, i)} /></span>
+              {str(messages[i].note) && <span className="atlas-flow-note">{str(messages[i].note)}</span>}
+            </>
+          )}
+        />
+      </div>
     </ZoomStage>
   );
 }

@@ -120,8 +120,10 @@ function rulePx(css, selector) {
 }
 
 // Invariant: at `SEQ_MIN_FIT_ZOOM`, the lowest zoom a sequence view's fit draws at, every text a sequence picture draws that carries
-// meaning (labels, notes, message numbers, fragment kinds and guards, header kinds and names, status and change badges) is at least
-// 10px on screen, so none may be drawn below `NOTE_FONT_PX`; and the message number's size comes from its CSS rule, not inline.
+// meaning (labels, notes, message numbers, fragment kinds and guards, header kinds and names, an element header's name and its ghost's,
+// status and change badges) is at least 10px on screen, so none may be drawn below `NOTE_FONT_PX`; the message number's size comes
+// from its CSS rule, not inline, and `SEQ.NUM_DIGIT_W` holds a bold digit of that size (at most 0.7em in the fonts the viewer ships).
+// The crop cue's chip and pinned names sit outside the zoom, so they are at least 10px as declared.
 test('every meaning-carrying text of a sequence picture is at least 10px at SEQ_MIN_FIT_ZOOM', () => {
   const notePx = Number(/export const NOTE_FONT_PX = ([\d.]+);/.exec(read('renderers/flow/layoutFlow.ts'))?.[1]);
   const floor = 10 / notePx;
@@ -130,13 +132,19 @@ test('every meaning-carrying text of a sequence picture is at least 10px at SEQ_
   const texts = [
     [index, '.atlas-flow-label'], [index, '.atlas-flow-label .atlas-flow-note'], [index, '.atlas-flow-num'], [index, '.atlas-flow-fragment-kind'],
     [index, '.atlas-flow-fragment-tab, .atlas-flow-fragment-guard'], [atlas, '.atlas-seq-head-kind'], [atlas, '.atlas-seq-head-name'],
-    [atlas, '.atlas-seq-stage :is(.atlas-badge, .atlas-change-tag)'],
+    [atlas, '.atlas-seq-stage :is(.atlas-badge, .atlas-change-tag)'], [atlas, '.atlas-node-name'], [atlas, ".atlas-node[data-ghost] .atlas-node-name"],
   ];
   for (const [css, sel] of texts) {
     const px = rulePx(css, sel);
     assert.ok(px !== null, `${sel} declares its font size`);
     assert.ok(px * floor >= 10 - 1e-9, `${sel}: ${px}px is ${(px * floor).toFixed(2)}px at the floor`);
   }
+  for (const sel of ['.atlas-seq-crop-chip', '.atlas-seq-pinned > span']) {
+    const px = rulePx(atlas, sel);
+    assert.ok(px !== null && px >= 10, `${sel} (outside the zoom) is at least 10px as declared (${px})`);
+  }
+  const digitW = Number(/NUM_DIGIT_W: ([\d.]+)/.exec(read('renderers/flow/layoutFlow.ts'))?.[1]);
+  assert.ok(digitW >= 0.7 * rulePx(index, '.atlas-flow-num'), `SEQ.NUM_DIGIT_W (${digitW}) holds a digit of .atlas-flow-num`);
   const diagram = read('renderers/flow/SequenceDiagram.tsx');
   assert.match(diagram, /<text [^>]*className="atlas-flow-num"/, 'the message number is drawn with .atlas-flow-num');
   assert.doesNotMatch(diagram, /<text [^>]*font:/, 'no inline font on the diagram\'s text');

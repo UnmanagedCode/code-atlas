@@ -53,10 +53,13 @@ describe('fitTransform', () => {
     expect(2800 * f.k - 1632).toBeGreaterThan(SPLIT_MAX);
     expect(f.x).toBe(PAD);
     expect(f.y).toBe(PAD);
-    // Just past the threshold it starts at the left; at it, it is still centred.
-    const at = 1632 + SPLIT_MAX;
-    expect(fitTransform(at / (10 / 11), 6000, 1632, 940, 10 / 11).x).toBeCloseTo(-SPLIT_MAX / 2);
-    expect(fitTransform((at + 1) / (10 / 11), 6000, 1632, 940, 10 / 11).x).toBe(PAD);
+    // A few px inside the threshold it is still centred; 1 px past it, it starts at the left.
+    const inside = fitTransform((1632 + SPLIT_MAX - 3) / (10 / 11), 6000, 1632, 940, 10 / 11);
+    const over = ((1632 + SPLIT_MAX - 3) / (10 / 11)) * inside.k - 1632;
+    expect(over).toBeGreaterThan(0);
+    expect(over).toBeLessThan(SPLIT_MAX);
+    expect(inside.x).toBeCloseTo(-over / 2);
+    expect(fitTransform((1632 + SPLIT_MAX + 1) / (10 / 11), 6000, 1632, 940, 10 / 11).x).toBe(PAD);
   });
 
   it('with minFit a picture whose whole fit clears the floor is fitted as without it', () => {

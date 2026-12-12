@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { viewContext } from '@/lib/context';
 import type { AnchorStatus, ClassDoc, SequenceDoc, ViewReply } from '@/lib/types';
@@ -75,6 +75,35 @@ describe('SequenceView', () => {
     expect(label('checkout').getAttribute('href')).toBeNull();
     expect(label('checkout').getAttribute('data-message-kind')).toBe('sync');
     expect(screen.getByRole('group', { name: 'opt fragment: card, messages 2–4' })).toBeTruthy();
+  });
+
+  // Invariant: a row reserves the height its label was drawn at (a badge that wrapped below the text included), measured before the
+  // view reports ready; a label drawn as tall as its lines moves nothing.
+  it('a label drawn taller than its lines is reserved: its row and those after move down by the difference, then the view is ready', async () => {
+    const rows = (c: HTMLElement) => [...c.querySelectorAll('.atlas-flow-num-badge')].map((r) => Number(r.getAttribute('y')));
+    const settle = async (p: RendererProps) => waitFor(() => expect(p.onRenderState).toHaveBeenLastCalledWith('ready'));
+    const plain = props();
+    const before = render(<SequenceView {...plain} />);
+    await settle(plain);
+    const ys = rows(before.container);
+    before.unmount();
+    // The picture's box has its layout width (scale 1); "charge it" (row 2) is drawn DRAWN tall, every other label as tall as its lines.
+    const DRAWN = 40;
+    const LINES = 19;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const h = this.matches('.atlas-flow-label[data-step="1"]') ? DRAWN : this.matches('.atlas-flow-label') ? LINES : 0;
+      return { x: 0, y: 0, top: 0, left: 0, bottom: h, right: 0, width: parseFloat(this.style.width) || 0, height: h, toJSON: () => ({}) } as DOMRect;
+    });
+    try {
+      const p = props();
+      const { container } = render(<SequenceView {...p} />);
+      await settle(p);
+      const moved = rows(container).map((y, i) => y - ys[i]);
+      expect(moved[0]).toBe(0);
+      for (const d of moved.slice(1)) expect(d).toBeCloseTo(DRAWN - LINES);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('before the class view loads, a type header shows «type» and the type id', () => {

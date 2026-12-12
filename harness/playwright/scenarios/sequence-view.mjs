@@ -14,6 +14,9 @@
 // edited and removed messages are marked, the added call reads planned, and the Build badge is the bar's to-build plus diverged.
 // Prints a `metrics` line per step.
 import { effectivePx, flowMetrics, fragmentMetrics } from '../measure.mjs';
+// The stage's fit margin and its centring threshold (`PAD`, `SPLIT_MAX = 2 * PAD` in frontend/src/components/ZoomStage.tsx).
+const PAD = 40;
+const SPLIT_MAX = 2 * PAD;
 import { SEQUENCE_CLASSES, SEQUENCE_TRANSITION, SEQUENCE_VIEW, WIDE_VIEW } from '../fixtures/sequences.mjs';
 
 const SIZES = [[1920, 1080], [2560, 1440], [3440, 1440]];
@@ -21,13 +24,30 @@ const Q = `?project=sequences&view=${SEQUENCE_VIEW}`;
 const MESSAGES = 33;
 const FRAGMENTS = 3;
 const metric = (step, m) => console.log(`  metrics ${step} ${JSON.stringify(m)}`);
-const SMALL_TEXT = ['.atlas-flow-num', '.atlas-flow-fragment-kind', '.atlas-seq-head-kind', '.atlas-seq-stage .atlas-badge'];
+const SMALL_TEXT = ['.atlas-flow-num', '.atlas-flow-fragment-kind', '.atlas-seq-head-kind', '.atlas-seq-stage .atlas-badge', '.atlas-seq-stage .atlas-node-name'];
+/** The message whose `missing` badge wraps below its text (0-based). */
+const WRAPPED = 20;
+/** The declared font size of the first element matching `sel` (overlay text, outside the zoom). */
+const declaredPx = (frame, sel) => frame.locator(sel).first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+
+/** How the picture's layer sits across the stage: `inset`, its left edge from the stage's, and `over`, how much wider it is. */
+const across = (frame) => frame.locator('.atlas-stage').first().evaluate((st) => {
+  const s = st.getBoundingClientRect();
+  const l = st.firstElementChild.getBoundingClientRect();
+  return { inset: l.left - s.left, over: l.width - s.width };
+});
+
+/** The floor fit's placement across: centred while it overflows by at most SPLIT_MAX, else at the left margin. */
+function checkAcross(check, tag, a) {
+  if (a.over > 0.5 && a.over <= SPLIT_MAX) check(Math.abs(a.inset + a.over / 2) < 1, `${tag}: a picture wider than the stage by at most SPLIT_MAX overflows both sides alike (inset ${a.inset.toFixed(1)}, over ${a.over.toFixed(1)})`);
+  else if (a.over > SPLIT_MAX) check(Math.abs(a.inset - PAD) < 1, `${tag}: a picture wider than the stage by more than SPLIT_MAX starts at the left margin (inset ${a.inset.toFixed(1)}, over ${a.over.toFixed(1)})`);
+}
 
 /** The pinned strip's rect and each message row's number circle and label tops (frame px), in message order. */
 const pinnedRows = (frame) => frame.locator('[data-atlas-pinned-headers]').evaluate((strip) => {
   const s = strip.getBoundingClientRect();
   const labels = [...document.querySelectorAll('.atlas-flow-label[data-step]')];
-  const rows = [...document.querySelectorAll('g.atlas-flow-arrow')].map((g, i) => ({ circleTop: g.querySelector('circle').getBoundingClientRect().top, labelTop: labels[i].getBoundingClientRect().top }));
+  const rows = [...document.querySelectorAll('g.atlas-flow-arrow')].map((g, i) => ({ circleTop: g.querySelector('.atlas-flow-num-badge').getBoundingClientRect().top, labelTop: labels[i].getBoundingClientRect().top }));
   return { strip: { top: s.top, bottom: s.bottom }, rows };
 });
 
@@ -69,16 +89,16 @@ export default async function sequenceView(ctx) {
     const small = {};
     for (const sel of SMALL_TEXT) small[sel] = await effectivePx(app(), sel);
     const fit = await app().locator('.atlas-stage').first().evaluate((st) => {
-      const s = st.getBoundingClientRect();
-      const l = st.firstElementChild.getBoundingClientRect();
-      const nums = [...st.querySelectorAll('g.atlas-flow-arrow')].map((g) => g.querySelector('text').getBBox().width - 2 * Number(g.querySelector('circle').getAttribute('r')));
+      const nums = [...st.querySelectorAll('g.atlas-flow-arrow')].map((g) => g.querySelector('text').getBBox().width - g.querySelector('.atlas-flow-num-badge').getBBox().width);
       const kinds = [...st.querySelectorAll('.atlas-flow-fragment-kind')].map((k) => k.scrollWidth - k.clientWidth);
-      return { left: s.left - l.left, right: l.right - s.right, numOver: Math.max(...nums), kindOver: Math.max(...kinds) };
+      return { numOver: Math.max(...nums), kindOver: Math.max(...kinds) };
     });
     metric(`${tag} small text`, { ...small, ...fit });
     check(Object.values(small).every((px) => px !== null && px >= 9.95), `${tag}: numbers, fragment kinds, header kinds and badges are at least 10px on screen (${Object.values(small).map((px) => px?.toFixed(2)).join(' / ')})`);
     check(fit.numOver <= 0 && fit.kindOver <= 0, `${tag}: each message number fits its circle and each fragment kind its box (${fit.numOver.toFixed(1)} / ${fit.kindOver})`);
-    if (fit.left > 0.5 || fit.right > 0.5) check(Math.abs(fit.left - fit.right) < 1, `${tag}: a picture just wider than the stage overflows both sides alike (${fit.left.toFixed(1)} / ${fit.right.toFixed(1)})`);
+    const a = await across(app());
+    metric(`${tag} across`, a);
+    checkAcross(check, tag, a);
     check(flow.labels === MESSAGES, `${tag}: ${MESSAGES} message labels (${flow.labels})`);
     check(labelPx >= 9.95 && notePx >= 9.95, `${tag}: labels and notes are at least 10px on screen (${labelPx?.toFixed(1)} / ${notePx?.toFixed(1)})`);
     check(flow.clipped.length === 0 && flow.overlaps === 0 && flow.overArrows === 0 && flow.pastLifeline === 0, `${tag}: labels whole, apart and inside their columns`);
@@ -122,6 +142,34 @@ export default async function sequenceView(ctx) {
       check(straddler.labelTop < m2.strip.bottom && straddler.circleTop >= m2.strip.bottom, `${tag}: the nudge leaves row ${c1.first}'s label under the strip, its circle below it`);
       check(c2.first === c1.first + 1 && c2.under === 0 && !c2.beforeClears, `${tag}: the chip drops that row and names only rows clear of the strip (${nudged})`);
       await shot(`pinned-nudged-${tag}`);
+      const overlayPx = { chip: await declaredPx(app(), '[data-atlas-crop-cue]'), pinned: await declaredPx(app(), '[data-atlas-pinned-headers] span') };
+      metric(`${tag} overlay text`, overlayPx);
+      check(overlayPx.chip >= 10 && overlayPx.pinned >= 10, `${tag}: the crop chip and the pinned names are at least 10px (${overlayPx.chip} / ${overlayPx.pinned})`);
+
+      // A row whose badge wrapped below its text: put its drawn label top 5px under the strip, its text line clear of it.
+      const wrapped = () => app().locator(`.atlas-flow-label[data-step="${WRAPPED}"]`).evaluate((l) => {
+        const lines = [...l.querySelector('[data-atlas-status]').getClientRects()];
+        const badge = l.querySelector('.atlas-badge').getBoundingClientRect();
+        return { top: l.getBoundingClientRect().top, bottom: l.getBoundingClientRect().bottom, textBottom: lines[lines.length - 1].bottom, textTop: lines[0].top, badgeTop: badge.top };
+      });
+      const w0 = await wrapped();
+      check(w0.badgeTop >= w0.textBottom - 1, `${tag}: message ${WRAPPED + 1}'s badge wraps below its text (badge ${w0.badgeTop.toFixed(1)}, text bottom ${w0.textBottom.toFixed(1)})`);
+      const strip = (await pinnedRows(app())).strip;
+      const dy2 = strip.bottom - 5 - w0.top;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + dy2 / 2, { steps: 4 });
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + dy2, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+      const w1 = await wrapped();
+      const atEdge = await chip.innerText();
+      const m3 = await pinnedRows(app());
+      const c3 = clearOfStrip(m3, atEdge);
+      metric(`${tag} wrapped badge at the strip`, { strip: m3.strip, label: w1, chip: atEdge, under: c3.under });
+      check(w1.top < m3.strip.bottom && w1.textTop >= m3.strip.bottom - 8, `${tag}: message ${WRAPPED + 1}'s drawn label top is under the strip (${w1.top.toFixed(1)} < ${m3.strip.bottom})`);
+      check(c3.first > WRAPPED + 1 && c3.under === 0 && !c3.beforeClears, `${tag}: the chip leaves out the row whose wrapped label is under the strip and names only rows clear of it (${atEdge})`);
+      await shot(`wrapped-badge-${tag}`);
     }
   }
 
@@ -165,7 +213,9 @@ export default async function sequenceView(ctx) {
     const chip = app().locator('[data-atlas-crop-cue]');
     const text = await chip.count() ? await chip.innerText() : null;
     const labelPx = await effectivePx(app(), '.atlas-flow-label [data-message]');
-    metric(`${tag} wide`, { text, labelPx, zoom: await stage().getAttribute('data-atlas-zoom') });
+    const wideAcross = await across(app());
+    metric(`${tag} wide`, { text, labelPx, zoom: await stage().getAttribute('data-atlas-zoom'), ...wideAcross });
+    checkAcross(check, `${tag} wide`, wideAcross);
     check(labelPx >= 9.95, `${tag} wide: labels at least 10px (${labelPx?.toFixed(1)})`);
     if (w < 3440) check(/participants 1–\d+ of 14$/.test(text ?? ''), `${tag} wide: the chip names the participants in view (${text})`);
     else check(text === null || /participants \d+–\d+ of 14$/.test(text), `${tag} wide: any chip names the participants in view (${text})`);

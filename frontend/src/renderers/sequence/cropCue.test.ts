@@ -7,7 +7,8 @@ import { PINNED_H, cropText, headersOffTop, visibleRange } from './cropCue';
 // scrolled above the stage, and then counts only rows wholly below the pinned strip.
 
 const PARTS = ['a', 'b', 'c', 'd', 'e'];
-const layout = layoutSequence({ participants: PARTS, steps: Array.from({ length: 20 }, (_, i) => ({ from: PARTS[i % 5], to: PARTS[(i + 1) % 5], label: `m${i}` })), unit: 'message' });
+const INPUT = { participants: PARTS, steps: Array.from({ length: 20 }, (_, i) => ({ from: PARTS[i % 5], to: PARTS[(i + 1) % 5], label: `m${i}` })), unit: 'message' as const };
+const layout = layoutSequence(INPUT);
 const ys = layout.steps.map((s) => s.y);
 const spans = layout.steps.map(rowSpan);
 
@@ -61,6 +62,27 @@ describe('crop cue', () => {
     expect(r.messages!.first).toBe(8);
     expect(t.y + spans[7].top * k).toBeGreaterThanOrEqual(PINNED_H);
     expect(cropText(r, 20)).toMatch(/^Messages 8–/);
+  });
+
+  it('a row whose label was drawn taller than its lines (its badge wrapped) reserves and spans the drawn label: under the strip it is not counted', () => {
+    // Row 7 (non-self) drawn at two lines' height, as a one-line label with its badge wrapped below it is.
+    const DRAWN = 37;
+    const tall = layoutSequence({ ...INPUT, drawnLabelH: (i) => (i === 6 ? DRAWN : undefined) });
+    const s = tall.steps[6];
+    const lines = layout.steps[6].labelH;
+    expect(s.self).toBe(false);
+    expect(lines).toBeLessThan(DRAWN);
+    expect(s.labelH).toBe(DRAWN);
+    expect(rowSpan(s).top).toBeLessThanOrEqual(s.labelY - DRAWN);
+    // The row reserves the drawn height: it and every row after move down by the difference; the label's top stays clear of row 6.
+    expect(s.y - layout.steps[6].y).toBeCloseTo(DRAWN - lines);
+    expect(tall.steps[19].y - layout.steps[19].y).toBeCloseTo(DRAWN - lines);
+    expect(s.labelY - DRAWN).toBeGreaterThan(rowSpan(tall.steps[5]).bottom);
+    // Pinned, with the label's lines-only top clear of the strip but its drawn top under it: the row is not counted.
+    const k = SEQ_MIN_FIT_ZOOM;
+    const t = { x: 0, y: PINNED_H + 2 - (s.labelY - lines) * k, k };
+    expect(t.y + (s.labelY - DRAWN) * k).toBeLessThan(PINNED_H);
+    expect(visibleRange(tall, t, { w: tall.width, h: 2000 })!.messages!.first).toBe(8);
   });
 
   it('pins the headers only once their row is above the stage top', () => {

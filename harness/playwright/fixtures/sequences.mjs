@@ -153,7 +153,8 @@ const CALLS = {
     { from: 'smtp', to: 'shopper', label: 'receipt mail', kind: 'async' },
     { from: 'checkout', to: 'store', label: 'mark failed', call: 'markFailed', anchor: PLACE },
     { from: 'checkout', to: 'checkout', label: 'retry the charge', call: 'retryCharge', anchor: PLACE },
-    { from: 'checkout', to: 'gateway', label: 'charge again', call: 'charge', anchor: RETRY },
+    // Long enough that its `missing` badge wraps below the text (sequence-view's wrapped-badge row).
+    { from: 'checkout', to: 'gateway', label: 'charge the card again with the same idempotency key', call: 'charge', anchor: RETRY },
     { from: 'gateway', to: 'checkout', label: 'result', kind: 'return' },
     { from: 'checkout', to: 'checkout', label: 'back off', call: 'backoff', anchor: RETRY, note: 'doubles each try' },
     { from: 'checkout', to: 'api', label: 'receipt', kind: 'return' },
