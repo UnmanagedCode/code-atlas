@@ -286,6 +286,23 @@
     z-index: 1;
     box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent);
   }
+  /* ≈: the node's status was read by text match. Beside a stale badge it rides inside it; on a calm node it sits on the top-right corner. */
+  .atlas-node > .atlas-approximate-corner {
+    position: absolute;
+    top: -8px;
+    right: -6px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--card);
+    font: 600 12px/1 var(--atlas-font);
+  }
   /* An element a view shows that does not exist. */
   .atlas-node[data-ghost] {
     --atlas-kind: var(--destructive);

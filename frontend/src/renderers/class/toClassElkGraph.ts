@@ -29,6 +29,8 @@ export const CLASS_LAYOUT_OPTIONS: Record<string, string> = {
   'elk.layered.spacing.edgeNodeBetweenLayers': '24',
   'elk.layered.spacing.edgeEdgeBetweenLayers': '14',
   'elk.spacing.componentComponent': '72',
+  // Components pack to a landscape stage, so a wide model is not one tall column at a small zoom.
+  'elk.aspectRatio': '1.8',
   'elk.spacing.edgeLabel': '4',
   'elk.edgeLabels.placement': 'CENTER',
   'elk.layered.considerModelOrder.strategy': 'NONE',

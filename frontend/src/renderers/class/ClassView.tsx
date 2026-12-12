@@ -129,8 +129,8 @@ function Markers({ marked }: { marked: boolean }) {
           const common = { id: markerId(end, c), orient: 'auto-start-reverse', markerUnits: 'userSpaceOnUse' } as const;
           if (end === 'triangle') return <marker key={common.id} {...common} viewBox="0 0 14 14" refX="13" refY="7" markerWidth="14" markerHeight="14"><path d="M1 1.5 L13 7 L1 12.5 Z" style={{ fill: 'var(--card)', stroke: color }} strokeWidth="1.5" strokeLinejoin="round" /></marker>;
           if (end === 'open') return <marker key={common.id} {...common} viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12"><path d="M1 1.5 L11 6 L1 10.5" fill="none" style={{ stroke: color }} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></marker>;
-          // A diamond sits at the `from` end: its tip (refX) on the line's start, pointing back along the line.
-          return <marker key={common.id} {...common} viewBox="0 0 18 12" refX="1" refY="6" markerWidth="18" markerHeight="12"><path d="M1 6 L9 1.5 L17 6 L9 10.5 Z" style={{ fill: end === 'diamond' ? color : 'var(--card)', stroke: color }} strokeWidth="1.5" strokeLinejoin="round" /></marker>;
+          // A diamond sits at the `from` end (a start marker, drawn reversed): its far tip (refX) on the line's start, so its body runs along the line, not into the type box.
+          return <marker key={common.id} {...common} viewBox="0 0 18 12" refX="17" refY="6" markerWidth="18" markerHeight="12"><path d="M1 6 L9 1.5 L17 6 L9 10.5 Z" style={{ fill: end === 'diamond' ? color : 'var(--card)', stroke: color }} strokeWidth="1.5" strokeLinejoin="round" /></marker>;
         }))}
       </defs>
     </svg>

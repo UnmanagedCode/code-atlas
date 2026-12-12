@@ -68,12 +68,12 @@
 
   /* React Flow, restyled to the atlas look. */
   .atlas-map .react-flow__node { cursor: default; }
-  .atlas-map .react-flow__handle { opacity: 0; pointer-events: none; width: 1px; height: 1px; min-width: 0; min-height: 0; border: 0; }
+  .atlas-map .react-flow__handle, .atlas-class .react-flow__handle { opacity: 0; pointer-events: none; width: 1px; height: 1px; min-width: 0; min-height: 0; border: 0; }
   /* xyflow's own rule (@layer xyflow, declared after this layer) sets the path's stroke from these variables, so
      setting them, not stroke, is what takes effect. */
-  .atlas-map .react-flow__edge-path { --xy-edge-stroke: var(--atlas-edge); --xy-edge-stroke-width: 1.5; }
-  .atlas-map .react-flow__edge.is-active .react-flow__edge-path { --xy-edge-stroke: var(--primary); --xy-edge-stroke-width: 2; }
-  .atlas-map .react-flow__attribution { display: none; }
+  .atlas-map .react-flow__edge-path, .atlas-class .react-flow__edge-path { --xy-edge-stroke: var(--atlas-edge); --xy-edge-stroke-width: 1.5; }
+  .atlas-map .react-flow__edge.is-active .react-flow__edge-path, .atlas-class .react-flow__edge.is-active .react-flow__edge-path { --xy-edge-stroke: var(--primary); --xy-edge-stroke-width: 2; }
+  .atlas-map .react-flow__attribution, .atlas-class .react-flow__attribution { display: none; }
   .atlas-map .atlas-node--fixed { --atlas-tile: 32px; width: 224px; max-width: none; height: 60px; padding-left: calc(var(--atlas-tile-left) + var(--atlas-tile) + 11px); }
   .atlas-map .atlas-node--fixed[data-kind='store'] { height: 80px; }
   .atlas-map .atlas-node--fixed::after { mask-size: 18px 18px; }

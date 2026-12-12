@@ -52,7 +52,7 @@ export function TypeInspector({ data, onClose }: { data: TypeInspectorData; onCl
             <ul className="space-y-1">
               {members.map(({ m, a }, i) => (
                 <li key={i} className="rounded-md border bg-background/60 px-2 py-1.5" data-member-status={a?.status}>
-                  <div className="flex items-start gap-2"><code className="min-w-0 flex-1 font-mono text-[11px] leading-4 break-all">{rowText(m)}</code>{a?.approximate && <ApproximateMark />}{a && a.status !== 'unverified' && <StatusBadge status={a.status} />}</div>
+                  <div className="flex items-start gap-2"><code className="min-w-0 flex-1 font-mono text-[11px] leading-4 break-words">{rowText(m)}</code>{a?.approximate && <ApproximateMark />}{a && a.status !== 'unverified' && <StatusBadge status={a.status} />}</div>
                   {a && (a.reason || a.editorLink) && <Code a={a} />}
                 </li>
               ))}

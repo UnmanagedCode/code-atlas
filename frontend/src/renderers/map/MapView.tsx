@@ -56,7 +56,7 @@ export function AtlasEdge({ id, data }: EdgeProps<Edge<EdgeData>>) {
   const box = shown || data.labelsAlways ? data.box : null;
   return (
     <>
-      <BaseEdge id={id} path={roundedPath(data.points)} markerEnd={data.markerEnd ?? `url(#atlas-map-arrow${data.active ? '-active' : data.change ? `-${data.change}` : ''})`} markerStart={data.markerStart} style={data.dashed ? { strokeDasharray: '6 4' } : undefined} interactionWidth={data.href ? 14 : 0} {...{ 'data-change': data.change ?? undefined }} />
+      <BaseEdge id={id} path={roundedPath(data.points)} markerEnd={data.markerStart ? data.markerEnd : data.markerEnd ?? `url(#atlas-map-arrow${data.active ? '-active' : data.change ? `-${data.change}` : ''})`} markerStart={data.markerStart} style={data.dashed ? { strokeDasharray: '6 4' } : undefined} interactionWidth={data.href ? 14 : 0} {...{ 'data-change': data.change ?? undefined }} />
       {box && (
         <EdgeLabelRenderer>
           <div data-change={data.change ?? undefined} className={cn('atlas-edge nodrag nopan absolute', data.active && 'is-active')} title={[data.label, data.technology && `[${data.technology}]`].filter(Boolean).join(' ')} style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, minHeight: box.height, zIndex: 3 }}>

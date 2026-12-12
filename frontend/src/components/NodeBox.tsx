@@ -6,6 +6,7 @@ import { CHANGE_INFO } from '@/theme/change';
 import { cn, str } from '@/lib/utils';
 import { kindLabel } from '@/theme/kinds';
 import { isStale, STATUS_INFO } from '@/theme/status';
+import { APPROXIMATE_TITLE } from './ApproximateMark';
 
 interface Props {
   ref_: string;
@@ -26,6 +27,8 @@ const badged = (s: string | undefined) => !!s && (isStale(s) || s === 'unreachab
 
 export function NodeBox({ ref_, info, doc, size, fixed, selected, drillTitle, onActivate, className, change }: Props) {
   const ghost = !doc;
+  // The element's primary anchor was read by the text fallback: its status is a text match, not a parse.
+  const approximate = info?.primary?.approximate === true;
   const status = info?.status;
   const meta = ghost ? (status === 'unreachable' ? 'project unreachable' : 'missing element') : [kindLabel(doc.kind), str(doc.technology)].filter(Boolean).join(' · ');
   const name = str(doc?.name) || ref_;
@@ -52,7 +55,8 @@ export function NodeBox({ ref_, info, doc, size, fixed, selected, drillTitle, on
       {change && <span className="atlas-change-tag" data-change={change} aria-hidden>{CHANGE_INFO[change].tag}</span>}
       <span className="atlas-node-name">{name}</span>
       {size !== 'sm' && <span className="atlas-node-meta">{meta}</span>}
-      {badged(status) && <span className="atlas-badge" data-status={status}>{STATUS_INFO[status!].label}</span>}
+      {badged(status) && <span className="atlas-badge" data-status={status} title={approximate ? APPROXIMATE_TITLE : undefined}>{approximate ? '≈ ' : ''}{STATUS_INFO[status!].label}</span>}
+      {approximate && !badged(status) && <span className="atlas-approximate atlas-approximate-corner" role="img" aria-label="approximate" title={APPROXIMATE_TITLE}>≈</span>}
       {info?.drill && <span className="atlas-drill" aria-hidden />}
     </div>
   );
