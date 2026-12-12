@@ -158,16 +158,52 @@ const memberChanged = (x, y) => (x.kind ?? null) !== (y.kind ?? null) || (x.visi
 const relationKey = (r) => `${r?.from}|${r?.to}|${r?.kind}`;
 
 /**
+ * The pairing of a class view's after items with their base versions (either view may be null): diffClass's marks and a transition's
+ * `planned` (classCheck.js) both read it. `types[id]` is the before type or null; `members[id][i]` the before member of after member `i`
+ * (all null for a type the base lacks); `relations[k]` the before relation of after relation `k`; `removedRelations` the unpaired before
+ * relations. Types pair by `id`, members by name within the type (an equal normalised signature first, then the rest in order), relations
+ * by `from|to|kind`.
+ * @param {any} before
+ * @param {any} after
+ */
+export function pairClass(before, after) {
+  const beforeTypes = new Map(list(before?.types).map((t) => [t?.id, t]));
+  const types = {};
+  const members = {};
+  for (const t of after ? list(after.types) : []) {
+    const old = beforeTypes.get(t.id);
+    types[t.id] = old ?? null;
+    const now = list(t.members);
+    if (!old) { members[t.id] = now.map(() => null); continue; }
+    const pool = new Map();
+    for (const m of list(old.members)) pool.set(m.name, [...(pool.get(m.name) ?? []), m]);
+    const take = (m, same) => {
+      const rest = pool.get(m.name);
+      const at = rest ? rest.findIndex((o) => !same || memberSig(o) === memberSig(m)) : -1;
+      return at < 0 ? undefined : rest.splice(at, 1)[0];
+    };
+    const exact = now.map((m) => take(m, true));
+    members[t.id] = now.map((m, i) => exact[i] ?? take(m, false) ?? null);
+  }
+  const pool = new Map();
+  for (const r of list(before?.relations)) pool.set(relationKey(r), [...(pool.get(relationKey(r)) ?? []), r]);
+  const relations = (after ? list(after.relations) : []).map((r) => pool.get(relationKey(r))?.shift() ?? null);
+  const removedRelations = [];
+  for (const rest of pool.values()) removedRelations.push(...rest);
+  return { types, members, relations, removedRelations };
+}
+
+/**
  * The diff of class view `before` → `after` (either null). Returns `{doc, types: {id: change|null}, members: {typeId: (change|null)[]},
  * relations: (change|null)[]}`: `doc` is after's document with the removed types appended, each type's removed members at their
- * before place and the removed relations after after's; `members` and `relations` follow the doc. Types pair by `id`, members by
- * name (an equal normalised signature first, then the rest in order, as map edges pair by technology), relations by `from|to|kind`.
+ * before place and the removed relations after after's; `members` and `relations` follow the doc. The pairing is `pairClass`.
  * A type is `changed` when its name, kind, description or anchor differs, or any of its members is marked; the members of an added
  * or removed type are unmarked (the type carries the change).
  */
 export function diffClass(before, after) {
   const b = before ?? {};
   const a = after ?? before ?? {};
+  const pairing = pairClass(before, after);
   const beforeTypes = new Map(list(b.types).map((t) => [t?.id, t]));
   const afterTypes = after ? list(after.types) : [];
   const typeList = [];
@@ -175,26 +211,19 @@ export function diffClass(before, after) {
   const members = {};
   const mergeMembers = (x, y) => {
     const was = list(x?.members);
-    const now = y ? list(y.members) : [];
-    const pool = new Map();
-    for (const m of was) pool.set(m.name, [...(pool.get(m.name) ?? []), m]);
-    const take = (m, same) => {
-      const rest = pool.get(m.name);
-      const at = rest ? rest.findIndex((o) => !same || memberSig(o) === memberSig(m)) : -1;
-      return at < 0 ? undefined : rest.splice(at, 1)[0];
-    };
-    const exact = now.map((m) => take(m, true));
+    const now = list(y.members);
+    const paired = pairing.members[y.id];
     const pairedBefore = new Map();
     const marks = new Map();
     now.forEach((m, i) => {
-      const o = exact[i] ?? take(m, false);
+      const o = paired[i];
       if (o) { pairedBefore.set(o, m); marks.set(m, memberChanged(o, m) ? 'changed' : null); } else marks.set(m, 'added');
     });
     const merged = mergeKeepingPlace(was.map((m) => pairedBefore.get(m) ?? m), now);
     return { merged, marks: merged.map((m) => (marks.has(m) ? marks.get(m) : 'removed')) };
   };
   for (const t of afterTypes) {
-    const old = beforeTypes.get(t.id);
+    const old = pairing.types[t.id];
     if (!old) { typeList.push(t); types[t.id] = 'added'; members[t.id] = list(t.members).map(() => null); continue; }
     const { merged, marks } = mergeMembers(old, t);
     typeList.push({ ...t, members: merged });
@@ -210,17 +239,15 @@ export function diffClass(before, after) {
     members[id] = list(t.members).map(() => null);
   }
 
-  const pool = new Map();
-  for (const r of list(b.relations)) pool.set(relationKey(r), [...(pool.get(relationKey(r)) ?? []), r]);
   const afterRelations = after ? list(after.relations) : [];
   const relationList = [...afterRelations];
   /** @type {(string | null)[]} */
-  const relations = afterRelations.map((r) => {
-    const o = pool.get(relationKey(r))?.shift();
+  const relations = afterRelations.map((r, k) => {
+    const o = pairing.relations[k];
     if (!o) return 'added';
     return (o.label ?? null) !== (r.label ?? null) || anchorOf(o.anchor) !== anchorOf(r.anchor) ? 'changed' : null;
   });
-  for (const rest of pool.values()) for (const r of rest) { relationList.push(r); relations.push('removed'); }
+  for (const r of pairing.removedRelations) { relationList.push(r); relations.push('removed'); }
 
   return { doc: { ...a, types: typeList, relations: relationList }, types, members, relations };
 }

@@ -39,7 +39,7 @@ export function transitionArg(args, name = 'transition') {
 }
 
 /**
- * `core` is createOps's: `{baseItemsOf, open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf,
+ * `core` is createOps's: `{open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf,
  * commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo,
  * pictureOf, checkElementsInput, checkViewInput, deleteLists, canvasOf}`.
  */
@@ -88,7 +88,7 @@ export function createTransitionOps(core) {
   /** The context of the after picture: the opened one with the after model, its externals and the base anchor keys `planned` is judged against. */
   const afterContext = (ctx, ev) => ({
     ...ctx, model: ev.model, base: ctx.model, external: ev.external, unreachable: ev.unreachable, externalLoaded: ctx.info.scope === 'cross',
-    problems: ev.raw, baseKeys: core.anchorKeysOf(ctx.model, ctx.info, ev.baseExternal), baseItems: core.baseItemsOf(ctx.model, ctx.info),
+    problems: ev.raw, baseKeys: core.anchorKeysOf(ctx.model, ctx.info, ev.baseExternal),
     checkouts: ev.checkouts, notices: ev.notices, linked: ev.linked,
   });
 

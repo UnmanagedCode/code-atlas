@@ -161,5 +161,9 @@ describe('ClassView', () => {
     // each marked row also says it in words, not by colour alone
     const tags = [...document.querySelectorAll('[data-atlas-type="order"] .atlas-type-row')].map((r) => r.querySelector('.atlas-change-tag')?.textContent);
     expect(tags).toEqual(['edited', 'removed', 'new']);
+    // a planned row shows no drift mark; a drifted one does
+    const dotOf = (status: string) => document.querySelector(`[data-atlas-type="order"] .atlas-type-row[data-atlas-status="${status}"] .atlas-dot`);
+    expect(dotOf('planned')).toBeNull();
+    expect(dotOf('differs')?.getAttribute('aria-label')).toBe('differs');
   });
 });

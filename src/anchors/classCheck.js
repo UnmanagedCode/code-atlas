@@ -6,7 +6,7 @@ import { compareSignature } from '../model/signature.js';
 /**
  * @typedef {{state: string, planned?: boolean, reason?: string}} ClassLocation
  * @typedef {{owner: any, ref: string, evidencePath?: string, label?: string, status: string, reason: string | null, line: number | null, endLine: number | null, approximate: boolean, source: string | undefined, path: string}} ItemResult
- * @typedef {{locationOf: (a: any) => ClassLocation | null, factsOf: (a: any) => any | null, linesOf: (a: any, from: number, to: number) => string[], sourceOf: (a: any) => string | undefined, keyOf: (a: any) => string | null, base?: {members: Map<string, any[]>, relations: Set<string>} | null}} ClassDeps
+ * @typedef {{locationOf: (a: any) => ClassLocation | null, factsOf: (a: any) => any | null, linesOf: (a: any, from: number, to: number) => string[], sourceOf: (a: any) => string | undefined, keyOf: (a: any) => string | null, pairing?: ReturnType<typeof import('../model/viewDiff.js').pairClass> | null}} ClassDeps
  */
 
 const FIELDISH = new Set(['field', 'property', 'constant', 'event']);
@@ -28,48 +28,16 @@ export function mentions(text, name) {
 }
 
 /**
- * The base item index of a transition: for each member (keyed by its explicit anchor's key, else `<type anchor key>\0<name>`)
- * its base versions, and the keys `<from anchor key>\0<kind>\0<target>` of the base relations.
- * @param {any[]} views class-view documents of the base picture
- * @param {(a: any) => string | null} keyOf
- */
-export function baseItemIndex(views, keyOf) {
-  const members = new Map();
-  const relations = new Set();
-  for (const v of views) {
-    const types = new Map((Array.isArray(v?.types) ? v.types : []).map((t) => [t?.id, t]));
-    for (const t of types.values()) {
-      for (const m of Array.isArray(t?.members) ? t.members : []) {
-        const key = memberKey(t, m, keyOf);
-        if (key) (members.get(key) ?? members.set(key, []).get(key)).push(m);
-      }
-    }
-    for (const r of Array.isArray(v?.relations) ? v.relations : []) {
-      const from = types.get(r?.from);
-      const to = types.get(r?.to);
-      const fk = from?.anchor && keyOf(from.anchor);
-      if (fk && to) relations.add(`${fk}\u0000${r.kind}\u0000${relationTarget(to)}`);
-    }
-  }
-  return { members, relations };
-}
-
-function memberKey(t, m, keyOf) {
-  if (m?.anchor?.symbol) return keyOf(m.anchor);
-  const tk = t?.anchor ? keyOf(t.anchor) : null;
-  return tk && typeof m?.name === 'string' ? `${tk}\u0000${m.name}` : null;
-}
-
-/**
  * The items of class view `view` and what the code says of each: one per type with an anchor that resolves, one per member of it,
  * one per relation from it. A type with no anchor is external context and has none; a type whose anchor reads missing, ambiguous,
  * unsupported or unreachable has none (the anchor already says so). Facts that are approximate (the text fallback) check existence only.
+ * In a transition, `pairing` (viewDiff.js pairClass of the view's base version) decides which items are new or still as before.
  * @param {any} view
  * @param {ClassDeps} deps
  * @returns {ItemResult[]}
  */
 export function checkClassView(view, deps) {
-  const { locationOf, factsOf, linesOf, sourceOf, keyOf, base = null } = deps;
+  const { locationOf, factsOf, linesOf, sourceOf, keyOf, pairing = null } = deps;
   const out = [];
   const types = Array.isArray(view.types) ? view.types : [];
   const byId = new Map(types.map((t) => [t.id, t]));
@@ -153,11 +121,10 @@ export function checkClassView(view, deps) {
         }
       }
       r = evalOne(m);
-      if (base && (r.status === 'missing' || r.status === 'differs')) {
-        const key = memberKey(t, m, keyOf);
-        const versions = key ? base.members.get(key) : null;
-        if (key && !versions) r = { status: 'planned', reason: 'not built yet' };
-        else if (key && versions.some((v) => evalOne(v).status === 'ok')) r = { status: 'planned', reason: 'still as before: to change' };
+      if (pairing && (r.status === 'missing' || r.status === 'differs')) {
+        const was = pairing.members[t.id]?.[j] ?? null;
+        if (!was) r = { status: 'planned', reason: 'not built yet' };
+        else if (evalOne(was).status === 'ok') r = { status: 'planned', reason: 'still as before: to change' };
       }
       add(memberOwner(j), anchor, symbol, r.status, r.reason, { line: r.candidate?.line, endLine: r.candidate?.endLine, approximate: r.approximate ?? approximate, evidence: r.evidence });
     });
@@ -175,10 +142,7 @@ export function checkClassView(view, deps) {
     if (p.approximate) { add(owner, from.anchor, from.anchor.symbol, 'unsupported', 'relations are not checked in a file read by text match', { approximate: true, label }); return; }
     const target = relationTarget(to);
     let r = evalRelation(rel.kind, target, p.tfs, linesOf);
-    if (base && (r.status === 'missing' || r.status === 'differs')) {
-      const fk = keyOf(from.anchor);
-      if (fk && !base.relations.has(`${fk}\u0000${rel.kind}\u0000${target}`)) r = { status: 'planned', reason: 'not built yet' };
-    }
+    if (pairing && (r.status === 'missing' || r.status === 'differs') && !pairing.relations[k]) r = { status: 'planned', reason: 'not built yet' };
     add(owner, from.anchor, from.anchor.symbol, r.status, r.reason, r.line != null ? { line: r.line, endLine: r.endLine, approximate: false, evidence: r.evidence, label } : { line: p.line, endLine: p.endLine, approximate: false, evidence: from.anchor, label });
   });
   return out;

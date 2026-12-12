@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CHANGE_KINDS as SCHEMA_KINDS } from '../src/model/schema.js';
-import { CHANGE_KINDS, diffClass, diffFlow, diffMap } from '../src/model/viewDiff.js';
+import { CHANGE_KINDS, diffClass, diffFlow, diffMap, pairClass } from '../src/model/viewDiff.js';
 
 const MAP = {
   id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['a', 'b', 'c'],
@@ -165,4 +165,39 @@ test('diffClass: an anchor change on a type, member or relation, and a descripti
   assert.equal(m.types.a, 'changed', 'the type carries its changed member');
   assert.deepEqual(mod((x) => { x.relations[0].anchor.symbol = 'A2'; }).relations, ['changed'], 'relation anchor');
   assert.equal(mod(() => {}).types.a, null);
+});
+
+// Invariant (pairClass): the pairing diffClass marks from, exposed: a member pairs by name (an equal normalised signature first, then in
+// order), a relation by from|to|kind, a type by id; null ⇔ diffClass marks the item added; an added type's members are all unpaired;
+// unpaired base relations come back in diffClass's order.
+test('pairClass is diffClass\'s pairing', () => {
+  const m = (name, signature) => ({ name, kind: 'method', signature });
+  const before = {
+    id: 'c', title: 'C', tier: 'schema', type: 'class',
+    types: [{ id: 'a', name: 'A', kind: 'class', members: [m('f', 'f(x)'), m('f', 'f(y)'), m('g', 'g()'), m('gone', 'gone()')] }, { id: 'x', name: 'X', kind: 'class' }],
+    relations: [{ from: 'a', to: 'x', kind: 'uses' }, { from: 'a', to: 'x', kind: 'uses' }, { from: 'x', to: 'a', kind: 'uses' }],
+  };
+  const after = {
+    ...before,
+    types: [{ id: 'a', name: 'A', kind: 'class', members: [m('f', 'f(y)'), m('f', 'f(z)'), m('g', 'g()'), m('fresh', 'fresh()')] }, { id: 'n', name: 'N', kind: 'class', members: [m('k', 'k()')] }],
+    relations: [{ from: 'a', to: 'x', kind: 'uses' }, { from: 'a', to: 'n', kind: 'uses' }],
+  };
+  const p = pairClass(before, after);
+  const bm = before.types[0].members;
+  assert.deepEqual(p.members.a, [bm[1], bm[0], bm[2], null], 'exact signature first, then the rest in order');
+  assert.equal(p.members.a[0], bm[1]);
+  assert.deepEqual(p.members.n, [null]);
+  assert.equal(p.types.a, before.types[0]);
+  assert.equal(p.types.n, null);
+  assert.deepEqual(p.relations, [before.relations[0], null]);
+  assert.deepEqual(p.removedRelations, [before.relations[1], before.relations[2]]);
+  const d = diffClass(before, after);
+  assert.deepEqual(p.relations.map((r) => r === null), d.relations.slice(0, 2).map((c) => c === 'added'));
+  assert.deepEqual(d.relations.slice(2), ['removed', 'removed']);
+  assert.equal(d.members.n[0], null, 'the added type carries the change');
+  assert.equal(d.members.a.filter((c) => c === 'added').length, 1, 'the one unpaired member is added');
+  const none = pairClass(null, after);
+  assert.equal(none.types.a, null);
+  assert.deepEqual(none.members.a, [null, null, null, null]);
+  assert.deepEqual(none.relations, [null, null]);
 });
