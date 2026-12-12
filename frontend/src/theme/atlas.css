@@ -27,7 +27,8 @@
 
     /* Per change a transition makes (CHANGE_KINDS, src/model/schema.js). */
     --atlas-change-added: color-mix(in oklab, var(--success) 88%, var(--foreground));
-    --atlas-change-changed: var(--primary);
+    /* Edited is blue: apart from the amber drift status `changed` and from primary, in both themes. */
+    --atlas-change-changed: var(--info);
     --atlas-change-removed: var(--muted-foreground);
 
     --atlas-edge: color-mix(in oklab, var(--muted-foreground) 70%, var(--background));

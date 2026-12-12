@@ -42,6 +42,7 @@ describe('MapView in transition mode', () => {
     const ghost = document.querySelector<HTMLElement>('.atlas-node[data-atlas-el="cache"]')!;
     expect(ghost.textContent).toContain('Cache');
     expect(ghost.querySelector('.atlas-change-tag')?.textContent).toBe('removed');
+    expect(document.querySelector('.atlas-node[data-atlas-el="api"] .atlas-change-tag')?.textContent, 'the changed kind reads "edited"').toBe('edited');
     expect(document.querySelectorAll('.atlas-node:not([data-change])')).toHaveLength(1);
   });
 
@@ -50,6 +51,26 @@ describe('MapView in transition mode', () => {
     const side = sideOf(REPLY, undefined);
     const edges = (side.reply.view as MapDoc).edges!;
     expect(edges.map((e) => `${e.from}>${e.to}=${side.marks!.edge!(e)}`)).toEqual(['api>db=null', 'api>retry=added', 'api>cache=removed']);
+  });
+
+  // Invariant: edges sharing from|to|label each carry their own mark, not the first one's.
+  it('after: repeated edge keys are marked per edge', () => {
+    const ab = (technology: string) => ({ from: 'api', to: 'db', label: 'reads', technology });
+    const reply: ViewReply = { ...REPLY, view: { ...AFTER, edges: [ab('grpc')] }, transition: { ...REPLY.transition!, before: { ...REPLY.transition!.before!, view: { ...BEFORE, edges: [ab('http'), ab('grpc')] } } } };
+    const side = sideOf(reply, undefined);
+    const edges = (side.reply.view as MapDoc).edges!;
+    expect(edges.map((e) => `${e.technology}=${side.marks!.edge!(e)}`)).toEqual(['grpc=null', 'http=removed']);
+  });
+
+  // Invariant: only an added view is diffed against nothing; a changed view whose base could not be read (before null)
+  // draws its after picture unmarked rather than calling every node new.
+  it('after: a missing before marks all for an added view, nothing for a changed one', () => {
+    const added = sideOf({ ...REPLY, transition: { ...REPLY.transition!, change: 'added', before: null } }, undefined);
+    expect(Object.values(added.marks!.elements)).toEqual(['added', 'added', 'added']);
+    const unreadable = sideOf({ ...REPLY, transition: { ...REPLY.transition!, change: 'changed', before: null } }, undefined);
+    expect(unreadable.marks).toBeNull();
+    expect(unreadable.reply.view).toBe(AFTER);
+    expect(unreadable.change).toBe('changed');
   });
 
   // Invariant: the before side carries no marks at all.

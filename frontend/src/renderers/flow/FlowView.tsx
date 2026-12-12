@@ -1,13 +1,14 @@
 // Flow views: a sequence diagram (lifelines and numbered arrows) or swimlanes (one lane per participant, one card per
 // step). Lines are SVG; nodes, labels and links are HTML in the shared look.
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ChangeTag } from '@/components/ChangeChip';
 import { NodeBox } from '@/components/NodeBox';
 import { ZoomStage } from '@/components/ZoomStage';
 import { loadFonts, textMeasurer } from '@/lib/measureText';
 import { formatAnchor } from '@shared/model/anchorString.js';
-import type { AnchorStatus, FlowDoc, Step } from '@/lib/types';
+import type { AnchorStatus, Change, FlowDoc, Step } from '@/lib/types';
 import { str } from '@/lib/utils';
+import { CHANGES } from '@/theme/change';
 import { isStale, STATUS_INFO } from '@/theme/status';
 import { useReportRender } from '../renderState';
 import type { RendererProps } from '../types';
@@ -71,20 +72,27 @@ function LaneFragmentLabels({ f }: { f: LaneFragment }) {
   );
 }
 
-function Markers() {
+/** The arrowheads: plain, and with `marked` (transition mode) one per change kind, in that change's colour. */
+function Markers({ marked }: { marked: boolean }) {
+  const heads = [{ suffix: '', ink: LINE }, ...(marked ? CHANGES.map((c) => ({ suffix: `-${c}`, ink: `var(--atlas-change-${c})` })) : [])];
   return (
     <defs>
-      <marker id="atlas-arrow-filled" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
-        <path d="M0 0.5 L10 5 L0 9.5 Z" style={{ fill: LINE }} />
-      </marker>
-      <marker id="atlas-arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
-        <path d="M1 1 L9 5 L1 9" fill="none" style={{ stroke: LINE }} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      </marker>
+      {heads.map(({ suffix, ink }) => (
+        <Fragment key={suffix}>
+          <marker id={`atlas-arrow-filled${suffix}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+            <path d="M0 0.5 L10 5 L0 9.5 Z" style={{ fill: ink }} />
+          </marker>
+          <marker id={`atlas-arrow-open${suffix}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+            <path d="M1 1 L9 5 L1 9" fill="none" style={{ stroke: ink }} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          </marker>
+        </Fragment>
+      ))}
     </defs>
   );
 }
 
-const marker = (s: Step) => `url(#atlas-arrow-${(s.kind ?? 'sync') === 'sync' ? 'filled' : 'open'})`;
+const head = (filled: boolean, change: Change | null | undefined) => `url(#atlas-arrow-${filled ? 'filled' : 'open'}${change ? `-${change}` : ''})`;
+const marker = (s: Step, change: Change | null | undefined) => head((s.kind ?? 'sync') === 'sync', change);
 const dash = (s: Step) => (s.kind === 'reply' ? '5 4' : undefined);
 
 /** A step's label: plain text, or a code link with a stale badge when the step is anchored. */
@@ -154,7 +162,7 @@ function Sequence({ layout, stepAnchors, ...props }: { layout: SequenceLayout; s
   return (
     <>
       <svg className="absolute inset-0 overflow-visible" width={layout.width} height={layout.height} aria-hidden>
-        <Markers />
+        <Markers marked={!!props.marks} />
         <FragmentFrames boxes={layout.fragments} dividers={(f) => (f as SeqFragment).elses.map((e) => ({ at: e.at, x1: f.x, x2: f.x + f.w, y1: e.y, y2: e.y }))} />
         {layout.columns.map((c) => (
           <line key={c.ref} data-change={props.marks?.elements[c.ref] ?? undefined} x1={c.x} x2={c.x} y1={layout.lifeTop} y2={footers ? layout.lifeBottom + SEQ.FOOT_GAP : layout.lifeBottom} style={{ stroke: LIFE }} strokeWidth="1.25" strokeDasharray="4 4" />
@@ -164,9 +172,9 @@ function Sequence({ layout, stepAnchors, ...props }: { layout: SequenceLayout; s
           return (
             <g key={s.index} className="atlas-flow-arrow" data-change={props.marks?.steps?.[s.index] ?? undefined}>
               {s.self ? (
-                <path d={`M${s.x1 + 9} ${s.y} H${s.x1 + SEQ.SELF_W} V${s.y + s.selfH} H${s.x1 + 3}`} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.step)} markerEnd={marker(s.step)} strokeLinejoin="round" />
+                <path d={`M${s.x1 + 9} ${s.y} H${s.x1 + SEQ.SELF_W} V${s.y + s.selfH} H${s.x1 + 3}`} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.step)} markerEnd={marker(s.step, props.marks?.steps?.[s.index])} strokeLinejoin="round" />
               ) : (
-                <line x1={s.x1 + dir * 9} y1={s.y} x2={s.x2 - dir * 2} y2={s.y} style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.step)} markerEnd={marker(s.step)} />
+                <line x1={s.x1 + dir * 9} y1={s.y} x2={s.x2 - dir * 2} y2={s.y} style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.step)} markerEnd={marker(s.step, props.marks?.steps?.[s.index])} />
               )}
               <circle cx={s.x1} cy={s.y} r="9" style={{ fill: 'var(--primary)' }} />
               <text x={s.x1} y={s.y} dy="0.35em" textAnchor="middle" style={{ fill: 'var(--primary-foreground)', font: '700 10px var(--atlas-font)' }}>{s.index + 1}</text>
@@ -206,11 +214,12 @@ function Swimlanes({ layout, stepAnchors, ...props }: { layout: SwimlaneLayout; 
         </div>
       ))}
       <svg className="absolute inset-0 overflow-visible" width={layout.width} height={layout.height} aria-hidden>
-        <Markers />
+        <Markers marked={!!props.marks} />
         <FragmentFrames boxes={layout.fragments} dividers={(f) => (f as LaneFragment).elses.map((e) => ({ at: e.at, x1: e.x, x2: e.x, y1: f.y, y2: f.y + f.h }))} />
-        {layout.connectors.map((c) => (
-          <polyline key={c.from} data-change={(props.marks?.steps?.[c.to] === 'removed' || props.marks?.steps?.[c.from] === 'removed' ? 'removed' : props.marks?.steps?.[c.to] === 'added' ? 'added' : undefined)} points={c.points.map((p) => p.join(',')).join(' ')} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeLinejoin="round" markerEnd="url(#atlas-arrow-filled)" />
-        ))}
+        {layout.connectors.map((c) => {
+          const change = props.marks?.steps?.[c.to] === 'removed' || props.marks?.steps?.[c.from] === 'removed' ? 'removed' : props.marks?.steps?.[c.to] === 'added' ? 'added' : undefined;
+          return <polyline key={c.from} data-change={change} points={c.points.map((p) => p.join(',')).join(' ')} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeLinejoin="round" markerEnd={head(true, change)} />;
+        })}
       </svg>
       {layout.cards.map((c) => {
         const kind = props.docs.get(c.step.from)?.kind;

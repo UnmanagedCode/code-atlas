@@ -5,6 +5,7 @@ import type { AtlasReply, CheckReply, MapDoc, ViewReply } from '@/lib/types';
 import type { RendererProps } from '@/renderers/types';
 import { AtlasStore } from '@/state/atlasStore';
 import { SHOP, SHOP_CHECK, SHOP_MAP_VIEW } from '@/test/fixtures';
+import { LegendContent } from '@/components/Legend';
 import { App } from '../App';
 
 // The map renderer is stubbed to show what it was given: its nodes, and the marks per node.
@@ -20,9 +21,10 @@ const CHANGED: ViewReply = {
   ...SHOP_MAP_VIEW, view: AFTER_MAP, elements: [...SHOP_MAP_VIEW.elements, { id: 'retry', kind: 'queue', name: 'Retry queue' }],
   transition: { id: T, change: 'changed', elements: { retry: 'added' }, before: { view: SHOP_MAP_VIEW.view, source: null, elements: SHOP_MAP_VIEW.elements, status: SHOP_MAP_VIEW.status } },
 };
-const SUMMARY = { id: T, title: 'Retry failed payments', description: 'Failed charges go to a queue.', changes: { elements: { added: 1, changed: 0, removed: 0 }, views: { added: 1, changed: 1, removed: 0 } }, conflicts: 0, valid: true };
+const SUMMARY = { id: T, title: 'Retry failed payments', description: 'Failed charges go to a queue.', changes: { elements: { added: 1, changed: 0, removed: 0 }, views: { added: 1, changed: 1, removed: 1 } }, conflicts: 0, valid: true };
 const BASE: AtlasReply = { ...SHOP, transitions: [SUMMARY] };
-const AFTER_READ: AtlasReply = { ...BASE, views: [...SHOP.views, { id: 'retries', title: 'Retries', tier: 'schema', type: 'map' }], transition: { ...SUMMARY, links: null, entries: { elements: [{ id: 'retry', change: 'added' }], views: [{ id: 'map', change: 'changed' }, { id: 'retries', change: 'added' }] }, problems: [] } };
+// The transition edits `map`, adds `retries` and removes `flow` (Checkout), which the after read therefore lacks.
+const AFTER_READ: AtlasReply = { ...BASE, views: [...SHOP.views.filter((v) => v.id !== 'flow'), { id: 'retries', title: 'Retries', tier: 'schema', type: 'map' }], transition: { ...SUMMARY, links: null, entries: { elements: [{ id: 'retry', change: 'added' }], views: [{ id: 'map', change: 'changed' }, { id: 'retries', change: 'added' }, { id: 'flow', change: 'removed' }] }, problems: [] } };
 const CONFORMANCE: CheckReply = {
   ...SHOP_CHECK,
   transition: { id: T, counts: { resolved: 2, pending: 1, diverged: 0, unknown: 0 }, anchors: [{ ref: 'src/retry.js#Retry.run', owner: { element: 'retry' }, status: 'planned', verdict: 'pending', reason: 'no file src/retry.js' }], conflicts: [], notices: [] },
@@ -53,7 +55,7 @@ describe('ViewPage in transition mode', () => {
     history.replaceState(null, '', `/?project=shop&view=map&transition=${T}`);
     render(<App store={new AtlasStore()} />);
     await waitFor(() => expect(drawn()).toEqual(['api', 'db', 'retry:added', 'queue:removed']));
-    expect(screen.getByText('Changed')).toBeTruthy();
+    expect(screen.getByText('Edited in this transition'), 'the changed kind is shown as edited').toBeTruthy();
     const picture = screen.getByRole('radiogroup', { name: 'Picture' });
     await user.click(within(picture).getByRole('radio', { name: 'Before' }));
     expect(location.search).toBe(`?project=shop&view=map&transition=${T}&side=before`);
@@ -86,7 +88,8 @@ describe('ViewPage in transition mode', () => {
     render(<App store={new AtlasStore()} />);
     const bar = await screen.findByRole('region', { name: 'Transition' });
     await waitFor(() => expect(within(bar).getByTitle(/^Retry failed payments: /)).toBeTruthy());
-    expect(within(bar).getByLabelText('views: 1 added, 1 changed')).toBeTruthy();
+    expect(within(bar).getByLabelText(/^views: /).getAttribute('aria-label')!.replace('views: ', '').split(', ').sort()).toEqual(['1 added', '1 edited', '1 removed']);
+    expect(within(bar).getByTitle('1 edited view')).toBeTruthy();
     await waitFor(() => expect(within(bar).getByLabelText('conformance: 2 resolved, 1 pending, 0 diverged')).toBeTruthy());
     await user.click(within(bar).getByRole('button', { name: 'Exit' }));
     expect(location.search).toBe('?project=shop&view=map');
@@ -110,5 +113,24 @@ describe('ViewPage in transition mode', () => {
     await user.click(screen.getByRole('tab', { name: /Views/ }));
     const views = screen.getByRole('navigation', { name: 'Views' });
     expect(within(views).getByRole('button', { name: /Retries/ }).textContent).toContain('new');
+  });
+
+  // Invariant: in transition mode the Views list also shows each view the transition removes (absent from the after
+  // read), titled from the base read and tagged removed.
+  it('the Views list shows a removed view with its removed tag', async () => {
+    history.replaceState(null, '', `/?project=shop&view=map&transition=${T}`);
+    render(<App store={new AtlasStore()} />);
+    const views = await screen.findByRole('navigation', { name: 'Views' });
+    const gone = await within(views).findByRole('button', { name: /Checkout/ });
+    expect(gone.querySelector('.atlas-change-tag')?.textContent).toBe('removed');
+    expect(within(views).getByRole('button', { name: /System map/ }).querySelector('.atlas-change-tag')?.textContent).toBe('edited');
+  });
+
+  // Invariant: the Legend explains each change kind with the label the marks show: the changed kind as edited.
+  it('the Legend names the change kinds new, edited and removed', () => {
+    render(<LegendContent transition />);
+    const tags = [...document.querySelectorAll<HTMLElement>('.atlas-change-tag')].map((t) => `${t.dataset.change}:${t.textContent}`);
+    expect(tags.sort()).toEqual(['added:new', 'changed:edited', 'removed:removed']);
+    expect(screen.getByText('Edited by the transition')).toBeTruthy();
   });
 });

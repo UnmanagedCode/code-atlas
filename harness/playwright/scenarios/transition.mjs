@@ -16,6 +16,33 @@ const T = `transition=${TRANSITION.id}`;
 
 const metric = (step, m) => console.log(`  metrics ${step} ${JSON.stringify(m)}`);
 
+/**
+ * The computed stroke and stroke width of one map edge path per change (and one unchanged, `plain`), beside the token it
+ * should be drawn in, resolved by a probe path in the same stage; and the edited and changed-status colours.
+ */
+async function edgeStrokes(frame) {
+  return frame.evaluate(() => {
+    const stage = document.querySelector('.atlas-view-stage .atlas-map');
+    const probe = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.append(probe);
+    stage.append(svg);
+    const resolve = (token) => { probe.style.stroke = `var(${token})`; return getComputedStyle(probe).stroke; };
+    const read = (sel, token) => {
+      const path = stage.querySelector(sel);
+      if (!path) return null;
+      const cs = getComputedStyle(path);
+      return { stroke: cs.stroke, width: cs.strokeWidth, token: resolve(token) };
+    };
+    const out = Object.fromEntries(['added', 'changed', 'removed'].map((c) => [c, read(`.react-flow__edge-path[data-change="${c}"]`, `--atlas-change-${c}`)]));
+    out.plain = read('.react-flow__edge:not(.is-active) .react-flow__edge-path:not([data-change])', '--atlas-edge');
+    out.edited = resolve('--atlas-change-changed');
+    out.status = resolve('--atlas-status-changed');
+    svg.remove();
+    return out;
+  });
+}
+
 /** Each node's change tag against its node, the other nodes, every status badge and every edge label. */
 function tagMetrics(frame) {
   return frame.evaluate(() => {
@@ -106,8 +133,19 @@ export default async function transition(ctx) {
       check(await app().locator(`.atlas-view-stage .atlas-node[data-atlas-el="${id}"][data-change="${change}"]`).count() === 1, `${tag} map: ${id} is marked ${change}`);
     }
     for (const change of ['added', 'changed', 'removed']) {
-      check(await app().locator(`.atlas-view-stage path[data-change="${change}"]`).count() >= 1, `${tag} map: an edge is drawn ${change}`);
+      // React Flow draws edge paths once it has measured the nodes, which can trail the stage's ready report.
+      const drawn = await app().locator(`.atlas-view-stage path[data-change="${change}"]`).first().waitFor({ state: 'attached', timeout: 5000 }).then(() => true, () => false);
+      check(drawn, `${tag} map: an edge is drawn ${change}`);
     }
+    const strokes = await edgeStrokes(app());
+    metric(`${tag} edge strokes`, strokes);
+    for (const [change, width] of [['added', '2px'], ['changed', '2px'], ['removed', '1.5px']]) {
+      const e = strokes[change];
+      check(e && e.stroke === e.token, `${tag} map: a ${change} edge's computed stroke is --atlas-change-${change} (${e?.stroke} vs ${e?.token})`);
+      check(e && e.width === width, `${tag} map: a ${change} edge's computed stroke width is ${width} (${e?.width})`);
+    }
+    check(strokes.plain && strokes.plain.stroke === strokes.plain.token && strokes.plain.width === '1.5px', `${tag} map: an unchanged edge is --atlas-edge at 1.5px (${JSON.stringify(strokes.plain)})`);
+    check(strokes.edited !== strokes.status, `${tag} map: the edited colour differs from the changed status colour (${strokes.edited} / ${strokes.status})`);
     const bar = await barMetrics(app());
     metric(`${tag} bar`, bar);
     check(bar && bar.overflow <= 0, `${tag} bar: no horizontal overflow (${bar?.overflow}px)`);
@@ -159,16 +197,22 @@ export default async function transition(ctx) {
   await shot('sketch-before');
   check(sketchAfter.includes('Retrying') && !sketchBefore.includes('Retrying'), 'sketch: the after side draws the new state, the before side does not');
 
-  const canvasText = async () => {
-    await page.waitForFunction(() => document.querySelector('iframe'));
-    await page.waitForTimeout(400);
-    return (await ctx.canvas()?.evaluate(() => document.body.innerText)) ?? '';
+  // The canvas frame of the side asked for, once its document has a body with text (it may still be loading).
+  const canvasText = async (side) => {
+    const sideOk = (url) => url.includes('/canvas?') && url.includes('side=before') === (side === 'before');
+    for (let i = 0; i < 100; i++) {
+      const frame = page.frames().find((f) => sideOk(f.url()));
+      const text = await frame?.evaluate(() => document.body?.innerText ?? '').catch(() => '');
+      if (text) return text;
+      await page.waitForTimeout(100);
+    }
+    return '';
   };
   await ctx.open(`?project=shop&view=release-board&${T}`);
-  const canvasAfter = await canvasText();
+  const canvasAfter = await canvasText('after');
   await shot('canvas-after');
   await ctx.open(`?project=shop&view=release-board&${T}&side=before`);
-  const canvasBefore = await canvasText();
+  const canvasBefore = await canvasText('before');
   await shot('canvas-before');
   check(canvasAfter.includes('Retry queue') && !canvasBefore.includes('Retry queue'), 'canvas: the after side shows the retry queue card, the before side does not');
 

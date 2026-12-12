@@ -5,13 +5,14 @@ import { CHANGE_INFO, CHANGES } from '@/theme/change';
 
 const SIGN: Record<Change, string> = { added: '+', changed: '~', removed: '−' };
 
-/** One chip per non-zero change kind of `counts`, labelled for assistive tech (`what`: "elements", "views"). */
+/** One chip per non-zero change kind of `counts`, labelled for assistive tech and titled (`what`: "elements", "views"). */
 export function ChangeCounts({ counts, what, className }: { counts: ChangeCounts; what: string; className?: string }) {
   const shown = CHANGES.filter((c) => counts[c] > 0);
   if (!shown.length) return null;
+  const one = what.replace(/s$/, '');
   return (
-    <span className={cn('inline-flex items-center gap-1', className)} aria-label={`${what}: ${shown.map((c) => `${counts[c]} ${c}`).join(', ')}`}>
-      {shown.map((c) => <span key={c} className="atlas-change-chip" data-change={c} aria-hidden>{SIGN[c]}{counts[c]}</span>)}
+    <span className={cn('inline-flex items-center gap-1', className)} aria-label={`${what}: ${shown.map((c) => `${counts[c]} ${CHANGE_INFO[c].label}`).join(', ')}`}>
+      {shown.map((c) => <span key={c} className="atlas-change-chip" data-change={c} title={`${counts[c]} ${CHANGE_INFO[c].label} ${counts[c] === 1 ? one : what}`} aria-hidden>{SIGN[c]}{counts[c]}</span>)}
     </span>
   );
 }

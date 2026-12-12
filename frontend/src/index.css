@@ -69,8 +69,10 @@
   /* React Flow, restyled to the atlas look. */
   .atlas-map .react-flow__node { cursor: default; }
   .atlas-map .react-flow__handle { opacity: 0; pointer-events: none; width: 1px; height: 1px; min-width: 0; min-height: 0; border: 0; }
-  .atlas-map .react-flow__edge-path { stroke: var(--atlas-edge); stroke-width: 1.5; }
-  .atlas-map .react-flow__edge.is-active .react-flow__edge-path { stroke: var(--primary); stroke-width: 2; }
+  /* xyflow's own rule (@layer xyflow, declared after this layer) sets the path's stroke from these variables, so
+     setting them, not stroke, is what takes effect. */
+  .atlas-map .react-flow__edge-path { --xy-edge-stroke: var(--atlas-edge); --xy-edge-stroke-width: 1.5; }
+  .atlas-map .react-flow__edge.is-active .react-flow__edge-path { --xy-edge-stroke: var(--primary); --xy-edge-stroke-width: 2; }
   .atlas-map .react-flow__attribution { display: none; }
   .atlas-map .atlas-node--fixed { --atlas-tile: 32px; width: 224px; max-width: none; height: 60px; padding-left: calc(var(--atlas-tile-left) + var(--atlas-tile) + 11px); }
   .atlas-map .atlas-node--fixed[data-kind='store'] { height: 80px; }
@@ -80,8 +82,8 @@
   /* Line heights are the ones toElkGraph reserves (LABEL_LINE_H, TECH_LINE_H), so a pill is never taller than its ELK box. */
   .atlas-map .atlas-edge { font-size: 12px; line-height: 16px; max-width: 220px; }
   /* Transition marks on map edges and flow steps (the shared rules are in theme/atlas.css). */
-  .atlas-map .react-flow__edge-path[data-change='added'], .atlas-map .react-flow__edge-path[data-change='changed'] { stroke: var(--atlas-change); stroke-width: 2; }
-  .atlas-map .react-flow__edge-path[data-change='removed'] { stroke: var(--atlas-change-removed); stroke-dasharray: 6 4; opacity: 0.45; }
+  .atlas-map .react-flow__edge-path[data-change='added'], .atlas-map .react-flow__edge-path[data-change='changed'] { --xy-edge-stroke: var(--atlas-change); --xy-edge-stroke-width: 2; }
+  .atlas-map .react-flow__edge-path[data-change='removed'] { --xy-edge-stroke: var(--atlas-change-removed); --xy-edge-stroke-width: 1.5; stroke-dasharray: 6 4; opacity: 0.45; }
   .atlas-flow-arrow[data-change='added'] :is(line, path), .atlas-flow-arrow[data-change='changed'] :is(line, path) { stroke: var(--atlas-change) !important; }
   .atlas-flow-arrow[data-change='removed'] { opacity: 0.45; }
   .atlas-flow-arrow[data-change='removed'] :is(line, path) { stroke-dasharray: 5 4; }

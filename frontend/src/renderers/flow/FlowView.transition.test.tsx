@@ -29,7 +29,7 @@ function props(reply: ViewReply, marks: RendererProps['marks'], style: 'sequence
   const r = { ...reply, view: { ...(reply.view as FlowDoc), style } };
   return { reply: r, ctx: viewContext(r), docs: new Map(r.elements.map((e) => [e.id, e])), selected: undefined, focus: false, focusAvailable: true, onFocusChange: vi.fn(), onActivate: vi.fn(), drillTitle: () => null, onRenderState: vi.fn(), chrome: false, marks };
 }
-const steps = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((n) => `${n.textContent?.replace(/^\d*(new|changed|removed)?/, '')}:${n.dataset.change ?? '-'}`);
+const steps = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((n) => `${n.textContent?.replace(/^\d*(new|edited|removed)?/, '')}:${n.dataset.change ?? '-'}`);
 
 describe('FlowView in transition mode', () => {
   for (const style of ['sequence', 'swimlane'] as const) {
@@ -44,6 +44,22 @@ describe('FlowView in transition mode', () => {
       expect(parts).toEqual({ db: 'removed', retry: 'added' });
     });
   }
+
+  // Invariant: a marked arrow ends in its change's arrowhead (a marker of that change that exists in the drawing), an
+  // unmarked one in the plain arrowhead, in both styles.
+  it('marked arrows and connectors end in their change\'s arrowhead', () => {
+    const side = sideOf(REPLY, undefined);
+    const heads = () => [...document.querySelectorAll<SVGElement>('[marker-end]')].map((el) => {
+      const id = el.getAttribute('marker-end')!.replace(/^url\(#(.*)\)$/, '$1');
+      expect(document.getElementById(id), `marker ${id} exists`).toBeTruthy();
+      return `${el.closest('[data-change]')?.getAttribute('data-change') ?? '-'}>${id}`;
+    });
+    const { unmount } = render(<FlowView {...props(side.reply, side.marks!, 'sequence')} />);
+    expect(heads()).toEqual(['->atlas-arrow-filled', 'removed>atlas-arrow-filled-removed', 'added>atlas-arrow-filled-added', '->atlas-arrow-open']);
+    unmount();
+    render(<FlowView {...props(side.reply, side.marks!, 'swimlane')} />);
+    expect(heads()).toEqual(['removed>atlas-arrow-filled-removed', 'removed>atlas-arrow-filled-removed', '->atlas-arrow-filled']);
+  });
 
   // Invariant: a step's anchor status is found through afterIndex: the planned anchor of after step 1 lands on the merged step 2.
   it('step anchors follow afterIndex, and the fragment spans the ghost inside it', () => {

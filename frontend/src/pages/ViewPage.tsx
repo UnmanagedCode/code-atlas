@@ -81,6 +81,8 @@ export function sideOf(reply: ViewReply, side: 'before' | undefined): Side {
   if (t.change === 'removed') return { reply, marks: null, change: t.change, absent: 'removed' };
   const doc = reply.view;
   const before = t.before?.view ?? null;
+  // Only an added view is diffed against nothing; any other without a readable before is drawn unmarked.
+  if (!before && t.change !== 'added') return { reply, marks: null, change: t.change, absent: null };
   if (doc?.tier !== 'schema' || (doc.type !== 'map' && doc.type !== 'flow') || (before && (before.tier !== 'schema' || before.type !== doc.type))) {
     return { reply, marks: null, change: t.change, absent: null };
   }
@@ -89,9 +91,9 @@ export function sideOf(reply: ViewReply, side: 'before' | undefined): Side {
   const elements = [...reply.elements, ...(t.before?.elements ?? []).filter((e) => !have.has(e.id))];
   if (doc.type === 'map') {
     const d = diffMap(before as MapDoc | null, doc, t.elements);
-    const byKey = new Map<string, Change | null>();
-    (d.doc.edges as MapDoc['edges'] ?? []).forEach((e, i) => { const k = `${e.from}|${e.to}|${e.label ?? ''}`; if (!byKey.has(k)) byKey.set(k, d.edges[i] as Change | null); });
-    return { reply: { ...reply, view: d.doc as MapDoc, elements }, marks: { elements: d.nodes as Record<string, Change | null>, edge: (e) => byKey.get(`${e.from}|${e.to}|${e.label ?? ''}`) ?? null }, change: t.change, absent: null };
+    // By edge object: the renderer passes back `doc.edges`' own items, and edges may share from|to|label.
+    const byEdge = new Map<object, Change | null>(((d.doc.edges as MapDoc['edges']) ?? []).map((e, i) => [e, d.edges[i] as Change | null]));
+    return { reply: { ...reply, view: d.doc as MapDoc, elements }, marks: { elements: d.nodes as Record<string, Change | null>, edge: (e) => byEdge.get(e) ?? null }, change: t.change, absent: null };
   }
   const d = diffFlow(before as FlowDoc | null, doc, t.elements);
   return { reply: { ...reply, view: d.doc as FlowDoc, elements }, marks: { elements: d.participants as Record<string, Change | null>, steps: d.steps as (Change | null)[], afterIndex: d.afterIndex }, change: t.change, absent: null };
