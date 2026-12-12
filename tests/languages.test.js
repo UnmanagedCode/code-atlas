@@ -8,7 +8,7 @@ import { languageOf, queryFor } from '../src/anchors/parser.js';
 
 const grammarsOf = (entry) => entry.grammars.map((g) => GRAMMARS[g.name]);
 const DEFINITION_CAPTURES = /^(?:definition|prototype)\.(.+)$|^(?:scope\.(?:type|trait-impl)|name|owner|_.*)$/;
-const FACT_CAPTURES = /^(?:of|supertype(?:\.(?:extends|implements|embeds|mixes-in))?|visibility(?:\.(?:section|named|target))?|call|new|callee|receiver|import(?:\.source)?|namespace(?:\.statement|\.name)?|_.*)$/;
+const FACT_CAPTURES = /^(?:of|supertype(?:\.(?:extends|implements|embeds|mixes-in))?|visibility(?:\.(?:section|named|target))?|call|new|callee|member\.(?:method|property|name)|receiver|import(?:\.source)?|namespace(?:\.statement|\.name)?|_.*)$/;
 
 test('every extension maps to exactly one grammar, in lower case', () => {
   const seen = new Map();

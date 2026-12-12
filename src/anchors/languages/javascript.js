@@ -27,6 +27,11 @@ const TS_FACTS = String.raw`
 (_ (class_heritage (implements_clause (_) @supertype.implements))) @of
 (interface_declaration (extends_type_clause (_) @supertype.extends)) @of
 (_ (accessibility_modifier) @visibility) @of
+
+; Members that are not definitions (no anchor targets them): interface members and the overload signatures of a class.
+(method_signature name: (_) @member.name) @member.method
+(abstract_method_signature name: (_) @member.name) @member.method
+(property_signature name: (_) @member.name) @member.property
 `;
 
 /** @type {import("../languages.js").LanguageEntry} */

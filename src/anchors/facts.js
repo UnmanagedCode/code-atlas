@@ -33,6 +33,8 @@ function bucket(map, key) {
   return list;
 }
 const dotted = (s) => s.replace(/^(::|\\)/, '').replace(/::|\\/g, '.');
+/** An import source as written, without its quotes; `<…>` goes only when it delimits the whole source (`#include <x>`), never a generic's arguments. */
+const unwrapSource = (s) => s.replace(/^(['"`])(.*)\1$/s, '$2').replace(/^<([^<>]*)>$/, '$1').replace(/^['"`]|['"`]$/g, '');
 const FIELD_LIKE = new Set(['field', 'constant', 'variable', 'property', 'event']);
 
 /**
@@ -59,7 +61,6 @@ const factsQueryOf = (entry, name) => (typeof entry.facts === 'string' ? entry.f
 function factsOf(tree, grammar) {
   const entry = FAMILIES[grammar.family];
   const { defs, scopes } = walkDefinitions(tree, grammar.family);
-  const live = defs.filter((d) => !d.hidden);
   const root = tree.rootNode;
   const rootText = root.text;
   const base = root.startIndex;
@@ -70,7 +71,7 @@ function factsOf(tree, grammar) {
   const has = (n) => names.has(n);
 
   const recsByNode = new Map();
-  for (const d of live) bucket(recsByNode, d.node.id).push(d);
+  for (const d of defs) bucket(recsByNode, d.node.id).push(d);
   const scopeByNode = new Map(scopes.map((s) => [s.node.id, s]));
 
   // What the facts query captured, keyed by the `@of` node.
@@ -82,6 +83,7 @@ function factsOf(tree, grammar) {
   const imports = [];
   const nsBlocks = [];
   const nsStatements = [];
+  const memberNodes = [];
   if (query) {
     const seen = new Set();
     for (const m of query.matches(tree.rootNode)) {
@@ -99,6 +101,13 @@ function factsOf(tree, grammar) {
             bucket(supertypesOf, of.id).push({ node: n, relation });
           }
         }
+      }
+      for (const key of Object.keys(cap)) {
+        if (!key.startsWith('member.') || key === 'member.name' || !cap['member.name']) continue;
+        const id = `m:${cap[key][0].id}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        memberNodes.push({ node: cap[key][0], kind: key.slice('member.'.length), nameNode: cap['member.name'][0] });
       }
       if (of && cap.visibility) bucket(visibilityOf, of.id).push(...cap.visibility);
       if (cap['visibility.section']) sections.push(...cap['visibility.section']);
@@ -134,7 +143,7 @@ function factsOf(tree, grammar) {
   };
 
   // Type symbols, then who owns what.
-  const typeDefs = live.filter((d) => TYPE_KINDS.includes(d.kind));
+  const typeDefs = defs.filter((d) => TYPE_KINDS.includes(d.kind));
   const typeSymbols = new Set(typeDefs.map((d) => d.qname));
   for (const s of scopes) typeSymbols.add(s.qname);
   const ownerOf = (d) => {
@@ -165,7 +174,7 @@ function factsOf(tree, grammar) {
     out += slice(at, b);
     let sig = collapse(out);
     if (entry.signatureStrip) sig = sig.replace(new RegExp(`(?:${entry.signatureStrip})$`), '');
-    return cut(collapse(sig.replace(/\s*(?:=>|[{:;=])$/, '')), SIGNATURE_MAX_CHARS);
+    return cut(collapse(sig.replace(/\s*(?:=>|[{:;=,])$/, '')), SIGNATURE_MAX_CHARS);
   };
 
   const pairs = (list) => (list ?? []).map(([re, v]) => [new RegExp(re), v]);
@@ -183,8 +192,7 @@ function factsOf(tree, grammar) {
     };
     for (const { at, target } of named) {
       const vis = firstMatch(sectionRe, at.text);
-      const owner = enclosingType(at);
-      if (vis && owner) namedVis.set(`${owner.qname}|${target.text.replace(/^:/, '')}`, vis);
+      if (vis) namedVis.set(`${enclosingType(at)?.qname ?? ''}|${target.text.replace(/^:/, '')}`, vis);
     }
   }
   const visibility = (d, owner) => {
@@ -194,10 +202,10 @@ function factsOf(tree, grammar) {
       if (v) return v;
     }
     const name = d.qname.slice(d.qname.lastIndexOf('.') + 1);
-    if (owner && namedVis.has(`${owner}|${name}`)) return namedVis.get(`${owner}|${name}`);
-    if (d.container) {
+    if (namedVis.has(`${owner ?? ''}|${name}`)) return namedVis.get(`${owner ?? ''}|${name}`);
+    {
       let n = d.node;
-      while (n && n.id !== d.container.node.id) {
+      while (n && n.id !== d.container?.node.id) {
         const here = sectionVis.filter((s) => n.parent && s.parent.id === n.parent.id && s.node.startIndex < n.startIndex);
         if (here.length) return here[here.length - 1].vis;
         n = n.parent;
@@ -213,7 +221,7 @@ function factsOf(tree, grammar) {
   const callsByRec = new Map();
   for (const c of calls) {
     let best = null;
-    for (const d of live) {
+    for (const d of defs) {
       if (d.node.startIndex <= c.node.startIndex && c.node.endIndex <= d.node.endIndex && (!best || d.node.endIndex - d.node.startIndex < best.node.endIndex - best.node.startIndex)) best = d;
     }
     if (!best || TYPE_KINDS.includes(best.kind) || FIELD_LIKE.has(best.kind)) continue;
@@ -244,8 +252,15 @@ function factsOf(tree, grammar) {
   }
   for (const s of scopes) addSupertypes(typeFact(s.qname, s.node), s.node);
 
+  // Members the facts query declares but the definitions rule does not: no anchor targets them, so they carry only a signature and a range.
+  const declared = memberNodes.flatMap((m) => {
+    let owner = null;
+    for (let n = m.node.parent; n && !owner; n = n.parent) { const r = recsByNode.get(n.id)?.[0]; if (r && TYPE_KINDS.includes(r.kind)) owner = r; }
+    if (!owner) return [];
+    return [{ qname: `${owner.qname}.${collapse(m.nameNode.text)}`, kind: m.kind, node: m.node, container: owner, startLine: m.node.startPosition.row + 1, endLine: m.node.endPosition.row + 1, qualifier: [owner.qname], viaOwner: false }];
+  });
   const declarations = [];
-  for (const d of live) {
+  for (const d of [...defs, ...declared].sort((a, b) => a.node.startIndex - b.node.startIndex)) {
     if (TYPE_KINDS.includes(d.kind)) continue;
     const owner = ownerOf(d);
     const name = d.qname.slice(d.qname.lastIndexOf('.') + 1);
@@ -259,6 +274,6 @@ function factsOf(tree, grammar) {
   return {
     language: grammar.family, approximate: false,
     types: [...typeFacts.values()], declarations,
-    imports: has('import') ? imports.sort((a, b) => a.node.startIndex - b.node.startIndex).map((i) => ({ source: i.source.text.replace(/^['"`<]|['"`>]$/g, '').replace(/^['"`<]|['"`>]$/g, ''), line: i.node.startPosition.row + 1 })) : null,
+    imports: has('import') ? imports.sort((a, b) => a.node.startIndex - b.node.startIndex).map((i) => ({ source: unwrapSource(i.source.text), line: i.node.startPosition.row + 1 })) : null,
   };
 }

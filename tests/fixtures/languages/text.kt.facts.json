@@ -79,7 +79,7 @@
   {
    "symbol": "Color",
    "name": "Color",
-   "kind": "class",
+   "kind": "enum",
    "declared": true,
    "namespace": null,
    "line": 27,

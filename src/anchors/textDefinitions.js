@@ -11,7 +11,8 @@ export const TEXT_KEYWORDS = {
   fun: 'function', func: 'function', fn: 'function', def: 'function', function: 'function', sub: 'function', proc: 'function',
   val: 'variable', var: 'variable', let: 'variable', const: 'variable', type: 'type-alias', typealias: 'type-alias',
 };
-// Keywords that routinely follow another keyword (`enum class`, `fun interface`): never taken for a name.
+// Keywords that routinely precede another keyword (`enum class`, `fun interface`): such a keyword is a modifier of the next
+// declaration, not a name, but only when a name follows it (`fun record(x: Int)` declares `record`).
 const KEYWORD_AS_NAME = ['class', 'interface', 'struct', 'object', 'enum', 'fun', 'func', 'fn', 'def', 'function', 'protocol', 'trait', 'record'];
 
 /**
@@ -19,7 +20,7 @@ const KEYWORD_AS_NAME = ['class', 'interface', 'struct', 'object', 'enum', 'fun'
  * a symbol segment, and the keyword stands alone (not after a word character, `.` or `$`).
  */
 export const TEXT_DECLARATION_RE = new RegExp(
-  `(?<![\\w$.])(${Object.keys(TEXT_KEYWORDS).join('|')})[ \\t]+(?:<[^\\n]*?>[ \\t]*)?(?:([A-Za-z_][\\w$]*)(?:<[^\\n]*?>)?\\.)?(?!(?:${KEYWORD_AS_NAME.join('|')})\\b)(${SYMBOL_SEGMENT_RE.source})`,
+  `(?<![\\w$.])(${Object.keys(TEXT_KEYWORDS).join('|')})[ \\t]+(?:<[^\\n]*?>[ \\t]*)?(?:([A-Za-z_][\\w$]*)(?:<[^\\n]*?>)?\\.)?(?!(?:${KEYWORD_AS_NAME.join('|')})\\b[ \\t]+[A-Za-z_])(${SYMBOL_SEGMENT_RE.source})`,
   'g',
 );
 
@@ -98,13 +99,14 @@ function extentEnd(masked, d) {
   for (let p = i + 1; p < n;) {
     let q = masked.indexOf('\n', p);
     if (q < 0) q = n;
+    // Comments are masked, so a blank or comment-only line is skipped: `first` is the first line with code.
     if (masked.slice(p, q).trim() !== '') {
       const open = p + (masked.slice(p, q).length - masked.slice(p, q).trimStart().length);
       if (first && masked[open] === '{') return braceEnd(masked, open);
       if (indentOf(masked, p) <= declIndent) break;
       end = trimEnd(masked, q, p);
+      first = false;
     }
-    first = false;
     p = q + 1;
   }
   return end;
@@ -141,8 +143,9 @@ export function scanText(text) {
       else if (c === ')' || c === ']') parens = Math.max(0, parens - 1);
     }
     if (parens > 0) continue;
-    const kind = TEXT_KEYWORDS[m[1]];
     const kwOffset = m.index;
+    // `enum class X` (Kotlin): the `class` that follows an `enum` modifier on the same line declares an enum.
+    const kind = TEXT_KEYWORDS[m[1]] === 'class' && /\benum[ \t]+$/.test(masked.slice(masked.lastIndexOf('\n', kwOffset - 1) + 1, kwOffset)) ? 'enum' : TEXT_KEYWORDS[m[1]];
     const nameEnd = m.index + m[0].length;
     let name = m[3];
     if (kind !== 'function') name = name.replace(/[?!=]$/, '');

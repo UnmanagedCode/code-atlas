@@ -13,7 +13,7 @@ const FACTS = String.raw`
 (class superclass: (superclass (_) @supertype.extends)) @of
 (_ body: (body_statement (call method: (identifier) @_m arguments: (argument_list (_) @supertype.mixes-in) (#any-of? @_m "include" "extend" "prepend")))) @of
 
-(body_statement (identifier) @visibility.section (#any-of? @visibility.section ${MODIFIERS}))
+([(body_statement (identifier) @visibility.section) (program (identifier) @visibility.section)] (#any-of? @visibility.section ${MODIFIERS}))
 (call method: (identifier) @visibility.named arguments: (argument_list (simple_symbol) @visibility.target) (#any-of? @visibility.named ${MODIFIERS}))
 (call method: (identifier) @visibility.named arguments: (argument_list (method name: (_) @visibility.target)) (#any-of? @visibility.named ${MODIFIERS}))
 

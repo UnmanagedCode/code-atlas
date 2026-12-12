@@ -35,7 +35,7 @@ export default {
   grammars: [{ name: 'java', wasm: 'java', extensions: ['.java'] }],
   comments: ['line_comment', 'block_comment'],
   strings: ['string_literal'],
-  opaque: ['object_creation_expression'],
+  opaque: ['object_creation_expression', 'enum_constant'],
   definitions: DEFINITIONS,
   facts: FACTS,
   visibility: {

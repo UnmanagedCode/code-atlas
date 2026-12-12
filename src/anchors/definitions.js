@@ -12,7 +12,6 @@ export const DEFINITION_KINDS = [
 ];
 /** The kinds that are types: their definitions own members. */
 export const TYPE_KINDS = ['class', 'interface', 'struct', 'enum', 'trait', 'protocol', 'record', 'union', 'module'];
-const TYPE_KIND_SET = new Set(TYPE_KINDS);
 
 const NAME_RE = /^#?[A-Za-z_$][\w$]*$/;
 const DOTTED_RE = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
@@ -81,7 +80,7 @@ function stripTypeArguments(text) {
 }
 
 /** The name segments of captured `text` under `entry`'s separators, or null when any is not a valid symbol segment. */
-export function nameSegments(text, entry) {
+function nameSegments(text, entry) {
   let t = stripTypeArguments(text);
   if (entry.nameStrip) t = t.replace(new RegExp(entry.nameStrip), '');
   let parts = [t.trim()];
@@ -170,7 +169,6 @@ export function walkDefinitions(tree, family) {
           const rec = { qname: nextChain.join('.'), startLine: b.startPosition.row + 1, endLine: b.endPosition.row + 1, startIndex: b.startIndex, endIndex: b.endIndex, text: b.text, kind: def.kind, node, nameNode: def.nameNode, container, qualifier: [], viaOwner: false, prototype: false };
           if (def.counts) defs.push(rec);
           nextContainer = rec; // a data local that does not count still contains what it holds
-          if (!def.counts) rec.hidden = true;
         }
       }
     } else {
@@ -207,7 +205,7 @@ export function walkDefinitions(tree, family) {
   // A prototype counts only when no definition of the same name exists in the file.
   const defined = new Set(defs.filter((d) => !d.prototype).map((d) => d.qname));
   const kept = defs.filter((d) => !d.prototype || !defined.has(d.qname));
-  return { defs: kept, scopes, isTypeKind: (k) => TYPE_KIND_SET.has(k) };
+  return { defs: kept, scopes };
 }
 
 /** Every definition in `tree`: `[{qname, startLine, endLine, startIndex, endIndex, text, kind}]`, lines 1-based, indexes in UTF-16 units, in document order. */

@@ -103,3 +103,25 @@ test('text: degraded facts: types and members from the scan, explicit visibility
   const onlyExtension = await factsOf('A.swift', 'extension Array {\n  func second() -> Int { 1 }\n}\n');
   assert.deepEqual([onlyExtension.types[0].symbol, onlyExtension.types[0].declared, onlyExtension.types[0].members.map((m) => m.symbol)], ['Array', false, ['Array.second']]);
 });
+
+test('text: a keyword is a name when a declaration follows it, and a modifier only when another name follows it (`fun record(x)` declares record; `enum class X` declares X)', async () => {
+  // Invariant: the keyword-as-name guard must not drop declarations whose name happens to be a keyword.
+  assert.deepEqual(await qnames('A.kt', 'fun record(x: Int) {}\nfun interface Handler { fun run() }\n'), ['record', 'Handler', 'Handler.run']);
+  assert.deepEqual(await qnames('A.swift', 'func protocol() {}\nfunc enum() {}\n'), ['protocol', 'enum']);
+  assert.deepEqual(await qnames('A.swift', 'extension record {\n  func x() {}\n}\n'), ['record.x'], 'a member stays under an extension whose type is named like a keyword');
+});
+
+test('text: `enum class X` is an enum and a bare `enum Mode` stays an enum', async () => {
+  // Invariant: the kind of a declaration is that of its declaring keyword, with `enum` winning over a following `class`.
+  const kinds = async (file, src) => Object.fromEntries((await factsOf(file, src)).types.map((t) => [t.symbol, t.kind]));
+  assert.deepEqual(await kinds('A.kt', 'enum class Color { RED }\nclass Plain\n'), { Color: 'enum', Plain: 'class' });
+  assert.deepEqual(await kinds('A.swift', 'enum Mode { case a }\n'), { Mode: 'enum' });
+});
+
+test('text: an Allman brace may follow blank and comment-only lines and still opens the extent', async () => {
+  // Invariant: the extent's first line with code decides Allman style; blank and comment-only lines before it are skipped.
+  const blank = await ranges('A.swift', 'class A\n\n{\n  func f() {}\n}\n');
+  assert.deepEqual([blank.A, blank['A.f']], ['1-5', '4-4']);
+  const commented = await ranges('A.swift', 'class A\n// about the body\n\n{\n  func f() {}\n}\n');
+  assert.deepEqual([commented.A, commented['A.f']], ['1-6', '5-5']);
+});
