@@ -26,6 +26,12 @@ export { DEFINITION_KINDS, TYPE_KINDS };
 
 const collapse = (s) => s.replace(/\s+/g, ' ').trim();
 const cut = (s, max) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+/** The list at `key` of `map`, created when absent. */
+function bucket(map, key) {
+  let list = map.get(key);
+  if (!list) map.set(key, (list = []));
+  return list;
+}
 const dotted = (s) => s.replace(/^(::|\\)/, '').replace(/::|\\/g, '.');
 const FIELD_LIKE = new Set(['field', 'constant', 'variable', 'property', 'event']);
 
@@ -64,7 +70,7 @@ function factsOf(tree, grammar) {
   const has = (n) => names.has(n);
 
   const recsByNode = new Map();
-  for (const d of live) (recsByNode.get(d.node.id) ?? recsByNode.set(d.node.id, []).get(d.node.id)).push(d);
+  for (const d of live) bucket(recsByNode, d.node.id).push(d);
   const scopeByNode = new Map(scopes.map((s) => [s.node.id, s]));
 
   // What the facts query captured, keyed by the `@of` node.
@@ -90,11 +96,11 @@ function factsOf(tree, grammar) {
             const id = `${of.id}:${n.id}:${relation}`;
             if (seen.has(id)) continue;
             seen.add(id);
-            (supertypesOf.get(of.id) ?? supertypesOf.set(of.id, []).get(of.id)).push({ node: n, relation });
+            bucket(supertypesOf, of.id).push({ node: n, relation });
           }
         }
       }
-      if (of && cap.visibility) (visibilityOf.get(of.id) ?? visibilityOf.set(of.id, []).get(of.id)).push(...cap.visibility);
+      if (of && cap.visibility) bucket(visibilityOf, of.id).push(...cap.visibility);
       if (cap['visibility.section']) sections.push(...cap['visibility.section']);
       if (cap['visibility.named'] && cap['visibility.target']) for (const t of cap['visibility.target']) named.push({ at: cap['visibility.named'][0], target: t });
       for (const [key, kind] of [['call', 'call'], ['new', 'new']]) {
@@ -108,7 +114,7 @@ function factsOf(tree, grammar) {
         const id = `i:${cap['import.source'][0].id}`;
         if (!seen.has(id)) { seen.add(id); imports.push({ node: cap.import[0], source: cap['import.source'][0] }); }
       }
-      for (const [key, list] of [['namespace', nsBlocks], ['namespace.statement', nsStatements]]) {
+      for (const [key, list] of /** @type {Array<[string, object[]]>} */ ([['namespace', nsBlocks], ['namespace.statement', nsStatements]])) {
         if (!cap[key]) continue;
         const nameNode = cap['namespace.name']?.[0];
         const id = `n:${cap[key][0].id}`;
@@ -212,7 +218,7 @@ function factsOf(tree, grammar) {
     }
     if (!best || TYPE_KINDS.includes(best.kind) || FIELD_LIKE.has(best.kind)) continue;
     const receiver = c.receiver ? cut(collapse(c.receiver.text), CALL_RECEIVER_MAX_CHARS) : null;
-    (callsByRec.get(best) ?? callsByRec.set(best, []).get(best)).push({ callee: collapse(c.callee.text), receiver, kind: c.kind, line: c.node.startPosition.row + 1 });
+    bucket(callsByRec, best).push({ callee: collapse(c.callee.text), receiver, kind: c.kind, line: c.node.startPosition.row + 1 });
   }
 
   const typeFacts = new Map();
