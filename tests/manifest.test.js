@@ -286,7 +286,7 @@ test('the cross-atlas ref and anchor forms the descriptions give are the ones th
   assert.ok(!/element id/.test(view.replace(/an element ref is an element id,/, '')), 'element ref is the one term for a reference');
 });
 
-test('every owner schema has the same properties, including edge', () => {
+test('every owner schema has the same properties, including edge and the class-view type, member and relation', () => {
   const owners = [];
   const walk = (node) => {
     if (!node || typeof node !== 'object') return;
@@ -296,8 +296,10 @@ test('every owner schema has the same properties, including edge', () => {
   for (const name of ['get_view', 'put_elements', 'put_view', 'check']) walk(tool(name).outputSchema);
   assert.ok(owners.length >= 4, 'an owner in each of the four outputs');
   for (const o of owners) {
-    assert.deepEqual(Object.keys(o.properties).sort(), ['edge', 'element', 'node', 'step', 'view']);
+    assert.deepEqual(Object.keys(o.properties).sort(), ['edge', 'element', 'member', 'node', 'relation', 'step', 'type', 'view']);
     assert.equal(o.properties.edge.type, 'integer');
+    assert.equal(o.properties.member.type, 'integer');
+    assert.equal(o.properties.relation.type, 'integer');
     assert.equal(o.description, owners[0].description);
   }
 });

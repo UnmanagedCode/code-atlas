@@ -755,6 +755,7 @@
                     "invalid",
                     "missing",
                     "ambiguous",
+                    "differs",
                     "changed",
                     "unreachable",
                     "unsupported",
@@ -818,6 +819,7 @@
                         "enum": [
                           "missing",
                           "ambiguous",
+                          "differs",
                           "changed",
                           "unreachable",
                           "unsupported",
@@ -852,7 +854,7 @@
                       "owner": {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                         "properties": {
                           "element": {
                             "type": "string"
@@ -868,6 +870,15 @@
                           },
                           "edge": {
                             "type": "integer"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "member": {
+                            "type": "integer"
+                          },
+                          "relation": {
+                            "type": "integer"
                           }
                         }
                       },
@@ -876,6 +887,7 @@
                         "enum": [
                           "missing",
                           "ambiguous",
+                          "differs",
                           "changed",
                           "unreachable",
                           "unsupported",
@@ -999,6 +1011,144 @@
                     "null"
                   ],
                   "description": "Whether verifiedAt.commit is an ancestor of the checkout's HEAD; false after a rebase or squash orphaned it; null without a commit or git."
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "ref",
+                      "owner",
+                      "status",
+                      "line",
+                      "endLine",
+                      "editorLink",
+                      "reason",
+                      "change"
+                    ],
+                    "properties": {
+                      "ref": {
+                        "type": "string",
+                        "description": "The anchor in string form [@project/]path[#symbol]."
+                      },
+                      "owner": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                        "properties": {
+                          "element": {
+                            "type": "string"
+                          },
+                          "view": {
+                            "type": "string"
+                          },
+                          "step": {
+                            "type": "integer"
+                          },
+                          "node": {
+                            "type": "string"
+                          },
+                          "edge": {
+                            "type": "integer"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "member": {
+                            "type": "integer"
+                          },
+                          "relation": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "missing",
+                          "ambiguous",
+                          "differs",
+                          "changed",
+                          "unreachable",
+                          "unsupported",
+                          "planned",
+                          "unverified",
+                          "ok"
+                        ]
+                      },
+                      "line": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "endLine": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "approximate": {
+                        "type": "boolean",
+                        "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                      },
+                      "editorLink": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                      },
+                      "change": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "additionalProperties": false,
+                        "required": [
+                          "added",
+                          "removed",
+                          "lines",
+                          "in",
+                          "diff",
+                          "truncated"
+                        ],
+                        "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff, size-capped (`truncated` when cut); null otherwise or when the stamped file is not in git.",
+                        "properties": {
+                          "added": {
+                            "type": "integer"
+                          },
+                          "removed": {
+                            "type": "integer"
+                          },
+                          "lines": {
+                            "type": "integer"
+                          },
+                          "in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "diff": {
+                            "type": "string"
+                          },
+                          "truncated": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "description": "Class views only: each type, member and relation checked against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
                 }
               }
             },
@@ -1099,6 +1249,7 @@
                             "invalid",
                             "missing",
                             "ambiguous",
+                            "differs",
                             "changed",
                             "unreachable",
                             "unsupported",
@@ -1162,6 +1313,7 @@
                                 "enum": [
                                   "missing",
                                   "ambiguous",
+                                  "differs",
                                   "changed",
                                   "unreachable",
                                   "unsupported",
@@ -1196,7 +1348,7 @@
                               "owner": {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                                "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                                 "properties": {
                                   "element": {
                                     "type": "string"
@@ -1212,6 +1364,15 @@
                                   },
                                   "edge": {
                                     "type": "integer"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "member": {
+                                    "type": "integer"
+                                  },
+                                  "relation": {
+                                    "type": "integer"
                                   }
                                 }
                               },
@@ -1220,6 +1381,7 @@
                                 "enum": [
                                   "missing",
                                   "ambiguous",
+                                  "differs",
                                   "changed",
                                   "unreachable",
                                   "unsupported",
@@ -1343,6 +1505,144 @@
                             "null"
                           ],
                           "description": "Whether verifiedAt.commit is an ancestor of the checkout's HEAD; false after a rebase or squash orphaned it; null without a commit or git."
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "ref",
+                              "owner",
+                              "status",
+                              "line",
+                              "endLine",
+                              "editorLink",
+                              "reason",
+                              "change"
+                            ],
+                            "properties": {
+                              "ref": {
+                                "type": "string",
+                                "description": "The anchor in string form [@project/]path[#symbol]."
+                              },
+                              "owner": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                                "properties": {
+                                  "element": {
+                                    "type": "string"
+                                  },
+                                  "view": {
+                                    "type": "string"
+                                  },
+                                  "step": {
+                                    "type": "integer"
+                                  },
+                                  "node": {
+                                    "type": "string"
+                                  },
+                                  "edge": {
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "member": {
+                                    "type": "integer"
+                                  },
+                                  "relation": {
+                                    "type": "integer"
+                                  }
+                                }
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "missing",
+                                  "ambiguous",
+                                  "differs",
+                                  "changed",
+                                  "unreachable",
+                                  "unsupported",
+                                  "planned",
+                                  "unverified",
+                                  "ok"
+                                ]
+                              },
+                              "line": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "endLine": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "approximate": {
+                                "type": "boolean",
+                                "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                              },
+                              "editorLink": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                              },
+                              "change": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "additionalProperties": false,
+                                "required": [
+                                  "added",
+                                  "removed",
+                                  "lines",
+                                  "in",
+                                  "diff",
+                                  "truncated"
+                                ],
+                                "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff, size-capped (`truncated` when cut); null otherwise or when the stamped file is not in git.",
+                                "properties": {
+                                  "added": {
+                                    "type": "integer"
+                                  },
+                                  "removed": {
+                                    "type": "integer"
+                                  },
+                                  "lines": {
+                                    "type": "integer"
+                                  },
+                                  "in": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "diff": {
+                                    "type": "string"
+                                  },
+                                  "truncated": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "description": "Class views only: each type, member and relation checked against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
                         }
                       }
                     }
@@ -1529,7 +1829,7 @@
                   "owner": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                     "properties": {
                       "element": {
                         "type": "string"
@@ -1545,6 +1845,15 @@
                       },
                       "edge": {
                         "type": "integer"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "member": {
+                        "type": "integer"
+                      },
+                      "relation": {
+                        "type": "integer"
                       }
                     }
                   },
@@ -1553,6 +1862,7 @@
                     "enum": [
                       "missing",
                       "ambiguous",
+                      "differs",
                       "changed",
                       "unreachable",
                       "unsupported",
@@ -1811,7 +2121,7 @@
                   "owner": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                     "properties": {
                       "element": {
                         "type": "string"
@@ -1827,6 +2137,15 @@
                       },
                       "edge": {
                         "type": "integer"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "member": {
+                        "type": "integer"
+                      },
+                      "relation": {
+                        "type": "integer"
                       }
                     }
                   },
@@ -1835,6 +2154,7 @@
                     "enum": [
                       "missing",
                       "ambiguous",
+                      "differs",
                       "changed",
                       "unreachable",
                       "unsupported",
@@ -2315,6 +2635,7 @@
                       "invalid",
                       "missing",
                       "ambiguous",
+                      "differs",
                       "changed",
                       "unreachable",
                       "unsupported",
@@ -2378,6 +2699,7 @@
                           "enum": [
                             "missing",
                             "ambiguous",
+                            "differs",
                             "changed",
                             "unreachable",
                             "unsupported",
@@ -2412,7 +2734,7 @@
                         "owner": {
                           "type": "object",
                           "additionalProperties": false,
-                          "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                          "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                           "properties": {
                             "element": {
                               "type": "string"
@@ -2428,6 +2750,15 @@
                             },
                             "edge": {
                               "type": "integer"
+                            },
+                            "type": {
+                              "type": "string"
+                            },
+                            "member": {
+                              "type": "integer"
+                            },
+                            "relation": {
+                              "type": "integer"
                             }
                           }
                         },
@@ -2436,6 +2767,7 @@
                           "enum": [
                             "missing",
                             "ambiguous",
+                            "differs",
                             "changed",
                             "unreachable",
                             "unsupported",
@@ -2559,6 +2891,144 @@
                       "null"
                     ],
                     "description": "Whether verifiedAt.commit is an ancestor of the checkout's HEAD; false after a rebase or squash orphaned it; null without a commit or git."
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "ref",
+                        "owner",
+                        "status",
+                        "line",
+                        "endLine",
+                        "editorLink",
+                        "reason",
+                        "change"
+                      ],
+                      "properties": {
+                        "ref": {
+                          "type": "string",
+                          "description": "The anchor in string form [@project/]path[#symbol]."
+                        },
+                        "owner": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                          "properties": {
+                            "element": {
+                              "type": "string"
+                            },
+                            "view": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "integer"
+                            },
+                            "node": {
+                              "type": "string"
+                            },
+                            "edge": {
+                              "type": "integer"
+                            },
+                            "type": {
+                              "type": "string"
+                            },
+                            "member": {
+                              "type": "integer"
+                            },
+                            "relation": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "missing",
+                            "ambiguous",
+                            "differs",
+                            "changed",
+                            "unreachable",
+                            "unsupported",
+                            "planned",
+                            "unverified",
+                            "ok"
+                          ]
+                        },
+                        "line": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "endLine": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "approximate": {
+                          "type": "boolean",
+                          "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                        },
+                        "editorLink": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                        },
+                        "change": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": false,
+                          "required": [
+                            "added",
+                            "removed",
+                            "lines",
+                            "in",
+                            "diff",
+                            "truncated"
+                          ],
+                          "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff, size-capped (`truncated` when cut); null otherwise or when the stamped file is not in git.",
+                          "properties": {
+                            "added": {
+                              "type": "integer"
+                            },
+                            "removed": {
+                              "type": "integer"
+                            },
+                            "lines": {
+                              "type": "integer"
+                            },
+                            "in": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "diff": {
+                              "type": "string"
+                            },
+                            "truncated": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "description": "Class views only: each type, member and relation checked against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
                   }
                 }
               }
@@ -2663,7 +3133,7 @@
                       "owner": {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                         "properties": {
                           "element": {
                             "type": "string"
@@ -2679,6 +3149,15 @@
                           },
                           "edge": {
                             "type": "integer"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "member": {
+                            "type": "integer"
+                          },
+                          "relation": {
+                            "type": "integer"
                           }
                         }
                       },
@@ -2687,6 +3166,7 @@
                         "enum": [
                           "missing",
                           "ambiguous",
+                          "differs",
                           "changed",
                           "unreachable",
                           "unsupported",
@@ -2707,7 +3187,7 @@
                           "diverged",
                           "unknown"
                         ],
-                        "description": "resolved; pending (planned: the code still to build); diverged (missing or ambiguous: the code contradicts the plan); unknown (unreachable)."
+                        "description": "resolved; pending (planned: the code still to build); diverged (missing, ambiguous or differs: the code contradicts the plan); unknown (unreachable)."
                       },
                       "reason": {
                         "type": [
@@ -2758,6 +3238,91 @@
                   "type": "array",
                   "items": {
                     "type": "string"
+                  }
+                },
+                "items": {
+                  "type": "array",
+                  "description": "Class views among the transition's entries: each type, member and relation checked in the after picture, with a verdict.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "ref",
+                      "owner",
+                      "status",
+                      "verdict",
+                      "reason"
+                    ],
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "owner": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                        "properties": {
+                          "element": {
+                            "type": "string"
+                          },
+                          "view": {
+                            "type": "string"
+                          },
+                          "step": {
+                            "type": "integer"
+                          },
+                          "node": {
+                            "type": "string"
+                          },
+                          "edge": {
+                            "type": "integer"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "member": {
+                            "type": "integer"
+                          },
+                          "relation": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "missing",
+                          "ambiguous",
+                          "differs",
+                          "changed",
+                          "unreachable",
+                          "unsupported",
+                          "planned",
+                          "unverified",
+                          "ok"
+                        ]
+                      },
+                      "approximate": {
+                        "type": "boolean",
+                        "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                      },
+                      "verdict": {
+                        "type": "string",
+                        "enum": [
+                          "resolved",
+                          "pending",
+                          "diverged",
+                          "unknown"
+                        ],
+                        "description": "resolved; pending (planned: the code still to build); diverged (missing, ambiguous or differs: the code contradicts the plan); unknown (unreachable)."
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
                   }
                 }
               }
@@ -3406,7 +3971,7 @@
                   "owner": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                     "properties": {
                       "element": {
                         "type": "string"
@@ -3422,6 +3987,15 @@
                       },
                       "edge": {
                         "type": "integer"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "member": {
+                        "type": "integer"
+                      },
+                      "relation": {
+                        "type": "integer"
                       }
                     }
                   },
@@ -3430,6 +4004,7 @@
                     "enum": [
                       "missing",
                       "ambiguous",
+                      "differs",
                       "changed",
                       "unreachable",
                       "unsupported",

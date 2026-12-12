@@ -16,7 +16,7 @@ const invalid = (msg) => new Refusal('INVALID_ARGUMENT', msg);
 const str = (v) => (typeof v === 'string' ? v : null);
 
 /** A conformance verdict per anchor status (docs/anchors.md → Planned anchors). */
-export const VERDICT = { planned: 'pending', missing: 'diverged', ambiguous: 'diverged', unreachable: 'unknown' };
+export const VERDICT = { planned: 'pending', missing: 'diverged', ambiguous: 'diverged', differs: 'diverged', unreachable: 'unknown' };
 export const VERDICTS = ['resolved', 'pending', 'diverged', 'unknown'];
 export const verdictOf = (status) => VERDICT[status] ?? 'resolved';
 

@@ -1,5 +1,5 @@
 // The one implementation of every atlas operation: the MCP tools and the viewer's REST routes both call it.
-import { STAMP_CAUSE, UNSTAMPABLE, anchorStatus, worst } from './anchors/drift.js';
+import { STAMP_CAUSE, UNSTAMPABLE, useStatus, worst } from './anchors/drift.js';
 import { describeChanges } from './anchors/change.js';
 import { resolveLocations } from './anchors/resolve.js';
 import { listProjects } from './cc/projects.js';
@@ -8,7 +8,7 @@ import { ELEMENTS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
 import { arrangementHash } from './model/arrangement.js';
 import { carryElementStamps, carryViewStamps, unstampElement, unstampView } from './model/stamps.js';
-import { ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
+import { isClassOwner, ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
 import path from 'node:path';
 import { ATLAS_SCOPES, FORMAT_VERSION, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
 import { changesOf, composeAfter } from './model/transition.js';
@@ -346,7 +346,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       if (!preset) {
         const items = [];
         uses.forEach((u, i) => {
-          if (anchorStatus(resolved.get(u.key), u.hash) === 'changed') items.push({ key: i, ...locs.get(u.key), blob: u.blob, now: resolved.get(u.key) });
+          if (useStatus(resolved.get(u.key), u.hash, u.owner) === 'changed') items.push({ key: i, ...locs.get(u.key), blob: u.blob, now: resolved.get(u.key) });
         });
         const described = await describeChanges(items, (source, ids) => storeOf(source).readBlobs(ids));
         for (const [i, d] of described) changes.set(uses[i], d);
@@ -358,7 +358,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const loc = resolved.get(u.key);
       const l = locs.get(u.key);
       // In a transition's after picture, an anchor that names nothing yet and that no base anchor names is planned (docs/anchors.md → Planned anchors).
-      const status = loc.state === 'missing' && loc.absent && ctx.baseKeys && !ctx.baseKeys.has(u.key) ? 'planned' : anchorStatus(loc, u.hash);
+      const status = loc.state === 'missing' && loc.absent && ctx.baseKeys && !ctx.baseKeys.has(u.key) ? 'planned' : useStatus(loc, u.hash, u.owner);
       const ok = loc.state === 'resolved';
       const described = changes.get(u);
       return {
@@ -647,6 +647,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     for (const u of first.uses) {
       const loc = first.resolved.get(u.key);
       if (loc.state !== 'resolved') continue;
+      if (isClassOwner(u.owner)) continue; // structure only: a class view's conformance is its staleness check, so no hash or blob is written
       anchors++;
       if (u.viewAnchor) {
         const v = ctx.model.views.get(u.viewAnchor.owner.view).doc;
