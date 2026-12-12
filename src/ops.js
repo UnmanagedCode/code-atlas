@@ -7,10 +7,10 @@ import { fileLink } from './links.js';
 import { ELEMENTS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
 import { arrangementHash } from './model/arrangement.js';
-import { unstampElement, unstampView } from './model/stamps.js';
+import { carryElementStamps, carryViewStamps, unstampElement, unstampView } from './model/stamps.js';
 import { ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
 import path from 'node:path';
-import { ATLAS_SCOPES, FORMAT_VERSION, BLOB_RE, HASH_RE, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
+import { ATLAS_SCOPES, FORMAT_VERSION, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
 import { isError, problem, problemKey, validateAtlas, viewProblems } from './model/validate.js';
 import { Refusal } from './refusals.js';
 import { mapsEdges, parseSketch, sketchEdgeProblems, sketchProblems } from './sketch/parse.js';
@@ -389,15 +389,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const stored = ctx.model.elements.get(e.id)?.doc;
       const doc = clone(e);
       unstampElement(doc);
-      if (Array.isArray(doc.anchors) && Array.isArray(stored?.anchors)) {
-        const stamps = new Map(stored.anchors.filter((a) => isObj(a) && typeof a.path === 'string' && HASH_RE.test(a.hash ?? '')).map((a) => [anchorKey(a), a]));
-        for (const a of doc.anchors) {
-          if (!isObj(a) || typeof a.path !== 'string' || !stamps.has(anchorKey(a))) continue;
-          const old = stamps.get(anchorKey(a));
-          a.hash = old.hash;
-          if (BLOB_RE.test(old.blob ?? '')) a.blob = old.blob;
-        }
-      }
+      carryElementStamps(doc, stored);
       docs.push(doc);
       const rel = elementFile(e.id);
       const text = serialize.element(doc);
@@ -436,25 +428,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const stored = ctx.model.views.get(id);
     const doc = clone(view);
     unstampView(doc, args.source);
-    if (stored?.doc) {
-      const va = cleanVerifiedAt(stored.doc.verifiedAt);
-      // A stamp from before arrangement hashes vouches for the stored arrangement: record it, so a change made now reads rearranged.
-      if (va) doc.verifiedAt = va.arrangement ? va : { ...va, arrangement: arrangementHash(stored.doc, stored.source) };
-      const old = new Map();
-      for (const va of viewAnchors(stored.doc, stored.source)) if (va.anchor && HASH_RE.test(va.hash ?? '') && typeof va.anchor.path === 'string') old.set(anchorKey(va.anchor), va);
-      for (const va of viewAnchors(doc, args.source)) {
-        if (!va.anchor || typeof va.anchor.path !== 'string' || !old.has(anchorKey(va.anchor))) continue;
-        const was = old.get(anchorKey(va.anchor));
-        const hasBlob = BLOB_RE.test(was.blob ?? '');
-        if (doc.tier === 'canvas') {
-          (doc.anchorHashes ??= {})[anchorKey(va.anchor)] = was.hash;
-          if (hasBlob) (doc.anchorBlobs ??= {})[anchorKey(va.anchor)] = was.blob;
-        } else {
-          va.anchor.hash = was.hash;
-          if (hasBlob) va.anchor.blob = was.blob;
-        }
-      }
-    }
+    carryViewStamps(doc, stored, args.source);
     const rels = [viewFile(id), ...Object.values(SOURCE_EXT).map((x) => `views/${id}.${x}`)];
     const next = withoutFileProblems(ctx.model, rels);
     const jsonText = serialize.view(doc);
