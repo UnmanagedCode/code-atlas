@@ -23,6 +23,11 @@ test('quoted strings are one token, kept verbatim', () => {
   assert.deepEqual(signatureTokens("g(`a\\`b`, 'c')"), ['g', '(', '`a\\`b`', ',', "'c'", ')']);
 });
 
+test('a sigil-prefixed name in the declaration is the member name', () => {
+  assert.ok(signatureMatches('int $count = 0', 'public int $count = 0', 'count'));
+  assert.ok(!signatureMatches('int $other = 0', 'public int $count = 0', 'count'));
+});
+
 test('prefix omission matches, tail omission differs, a missing name differs', () => {
   assert.ok(signatureMatches('get(id: string): Item', 'public async get(id: string): Item', 'get'));
   assert.ok(signatureMatches('int get(int a)', 'public static int get(int a)', 'get'));
@@ -55,6 +60,7 @@ const SAMPLES = {
   'A.java': 'public class A {\n  public static final int MAX = 3;\n  protected synchronized List<String> names(int a) { return null; }\n  public A() {}\n}\n',
   'a.go': 'package a\ntype A struct{ N int }\nfunc (a *A) Get(id string) string { return id }\nfunc New() *A { return nil }\n',
   'a.rs': 'pub struct A { pub n: u8 }\nimpl A {\n  pub(crate) fn get(&self, id: u8) -> u8 { id }\n  pub fn new() -> A { A { n: 0 } }\n}\n',
+  'a.php': '<?php\nclass A {\n  public int $count = 0;\n  private $a, $b;\n  public function get($x) { return $x; }\n}\n',
   'a.py': 'class A:\n    def get(self, id: str) -> str:\n        return id\n    async def run(self):\n        pass\n',
   'A.cs': 'public class A {\n  public static int Max = 3;\n  private async Task<int> Run(int a) { return 0; }\n  public string Name { get; set; }\n}\n',
 };

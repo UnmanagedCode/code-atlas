@@ -15,7 +15,7 @@ export const STALE = ['missing', 'ambiguous', 'differs', 'changed'];
 export const UNSTAMPABLE = ['missing', 'ambiguous', 'differs'];
 /** Why stamping refuses each UNSTAMPABLE status, as the STAMP_REFUSED cause says it. */
 export const STAMP_CAUSE = {
-  missing: 'anchors that name no file or definition: re-anchor them to what exists now, or delete the element if its component is gone',
+  missing: 'anchors that name no file or definition, and class-view items the code lacks: re-anchor or fix them to what exists now, or delete the element if its component is gone',
   ambiguous: 'anchors whose name matches more than one definition: anchor a name only one definition has',
   differs: 'class-view items the code contradicts (kind, visibility, signature or relation): fix the view, or draft it again',
 };

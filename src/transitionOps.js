@@ -39,7 +39,7 @@ export function transitionArg(args, name = 'transition') {
 }
 
 /**
- * `core` is createOps's: `{open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf,
+ * `core` is createOps's: `{baseItemsOf, open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf,
  * commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo,
  * pictureOf, checkElementsInput, checkViewInput, deleteLists, canvasOf}`.
  */
@@ -88,7 +88,7 @@ export function createTransitionOps(core) {
   /** The context of the after picture: the opened one with the after model, its externals and the base anchor keys `planned` is judged against. */
   const afterContext = (ctx, ev) => ({
     ...ctx, model: ev.model, base: ctx.model, external: ev.external, unreachable: ev.unreachable, externalLoaded: ctx.info.scope === 'cross',
-    problems: ev.raw, baseKeys: core.anchorKeysOf(ctx.model, ctx.info, ev.baseExternal),
+    problems: ev.raw, baseKeys: core.anchorKeysOf(ctx.model, ctx.info, ev.baseExternal), baseItems: core.baseItemsOf(ctx.model, ctx.info),
     checkouts: ev.checkouts, notices: ev.notices, linked: ev.linked,
   });
 
@@ -131,13 +131,15 @@ export function createTransitionOps(core) {
     const r = core.anchorResolver(actx);
     addEntryUses(r, actx, doc);
     await r.resolve(preset);
-    const anchors = r.uses.map((u) => {
-      const s = r.anchorStatusOf(u);
-      return { ref: s.ref, owner: s.owner, status: s.status, verdict: verdictOf(s.status), reason: s.reason, ...(s.approximate ? { approximate: true } : {}) };
-    });
-    const counts = Object.fromEntries(VERDICTS.map((v) => [v, anchors.filter((a) => a.verdict === v).length]));
+    const judged = (s) => ({ ref: s.ref, owner: s.owner, status: s.status, verdict: verdictOf(s.status), reason: s.reason, ...(s.approximate ? { approximate: true } : {}) });
+    const anchors = r.uses.map((u) => judged(r.anchorStatusOf(u)));
+    // The class views among the put entries: each type, member and relation, judged as an anchor is.
+    const classViews = entriesOf(doc).filter(({ kind, entry }) => kind === 'view' && !entry.delete).map(({ id }) => actx.model.views.get(id)?.doc).filter((d) => d?.tier === 'schema' && d.type === 'class');
+    const items = [];
+    for (const d of classViews) for (const i of await r.itemsOf(d)) items.push(judged(i));
+    const counts = Object.fromEntries(VERDICTS.map((v) => [v, [...anchors, ...items].filter((a) => a.verdict === v).length]));
     const conflicts = conflictsOf(actx.base, doc).map(({ kind, id, change, reason }) => ({ kind, id, change, reason }));
-    return { id: actx.tid, counts, anchors, conflicts, notices: [...(actx.notices ?? [])] };
+    return { id: actx.tid, counts, anchors, ...(classViews.length ? { items } : {}), conflicts, notices: [...(actx.notices ?? [])] };
   }
 
   /** The summary of each transition of the opened atlas, by id (`baseProblems`: the base picture's, so `valid` judges only what a transition adds). */
@@ -492,7 +494,11 @@ export function createTransitionOps(core) {
     if (conflicts.length) throw new Refusal('TRANSITION_CONFLICT', `${conflicts.length} entr${conflicts.length === 1 ? 'y conflicts' : 'ies conflict'} with the atlas: put each again into the transition after comparing it with the base`, { conflicts });
     const conf = await conformance(afterContext(ctx, ev), doc);
     const blocking = conf.anchors.filter((a) => a.verdict !== 'resolved');
-    if (blocking.length) throw new Refusal('TRANSITION_UNBUILT', `${blocking.length} anchor(s) of the transition are not built as it shows them (pending ${conf.counts.pending}, diverged ${conf.counts.diverged}, unknown ${conf.counts.unknown})`, { anchors: blocking });
+    const blockingItems = (conf.items ?? []).filter((a) => a.verdict !== 'resolved');
+    if (blocking.length || blockingItems.length) {
+      const what = `${blocking.length} anchor(s)${blockingItems.length ? ` and ${blockingItems.length} class-view item(s)` : ''}`;
+      throw new Refusal('TRANSITION_UNBUILT', `${what} of the transition are not built as it shows them (pending ${conf.counts.pending}, diverged ${conf.counts.diverged}, unknown ${conf.counts.unknown})`, { anchors: blocking, ...(conf.items ? { items: blockingItems } : {}) });
+    }
     const baseProblems = await core.atlasProblems(ctx.model, { scope: ctx.info.scope, external: ev.external });
     refuseAdded(newErrors(baseProblems, ev.problems), `applying transition '${ctx.tid}'`);
     await core.ensureMeta(ctx.store, ctx.model);

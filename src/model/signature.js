@@ -57,11 +57,14 @@ const indexOfRun = (tokens, run) => {
   return -1;
 };
 
-/** `tokens` split at the first occurrence of `name`: `{pre, post}`, or null when the name is absent. */
+/** `tokens` split at the first occurrence of `name` (or of it with a `$` or `#` sigil): `{pre, post}`, or null when the name is absent. */
 function splitAtName(tokens, name) {
-  const at = indexOfRun(tokens, rawTokens(name));
-  if (at === -1) return null;
-  return { pre: tokens.slice(0, at), post: tokens.slice(at + rawTokens(name).length) };
+  // A name written with a sigil in the declaration (PHP `$count`) is the same name.
+  for (const run of [rawTokens(name), [`$${name}`], [`#${name}`]]) {
+    const at = indexOfRun(tokens, run);
+    if (at !== -1) return { pre: tokens.slice(0, at), post: tokens.slice(at + run.length) };
+  }
+  return null;
 }
 
 /**
