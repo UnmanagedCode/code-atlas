@@ -56,6 +56,16 @@ describe('ClassView', () => {
     expect(rows[1].querySelector('[aria-label="approximate"]'), 'the approximate mark rides the row').not.toBeNull();
   });
 
+  // Invariant: a drifted member row (missing) carries a drift dot named by its status; a planned row, still to build, carries none.
+  it('a missing row shows a drift dot labelled missing and a planned row none', async () => {
+    const items = [item({ view: 'classes', type: 'order', member: 0 }, 'missing'), item({ view: 'classes', type: 'order', member: 1 }, 'planned')];
+    render(<ClassView {...props({ atlas, view: BEFORE, source: null, elements: [], status: status(items) })} />);
+    await waitFor(() => expect(boxes()).toHaveLength(2));
+    const dotOf = (s: string) => document.querySelector(`.atlas-type-row[data-atlas-status="${s}"] .atlas-dot`);
+    expect(dotOf('missing')?.getAttribute('aria-label')).toBe('missing');
+    expect(dotOf('planned')).toBeNull();
+  });
+
   // Invariant: a type whose anchor does not resolve has no item (as the backend reports it): its badge comes from the view's anchors entry
   // with owner {view, type}; a clean type shows none; the worse of anchor and item wins.
   it('badges a type from its anchor status when it has no item, and leaves a clean one bare', async () => {
@@ -161,5 +171,9 @@ describe('ClassView', () => {
     // each marked row also says it in words, not by colour alone
     const tags = [...document.querySelectorAll('[data-atlas-type="order"] .atlas-type-row')].map((r) => r.querySelector('.atlas-change-tag')?.textContent);
     expect(tags).toEqual(['edited', 'removed', 'new']);
+    // a planned row shows no drift mark; a drifted one does
+    const dotOf = (status: string) => document.querySelector(`[data-atlas-type="order"] .atlas-type-row[data-atlas-status="${status}"] .atlas-dot`);
+    expect(dotOf('planned')).toBeNull();
+    expect(dotOf('differs')?.getAttribute('aria-label')).toBe('differs');
   });
 });

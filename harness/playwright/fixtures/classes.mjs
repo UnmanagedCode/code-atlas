@@ -197,6 +197,8 @@ export async function seedClasses(ops, root) {
   ] }, {});
   await ops.putView({ ...p, view: { id: 'classes-map', title: 'Classes map', tier: 'schema', type: 'map', nodes: ['order-model', 'cart-ui'], edges: [{ from: 'cart-ui', to: 'order-model', label: 'places orders' }] } }, {});
   await ops.check({ ...p, stamp: true }, {});
+  // A second base view that already claims an `Order.refund()` the code lacks: the transition's new `refund` stays planned all the same.
+  await ops.putView({ ...p, view: { id: 'order-probe', title: 'Order probe', tier: 'schema', type: 'class', types: [{ id: 'order', name: 'Order', kind: 'class', anchor: a('src/model.ts', 'Order'), members: [{ name: 'refund', kind: 'method', visibility: 'public', signature: 'refund(): void' }] }], relations: [] } }, {});
   const code = CLASS_FILES['src/model.ts']
     .replace('addLine(sku: string, quantity: number, unit: Money): OrderLine {', 'addLine(sku: string, quantity: number): OrderLine {')
     .replace(/\n  count\(\): number \{\n    return this.orders.size;\n  \}\n/, '\n')
@@ -205,7 +207,7 @@ export async function seedClasses(ops, root) {
   return view;
 }
 
-/** `class-change`: an added type, an added member, a changed signature, a removed member, an added relation and a removed relation. */
+/** `class-change`: an added type, two added members (one also claimed by the base view `order-probe`), a changed signature, a removed member, an added relation and a removed relation. */
 export async function seedClassTransition(ops, view) {
   const t = { project: 'classes', transition: CLASS_TRANSITION.id };
   await ops.putTransition({ project: 'classes', ...CLASS_TRANSITION }, {});
@@ -216,6 +218,7 @@ export async function seedClassTransition(ops, view) {
         members: [
           ...ty.members.filter((m) => m.name !== 'price').map((m) => (m.name === 'total' ? { ...m, signature: 'total(includeTax: boolean): Money' } : m)),
           { name: 'invoice', kind: 'method', visibility: 'public', signature: 'invoice(): Invoice', anchor: a('src/model.ts', 'Order.invoice') },
+          { name: 'refund', kind: 'method', visibility: 'public', signature: 'refund(): void' },
         ],
       };
     }

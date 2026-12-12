@@ -65,8 +65,10 @@ Checked in the code's facts of the `from` type: `inherits`/`implements` against 
 
 Evaluated in the transition's after picture against the code:
 
-- A new key (an item the base view lacks) that the code lacks reads `planned`: "not built yet".
-- An item changed by the transition whose code still matches the base version reads `planned`: "still as before: to change".
+- Each after item is paired with the base version **of the same view** by `pairClass` (`src/model/viewDiff.js`), the pairing the change marks use: a type by `id`, a member by name within its type (an equal signature first, then in order), a relation by `from|to|kind`.
+- Unpaired (new) and the code lacks it → `planned`: "not built yet". Paired and the code still matches its base version → `planned`: "still as before: to change".
+- A view the base lacks: every item is new. Other base views are never consulted: an item another base view also claims stays that view's drift (`missing` there).
+- A member whose own anchor moved is paired by name: planned while the code is still at the base version, `missing` when it matches neither. A renamed type `id` is a new type: its members and relations are new.
 - A removed item is not checked.
 - `check` conformance gains `items` (class views among the transition's entries): `verdictOf` maps them like anchors; `counts` sum anchors and items. `apply_transition` is refused `TRANSITION_UNBUILT` with `details.items` while one is not `resolved`.
 

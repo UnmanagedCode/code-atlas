@@ -1,6 +1,7 @@
 // The one implementation of every atlas operation: the MCP tools and the viewer's REST routes both call it.
 import { STAMP_CAUSE, UNSTAMPABLE, useStatus, worst } from './anchors/drift.js';
-import { baseItemIndex, checkClassView } from './anchors/classCheck.js';
+import { checkClassView } from './anchors/classCheck.js';
+import { pairClass } from './model/viewDiff.js';
 import { describeChanges } from './anchors/change.js';
 import { codeFacts } from './anchors/facts.js';
 import { draftClassView as draft } from './classDraft.js';
@@ -102,17 +103,6 @@ export function anchorKeysOf(model, info, external = undefined) {
     if (!p.error && Array.isArray(doc?.anchors)) doc.anchors.forEach((a) => add(a, p.project));
   }
   return keys;
-}
-
-/** The base item index of the class views of atlas `model`: what a transition's class-view items are judged against (classCheck.js baseItemIndex). */
-export function baseItemsOf(model, info) {
-  const keyOf = (a) => {
-    if (!isObj(a) || typeof a.path !== 'string') return null;
-    const source = sourceOf(info, a);
-    return source ? locKey(source, a) : null;
-  };
-  const views = [...model.views.values()].map((v) => v.doc).filter((d) => d?.tier === 'schema' && d.type === 'class');
-  return baseItemIndex(views, keyOf);
 }
 
 /** The elements and view summaries of atlas `model`, as `read_atlas` lists them. */
@@ -460,6 +450,10 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
         if (valid(t?.anchor)) wanted.push(t.anchor);
         for (const m of Array.isArray(t?.members) ? t.members : []) if (valid(m?.anchor)) wanted.push(m.anchor);
       }
+      // A transition pairs the view with its own base version; the paired base members' anchors are read too (a moved member's old file).
+      const baseDoc = ctx.base ? ctx.base.views.get(doc.id)?.doc : null;
+      const pairing = ctx.base ? pairClass(baseDoc?.tier === 'schema' && baseDoc.type === 'class' ? baseDoc : null, doc) : null;
+      for (const was of Object.values(pairing?.members ?? {}).flat()) if (valid(was?.anchor)) wanted.push(was.anchor);
       await loadFacts(wanted);
       const locationOf = (a) => {
         if (!valid(a)) return null;
@@ -467,7 +461,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
         const loc = resolved.get(key);
         return loc ? { state: loc.state, planned: isPlanned(loc, key), reason: loc.reason } : null;
       };
-      const deps = { locationOf, factsOf: (a) => (valid(a) ? factsOf(a) : null), linesOf, sourceOf: (a) => sourceOf(info, a), keyOf: keyOfAnchor, base: ctx.baseItems ?? null };
+      const deps = { locationOf, factsOf: (a) => (valid(a) ? factsOf(a) : null), linesOf, sourceOf: (a) => sourceOf(info, a), keyOf: keyOfAnchor, pairing };
       return checkClassView(doc, deps).map((r) => {
         const has = r.line !== null;
         return {
@@ -583,7 +577,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   // ── tools ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
   const transitions = createTransitionOps({
-    baseItemsOf, open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf: (ctx, view) => viewReplyOf(ctx, view),
+    open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf: (ctx, view) => viewReplyOf(ctx, view),
     commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo, pictureOf,
     checkElementsInput, checkViewInput, deleteLists, canvasOf,
   });

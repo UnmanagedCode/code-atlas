@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { baseItemIndex, checkClassView, mentions, relationTarget } from '../src/anchors/classCheck.js';
+import { checkClassView, mentions, relationTarget } from '../src/anchors/classCheck.js';
+import { pairClass } from '../src/model/viewDiff.js';
 
 // Pure conformance rules over canned CodeFacts (docs/class-views.md → Items and statuses). Invariants pinned here:
 // - a type reads ok / differs (kind, or a function not a type) / unsupported (no fact, no symbol);
@@ -9,8 +10,9 @@ import { baseItemIndex, checkClassView, mentions, relationTarget } from '../src/
 // - every relation row of the table: satisfied, differs, unsupported on null, missing otherwise;
 // - approximate facts check existence only, mark every item approximate and leave relations unsupported;
 // - unanchored and unresolved types emit no items, a planned type emits planned items;
-// - in a transition: a key new to the base reads planned, a member the code still has as the base version reads planned,
-//   and a base key with code matching neither stays missing/differs.
+// - in a transition (judged against the pairing of the view with its own base version): an item the pairing leaves unpaired reads planned,
+//   a member the code still has as its paired base version reads planned, and a paired item matching neither stays missing/differs;
+//   a moved member is paired by name (a change), a renamed type id is a new type, only the single paired base member counts.
 
 const M = (name, extra = {}) => ({ symbol: `Store.${name}`, name, kind: 'method', visibility: 'public', signature: `${name}()`, line: 10, endLine: 12, calls: [], ...extra });
 const TF = (extra = {}) => ({ symbol: 'Store', name: 'Store', kind: 'class', declared: true, namespace: null, line: 1, endLine: 30, supertypes: [], members: [], ...extra });
@@ -20,13 +22,13 @@ const VIEW = (types, relations = []) => ({ id: 'v', title: 'V', tier: 'schema', 
 const T = (extra = {}) => ({ id: 'store', name: 'Store', kind: 'class', anchor: A, members: [], ...extra });
 const BASE_T = { id: 'base', name: 'Base', kind: 'class' };
 
-function run(view, files, { state = 'resolved', planned = false, base = null, lines = {} } = {}) {
+function run(view, files, { state = 'resolved', planned = false, pairing = null, lines = {} } = {}) {
   const keyOf = (a) => (a?.path ? `self\0${a.path}${a.symbol ? `#${a.symbol}` : ''}` : null);
   return checkClassView(view, {
     locationOf: () => ({ state, planned }),
     factsOf: (a) => files[a.path] ?? null,
     linesOf: (a, f, t) => (lines[a.path] ?? []).slice(f - 1, t),
-    sourceOf: () => 'self', keyOf, base,
+    sourceOf: () => 'self', keyOf, pairing,
   });
 }
 const byOwner = (items) => Object.fromEntries(items.map((i) => [JSON.stringify(i.owner), i]));
@@ -146,11 +148,10 @@ test('unanchored types and types whose anchor is not resolved emit no items; a p
 test('transition: new keys and still-as-before code read planned; a base key matching neither stays missing or differs', () => {
   const view = VIEW([T({ members: [{ name: 'save', kind: 'method', signature: 'save(a, b)' }, { name: 'extra', kind: 'method' }, { name: 'gone', kind: 'method', signature: 'gone()' }] }), BASE_T],
     [{ from: 'store', to: 'base', kind: 'inherits' }, { from: 'store', to: 'base', kind: 'uses' }]);
-  const keyOf = (a) => `self\0${a.path}#${a.symbol}`;
   const baseView = VIEW([T({ members: [{ name: 'save', kind: 'method', signature: 'save(a)' }, { name: 'gone', kind: 'method', signature: 'gone()' }] }), BASE_T], [{ from: 'store', to: 'base', kind: 'uses' }]);
-  const base = baseItemIndex([baseView], keyOf);
+  const pairing = pairClass(baseView, view);
   const facts = FACTS([TF({ members: [M('save', { signature: 'save(a)' }), M('gone', { signature: 'gone(zzz)' })] })]);
-  const items = run(view, { 'src/s.ts': facts }, { base });
+  const items = run(view, { 'src/s.ts': facts }, { pairing });
   const m = items.filter((i) => i.owner.member !== undefined);
   assert.deepEqual(m.map((i) => [i.status, i.reason]), [['planned', 'still as before: to change'], ['planned', 'not built yet'], ['differs', m[2].reason]]);
   const r = items.filter((i) => i.owner.relation !== undefined);
@@ -181,18 +182,40 @@ test('items cite the file of their evidence, and an unanchored member is not fou
   assert.equal(only.status, 'missing', 'Only is in b.go, not in the type anchor file');
 });
 
-// Invariant: the base index keys a member by its own anchor when it has one (a member in a second file), else by its type's anchor and
-// its name; a relation by its from-type's anchor, kind and target; a member of an unanchored type has no key.
-test('baseItemIndex keys a member by its own anchor, an unanchored one by its type and name', () => {
-  const keyOf = (a) => (a?.path ? `${a.path}#${a.symbol}` : null);
-  const view = VIEW([
-    { id: 'store', name: 'Store', kind: 'struct', anchor: { path: 'a.go', symbol: 'Store' }, members: [{ name: 'Get', kind: 'method', anchor: { path: 'b.go', symbol: 'Store.Get' } }, { name: 'Put', kind: 'method' }] },
-    { id: 'free', name: 'Free', kind: 'struct', members: [{ name: 'X', kind: 'field' }] },
-    { id: 'other', name: 'Other', kind: 'struct' },
-  ], [{ from: 'store', to: 'other', kind: 'uses' }]);
-  const idx = baseItemIndex([view], keyOf);
-  assert.deepEqual([...idx.members.keys()].sort(), ['a.go#Store\u0000Put', 'b.go#Store.Get']);
-  assert.deepEqual([...idx.relations], ['a.go#Store\u0000uses\u0000Other']);
+// Invariant: a member whose own anchor moved is a change, not new: it is paired with its base version by name, so it reads planned
+// while the code is still where the base had it, ok where the view puts it, and missing when the code matches neither.
+test('transition: a moved member is a change: planned at the old place, ok at the new, missing at neither', () => {
+  const type = (file) => T({ members: [{ name: 'Get', kind: 'method', signature: 'Get()', anchor: { path: file, symbol: 'Store.Get' } }] });
+  const view = VIEW([type('new.go')]);
+  const pairing = pairClass(VIEW([type('old.go')]), view);
+  const facts = (withGet) => FACTS([TF({ members: withGet ? [M('Get', { signature: 'Get()' })] : [] })]);
+  const get = (files) => run(view, { 'src/s.ts': facts(false), ...files }, { pairing }).find((i) => i.owner.member === 0);
+  const old = get({ 'old.go': facts(true), 'new.go': facts(false) });
+  assert.deepEqual([old.status, old.reason], ['planned', 'still as before: to change']);
+  assert.equal(get({ 'old.go': facts(false), 'new.go': facts(true) }).status, 'ok');
+  assert.equal(get({ 'old.go': facts(false), 'new.go': facts(false) }).status, 'missing');
+});
+
+// Invariant: a type whose id is renamed is a new type: its members and relations are new (planned when the code lacks them);
+// with the same id they are paired and a missing one stays missing. A view the base lacks makes every item new.
+test('transition: a renamed type id is a new type; a view new to the base has only new items', () => {
+  const mk = (id) => VIEW([T({ id, members: [{ name: 'purge', kind: 'method', signature: 'purge()' }] }), BASE_T], [{ from: id, to: 'base', kind: 'uses' }]);
+  const files = { 'src/s.ts': FACTS([TF({ members: [] })]) };
+  const rows = (items) => items.filter((i) => i.owner.type === undefined || i.owner.member !== undefined || i.owner.relation !== undefined).map((i) => [i.status, i.reason]);
+  const planned = [['planned', 'not built yet'], ['planned', 'not built yet']];
+  assert.deepEqual(rows(run(mk('storage'), files, { pairing: pairClass(mk('store'), mk('storage')) })), planned);
+  const same = rows(run(mk('store'), files, { pairing: pairClass(mk('store'), mk('store')) }));
+  assert.deepEqual(same.map((r) => r[0]), ['missing', 'missing']);
+  assert.deepEqual(rows(run(mk('store'), files, { pairing: pairClass(null, mk('store')) })), planned);
+});
+
+// Invariant: only the single base member the pairing chooses counts: a different overload the code still has is not "still as before".
+test('transition: another overload of the name is not the base version', () => {
+  const view = VIEW([T({ members: [{ name: 'find', kind: 'method', signature: 'find(x)' }] })]);
+  const baseView = VIEW([T({ members: [{ name: 'find', kind: 'method', signature: 'find(a)' }, { name: 'find', kind: 'method', signature: 'find(a, b)' }] })]);
+  const facts = FACTS([TF({ members: [M('find', { signature: 'find(a, b)' })] })]);
+  const m = run(view, { 'src/s.ts': facts }, { pairing: pairClass(baseView, view) }).find((i) => i.owner.member === 0);
+  assert.equal(m.status, 'differs');
 });
 
 // Invariant: a member whose code signature the facts cut before the name reads differs when the view's text before the name
@@ -235,7 +258,7 @@ test('evidencePath compares the source as well as the path; a relation item carr
   const theirs = FACTS([TF({ kind: 'struct', members: [M('Get', { signature: 'Get(o Other)' })] })]);
   const items = checkClassView(view, {
     locationOf: () => ({ state: 'resolved', planned: false }), factsOf: (x) => (x.project ? theirs : self), linesOf: () => [],
-    sourceOf: (x) => (x.project ? `p:${x.project}` : 'self'), keyOf: (x) => `${x.project ?? 'self'}:${x.path}`, base: null,
+    sourceOf: (x) => (x.project ? `p:${x.project}` : 'self'), keyOf: (x) => `${x.project ?? 'self'}:${x.path}`,
   });
   assert.equal(items.find((i) => i.owner.member === 0).evidencePath, undefined, 'the member\'s own anchor is its evidence: same source, same path as itself');
   const rel = items.find((i) => i.owner.relation === 0);
@@ -252,7 +275,7 @@ test('evidencePath is a plain path when the evidence is in the same checkout', (
   const files = { 'a.go': FACTS([TF({ kind: 'struct', members: [] })]), 'b.go': FACTS([TF({ kind: 'struct', members: [M('Get', { signature: 'Get(o Other)' })] })]) };
   const items = checkClassView(view, {
     locationOf: () => ({ state: 'resolved', planned: false }), factsOf: (x) => files[x.path], linesOf: () => [],
-    sourceOf: (x) => `p:${x.project}`, keyOf: (x) => `${x.project}:${x.path}`, base: null,
+    sourceOf: (x) => `p:${x.project}`, keyOf: (x) => `${x.project}:${x.path}`,
   });
   assert.equal(items.find((i) => i.owner.relation === 0).evidencePath, 'b.go');
 });

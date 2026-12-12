@@ -184,15 +184,19 @@ export default async function classView(ctx) {
     check(await type('order').getAttribute('data-change') === 'changed', `${tag}: the edited type is marked edited`);
     check(await type('ledger').getAttribute('data-change') === 'changed', `${tag}: the type that loses a member is marked edited`);
     const changed = (c) => app().locator(`.atlas-type-row[data-change="${c}"]`);
-    check(await changed('added').count() === 1 && await changed('changed').count() === 1 && await changed('removed').count() === 2, `${tag}: one added, one edited and two removed member rows (price, Close)`);
+    check(await changed('added').count() === 2 && await changed('changed').count() === 1 && await changed('removed').count() === 2, `${tag}: two added, one edited and two removed member rows (invoice, refund, total, price, Close)`);
     check(await app().locator('.atlas-type-row[data-atlas-status="planned"]').count() >= 2, `${tag}: rows still to build read planned`);
     // A member keeps its own status in the diff: `ship` is ok in the code (the item of its own), the added `invoice()` is planned.
     const rowOf = (type, name) => app().locator(`.atlas-type[data-atlas-type="${type}"] .atlas-type-row`).filter({ hasText: name }).first();
     check(await rowOf('order', 'ship(').getAttribute('data-atlas-status') === 'ok', `${tag}: the unchanged member ship reads ok, not the status of the added invoice`);
     check(await rowOf('order', 'invoice()').getAttribute('data-atlas-status') === 'planned', `${tag}: the added member invoice reads planned`);
+    // `refund()` is also claimed by another base view (code lacks it): new to this view, so planned, muted, with no drift dot.
+    const refund = rowOf('order', 'refund()');
+    check(await refund.getAttribute('data-change') === 'added' && await refund.getAttribute('data-atlas-status') === 'planned', `${tag}: the added member refund is new and planned`);
+    check(await refund.evaluate((e) => getComputedStyle(e).fontStyle) === 'italic' && await refund.locator('.atlas-dot').count() === 0, `${tag}: the planned refund row is italic and has no drift dot`);
     // The row tags sit at the left of their row: inside the window even where the box is cut at the edge.
     const tags = await app().locator('.atlas-type[data-atlas-type="order"] .atlas-type-row > .atlas-change-tag').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight }; }));
-    check(tags.length === 3 && tags.every((r) => r.l >= 0 && r.r <= r.w && r.t >= 0 && r.b <= r.h), `${tag}: the three row tags of the edited type are inside the window (${tags.length})`);
+    check(tags.length === 4 && tags.every((r) => r.l >= 0 && r.r <= r.w && r.t >= 0 && r.b <= r.h), `${tag}: the four row tags of the edited type are inside the window (${tags.length})`);
     // One count: the bar's chips, the tab badge and the Build panel read the same entries.
     const chips = await page.evaluate(() => { const n = (s) => document.querySelector(s)?.textContent ?? ''; return { built: n('[data-verdict="resolved"]'), pending: n('[data-verdict="pending"]'), diverged: n('.atlas-verdict-chip[data-verdict="diverged"]') }; });
     const badge = Number((await app().getByRole('tab', { name: /Build/ }).innerText()).replace(/\D+/g, ''));
@@ -213,13 +217,13 @@ export default async function classView(ctx) {
     const plainStroke = lines.find((l) => l.change === null)?.stroke;
     check(stroke('added').length === 1 && stroke('removed').length === 1 && stroke('added')[0] !== plainStroke && stroke('removed')[0] !== plainStroke && stroke('added')[0] !== stroke('removed')[0], `${tag}: the added and removed relation lines take their own stroke colour (${stroke('added')} / ${stroke('removed')} / plain ${plainStroke})`);
     check(lines.filter((l) => l.change === 'added' || l.change === 'removed').every((l) => /-(added|removed)$/.test(l.marker ?? '')), `${tag}: marked relations end in the marker of their change`);
-    check(await app().locator('.atlas-type-row > .atlas-change-tag').count() === 4, `${tag}: each changed member row carries its change tag`);
+    check(await app().locator('.atlas-type-row > .atlas-change-tag').count() === 5, `${tag}: each changed member row carries its change tag`);
     check(await boxOverlaps(app(), '.atlas-type') === 0, `${tag}: no overlap with the ghosts drawn`);
     if (w === 1920) {
       await type('order').locator('.atlas-type-head').click();
       await app().getByRole('complementary', { name: 'Type Order' }).waitFor();
       const planned = await app().locator('[data-member-status="planned"]').allInnerTexts();
-      check(planned.length === 2 && planned.some((t) => t.includes('invoice')) && planned.some((t) => t.includes('total')), `${tag}: the Inspector reads exactly the edited total and the added invoice as planned (${planned.length})`);
+      check(planned.length === 3 && ['invoice', 'total', 'refund'].every((n) => planned.some((t) => t.includes(n))), `${tag}: the Inspector reads exactly the edited total and the added invoice and refund as planned (${planned.length})`);
       check(await app().locator('[data-member-status="ok"]', { hasText: 'ship' }).count() === 1, `${tag}: the Inspector reads ship as ok`);
       check(await apart(app(), '.react-flow__minimap', '.atlas-inspector'), `${tag}: the overview keeps clear of the open Inspector`);
       await shot(`transition-inspector-${tag}`);
