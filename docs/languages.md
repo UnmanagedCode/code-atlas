@@ -94,3 +94,7 @@ Limits (never silent: the reply says `approximate`):
 5. Run `npm test`: `tests/languages.test.js` compiles every query and checks the vocabulary.
 
 No other file lists a language.
+
+## Known limitations
+
+- Text fallback: Kotlin `enum` and `class` on separate lines read as kind `class`; only `enum class` on one line reads as `enum`.

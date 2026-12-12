@@ -110,7 +110,9 @@ test('a fallback anchor in a transition whose file exists but whose symbol is mi
     assert.equal(byRef[ref].approximate, true, ref);
   }
   const text = await call('check', { transition: 'port' }, 'text');
-  assert.match(text, /lib\/Store\.kt#Store\.gone[^\n]*approximate \(text match\)/);
-  assert.match(text, /lib\/Dup\.kt#Dup\.run[^\n]*approximate \(text match\)/);
-  assert.ok(JSON.stringify(OUTPUT.check).includes('"approximate"'), 'the check reply schema declares approximate');
+  const conformance = text.slice(text.indexOf('conformance:'));
+  assert.ok(conformance.startsWith('conformance:'), 'the reply has a conformance block');
+  assert.match(conformance, /lib\/Store\.kt#Store\.gone[^\n]*approximate \(text match\)/);
+  assert.match(conformance, /lib\/Dup\.kt#Dup\.run[^\n]*approximate \(text match\)/);
+  assert.equal(OUTPUT.check.properties.transition.properties.anchors.items.properties.approximate.type, 'boolean', 'the conformance item schema declares approximate');
 });

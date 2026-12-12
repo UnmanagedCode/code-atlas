@@ -116,5 +116,16 @@ test('ts facts: interface members and class overload signatures are members with
   const members = (sym) => f.types.find((t) => t.symbol === sym).members.map((m) => [m.name, m.kind, m.signature, m.line, m.endLine]);
   assert.deepEqual(members('I'), [['a', 'property', 'a: number', 2, 2], ['m', 'method', 'm(x: number): void', 3, 3], ['n', 'method', 'n?(): string', 4, 4]]);
   assert.deepEqual(members('C'), [['f', 'method', 'f(x: number): void', 7, 7], ['f', 'method', 'f(x: string): void', 8, 8], ['f', 'method', 'f(x: any)', 9, 9]]);
+  const commas = await codeFacts('interface K { a: string, b: number }', 'a.ts');
+  assert.deepEqual(commas.types[0].members.map((m) => m.signature), ['a: string', 'b: number'], 'a comma that separates members is not part of the signature');
   assert.equal((await resolveOne('a.ts', src, 'I.m')).state, 'missing', 'an interface member is not an anchor target');
+});
+
+test('ts facts: signatures inside a nested object type and computed or string-literal names are not members', async () => {
+  // Invariant: only signatures directly in the owner's own body are its members, and only those with an identifier name.
+  const names = async (src) => (await codeFacts(src, 'a.ts')).types.flatMap((t) => t.members.map((m) => `${t.symbol}.${m.name}`));
+  assert.deepEqual(await names('interface I { a: { b: string; c(): void }; d: string }'), ['I.a', 'I.d']);
+  assert.deepEqual(await names('class C { f(o: { m(): void }): void {} }'), ['C.f']);
+  assert.deepEqual(await names('interface Props { user: { name: string } }'), ['Props.user']);
+  assert.deepEqual(await names('interface J { [Symbol.iterator](): void; "a-b": string; ok: number }'), ['J.ok']);
 });

@@ -256,7 +256,9 @@ function factsOf(tree, grammar) {
   const declared = memberNodes.flatMap((m) => {
     let owner = null;
     for (let n = m.node.parent; n && !owner; n = n.parent) { const r = recsByNode.get(n.id)?.[0]; if (r && TYPE_KINDS.includes(r.kind)) owner = r; }
-    if (!owner) return [];
+    const body = m.node.parent;
+    // Only the owner's own body: a signature inside a nested object type belongs to no member list.
+    if (!owner || !body || body.parent?.id !== owner.node.id || !/^[A-Za-z_$#][\w$]*$/.test(m.nameNode.text)) return [];
     return [{ qname: `${owner.qname}.${collapse(m.nameNode.text)}`, kind: m.kind, node: m.node, container: owner, startLine: m.node.startPosition.row + 1, endLine: m.node.endPosition.row + 1, qualifier: [owner.qname], viaOwner: false }];
   });
   const declarations = [];
