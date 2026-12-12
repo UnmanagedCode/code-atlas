@@ -1,10 +1,9 @@
 // Anchor locations → what the code says now (docs/anchors.md). Reads each source once per call, one batch per target.
 import { createHash } from 'node:crypto';
 import { Refusal } from '../refusals.js';
-import { grammarFor } from './languages.js';
-import { parse } from './parser.js';
+import { readDefinitions } from './read.js';
 import { nearDefinitions } from './suggest.js';
-import { bodyHash, definitions, fileBody, legacyBodyHash, marksOf, normalizeDefinition } from './symbols.js';
+import { bodyHash, fileBody, legacyBodyHash, normalizeDefinition } from './symbols.js';
 
 // `absent` marks a missing that names nothing yet (no file, no definition), which a transition may read as `planned`.
 const FILE_STATES = {
@@ -63,17 +62,9 @@ export async function resolveLocations(locations, readSources, parseOptions = {}
           continue;
         }
         if (!defs && !defsWhy) {
-          const grammar = grammarFor(p);
-          if (!grammar) defsWhy = `no grammar for this file type, so no symbols`;
-          else {
-            const tree = await parse(text, grammar, parseOptions);
-            if (!tree) defsWhy = 'parsing took longer than PARSE_BUDGET_MS';
-            else {
-              defs = definitions(tree, grammar.family);
-              marks = marksOf(tree, grammar.family);
-              tree.delete();
-            }
-          }
+          const read = await readDefinitions(text, p, parseOptions);
+          if (read.why) defsWhy = read.why;
+          else ({ defs, marks } = read);
         }
         if (defsWhy) { out.set(key, { state: 'unsupported', reason: defsWhy }); continue; }
         const hits = defs.filter((d) => d.qname === loc.symbol);

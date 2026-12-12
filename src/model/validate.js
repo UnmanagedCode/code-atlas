@@ -107,7 +107,7 @@ function checkAnchor(c, a, path, scope) {
     const why = anchorPathProblem(a.path);
     if (why) c.add('ANCHOR_PATH_INVALID', `${path}.path`, `'path' ${why}`);
   }
-  if (a.symbol !== undefined && !isSymbol(a.symbol)) c.add('ANCHOR_SYMBOL_INVALID', `${path}.symbol`, "'symbol' must be a dotted qualified name (Class.method, #private allowed)");
+  if (a.symbol !== undefined && !isSymbol(a.symbol)) c.add('ANCHOR_SYMBOL_INVALID', `${path}.symbol`, "'symbol' must be a dotted qualified name (Class.method; #private, Get-Thing, lib::build, valid?, name= allowed)");
   if (a.hash !== undefined && (typeof a.hash !== 'string' || !HASH_RE.test(a.hash))) c.add('FIELD_INVALID', `${path}.hash`, "'hash' must be a stamped hash (HASH_RE)");
   if (a.blob !== undefined && (typeof a.blob !== 'string' || !BLOB_RE.test(a.blob))) c.add('FIELD_INVALID', `${path}.blob`, "'blob' must be a git blob id (BLOB_RE)");
 }

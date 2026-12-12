@@ -59,3 +59,7 @@ export const RENDERS_KEEP = 50; // the newest render PNGs kept in the data dir's
 export const RENDER_MAX_EDGE = 2000; // Claude Code's Read rejects a larger side when a request carries many images
 export const RENDER_MAX_TOKENS = 4784; // the model's high-resolution image tier, in visual tokens; a larger image is downscaled first
 export const RENDER_MIN_SCALE = 0.75; // the viewer's 12 px labels draw at 9 px or more, the smallest size measured legible when Read
+
+// Code facts (src/anchors/facts.js).
+export const SIGNATURE_MAX_CHARS = 200; // a member's signature text; longer is cut and ends with an ellipsis
+export const CALL_RECEIVER_MAX_CHARS = 80; // a call's receiver text; longer is cut and ends with an ellipsis

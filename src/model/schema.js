@@ -12,13 +12,15 @@ export const isId = (v) => typeof v === 'string' && v.length <= ID_MAX && ID_RE.
 export const PROJECT_RE = /^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/;
 export const isProjectName = (v) => typeof v === 'string' && v.length <= PROJECT_NAME_MAX && PROJECT_RE.test(v);
 
-// A dotted qualified name; each segment an identifier, optionally `#`-prefixed (a JS private member).
-export const SYMBOL_RE = /^#?[A-Za-z_$][\w$]*(?:\.#?[A-Za-z_$][\w$]*)*$/;
+// A dotted qualified name. A segment is an identifier, optionally `#`-prefixed (a JS private member), with `-` or `::` joining
+// further word characters (PowerShell `Get-Thing`, Bash `lib::build`) and one trailing `?`, `!` or `=` (Ruby `valid?`, `name=`).
+export const SYMBOL_SEGMENT_RE = /#?[A-Za-z_$][\w$]*(?:(?:-|::)[\w$]+)*[?!=]?/;
+export const SYMBOL_RE = new RegExp(`^${SYMBOL_SEGMENT_RE.source}(?:\\.${SYMBOL_SEGMENT_RE.source})*$`);
 export const isSymbol = (v) => typeof v === 'string' && v.length <= SYMBOL_MAX && SYMBOL_RE.test(v);
 
-// A stamped body hash: the current scheme carries the `v2:` marker; an unmarked one is the old scheme (docs/anchors.md →
+// A stamped body hash: the current scheme carries the `v2:` marker (`t1:` for a text-match anchor, docs/anchors.md → Hash); an unmarked one is the old scheme (docs/anchors.md →
 // Old-scheme hashes), compared only through the old-scheme hash and never written.
-export const HASH_RE = /^(?:v2:)?[0-9a-f]{16}$/;
+export const HASH_RE = /^(?:v2:|t1:)?[0-9a-f]{16}$/;
 export const LEGACY_HASH_RE = /^[0-9a-f]{16}$/;
 // A git blob id (SHA-1, 40 hex): the stamped file's bytes, from which a later check recovers what changed.
 export const BLOB_RE = /^[0-9a-f]{40}$/;
