@@ -1,5 +1,7 @@
 // Drafts a class view from code facts (docs/class-views.md → The draft tool). Pure: facts in, a view document and notes out. Every
 // relation it writes is one classCheck.js accepts, so a draft of unchanged code checks with no missing, differs or diverged item.
+// Cross-file halves of a partial type (a family with `partialTypes`) are joined into one type.
+import { FAMILIES } from './anchors/languages.js';
 import { mentions, relationTarget } from './anchors/classCheck.js';
 import { ID_MAX } from './limits.js';
 import { TYPE_KINDS } from './model/schema.js';
@@ -28,15 +30,20 @@ export function draftClassView({ view, title, files, types: keep, ambiguous = ne
   const drafted = []; // {id, symbol, name, kind, path, approximate, tfs: [{tf, path}], members: []}
   const ids = new Set();
   const bySymbol = new Map();
+  const partials = new Map();
   for (const { path, facts } of files) {
     for (const tf of facts.types) {
       if (!tf.declared || (wanted && !wanted.has(tf.symbol))) continue;
+      const partKey = FAMILIES[facts.language]?.partialTypes ? `${facts.language}\u0000${tf.namespace}\u0000${tf.symbol}` : null;
+      const home = partKey && partials.get(partKey);
+      if (home) { home.tfs.push({ tf, path, own: false }); continue; }
       let id = draftTypeId(tf.symbol);
       for (let n = 2; ids.has(id); n++) id = `${draftTypeId(tf.symbol).slice(0, ID_MAX - String(n).length - 1)}-${n}`;
       ids.add(id);
       const t = { id, symbol: tf.symbol, name: tf.name, kind: tf.kind, path, approximate: facts.approximate === true, tfs: [{ tf, path, own: true }], members: [] };
       if (ambiguous.has(`${path}\u0000${tf.symbol}`)) { t.unanchored = true; notes.push(`${tf.symbol} in ${path} has more than one definition: drafted without an anchor, so it is not checked`); }
       drafted.push(t);
+      if (partKey) partials.set(partKey, t);
       if (!bySymbol.has(tf.symbol)) bySymbol.set(tf.symbol, t);
     }
   }
@@ -97,8 +104,12 @@ export function draftClassView({ view, title, files, types: keep, ambiguous = ne
   const named = [];
   for (const t of drafted) {
     if (t.approximate) continue;
-    const members = t.tfs.flatMap(({ tf }) => tf.members ?? []);
-    const sups = t.tfs.flatMap(({ tf }) => tf.supertypes ?? []);
+    // Only the halves check reads: the type anchor's file and the files of member anchors.
+    const read = new Set([t.path, ...t.members.flatMap((m) => (m.anchor ? [m.anchor.path] : []))]);
+    const halves = t.tfs.filter(({ path }) => read.has(path));
+    for (const { tf, path } of t.tfs) if (!read.has(path) && (tf.supertypes?.length || tf.members?.length)) notes.push(`${t.symbol} in ${path} has no drafted member, and check reads only the files of the type's and its members' anchors: its supertypes and members give no relation`);
+    const members = halves.flatMap(({ tf }) => tf.members ?? []);
+    const sups = halves.flatMap(({ tf }) => tf.supertypes ?? []);
     for (const s of sups) {
       const matches = byTarget.get(lastSegment(s.name)) ?? [];
       if (!matches.length) continue;

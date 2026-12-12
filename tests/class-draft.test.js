@@ -12,6 +12,8 @@ import { fromFiles } from '../src/store/files.js';
 // - a declared:false fact merges its members (each with its own anchor) into the declared type; one with no counterpart is left out with a note;
 // - nested types are their own types, never members; same-name members the view cannot tell apart keep the first with a note;
 // - relations only between drafted types, an ambiguous target is skipped with a note, approximate files give no relations or signatures;
+// - a C# partial type in several files is one type: members of the other halves carry their own anchors, relations to it are drafted,
+//   the type anchor is its first drafted declaration, and families without `partialTypes` never merge declared types;
 // - a draft is a valid document, and checking it against the same facts reads nothing missing or differing.
 
 const facts = async (files) => Promise.all(Object.entries(files).map(async ([path, text]) => ({ path, facts: await codeFacts(text, path) })));
@@ -117,4 +119,63 @@ test('embedding (Go) and mixing in (Ruby) between drafted types draft the right 
   const rd = draftClassView({ view: 'v', title: 'V', files: rb });
   assert.deepEqual(rd.view.relations.filter((r) => r.from === 'person').map((r) => [r.to, r.kind]), [['greet', 'implements']]);
   assert.deepEqual(checked(rd.view, rb).filter((i) => i.status !== 'ok'), []);
+});
+
+const ORDER = 'namespace Shop {\n  public partial class Order : Base {\n    public int Id { get; }\n    public void Pay() {}\n  }\n  public class Base {}\n}\n';
+const PRICING = 'namespace Shop {\n  public partial class Order {\n    public decimal Discount(decimal pct) { return pct; }\n  }\n}\n';
+const IREPO = 'namespace Shop {\n  public interface IRepo { Order Find(string id); }\n}\n';
+const rel = (d) => d.view.relations.map((r) => `${r.from}>${r.to} ${r.kind}`);
+
+// Invariant: declarations of one C# symbol in one namespace across files draft as one type anchored by its name alone (no namespace); a member of
+// the other half carries its own anchor, relations to the type are drafted, and the draft checks clean.
+test('C# partial halves in two files draft as one type, other-half members anchored in their own file, relations to it drafted', async () => {
+  const files = { 'Order.cs': ORDER, 'Order.Pricing.cs': PRICING, 'IRepo.cs': IREPO };
+  const fs = await facts(files);
+  const d = draftClassView({ view: 'v', title: 'V', files: fs });
+  assert.deepEqual(d.view.types.map((t) => t.id), ['order', 'base', 'irepo']);
+  const order = d.view.types[0];
+  assert.deepEqual(order.anchor, { path: 'Order.cs', symbol: 'Order' });
+  assert.deepEqual(order.members.find((m) => m.name === 'Discount').anchor, { path: 'Order.Pricing.cs', symbol: 'Order.Discount' });
+  assert.equal(order.members.find((m) => m.name === 'Id').anchor, undefined);
+  assert.equal(order.members.find((m) => m.name === 'Pay').anchor, undefined);
+  assert.ok(rel(d).includes('irepo>order uses'));
+  assert.ok(rel(d).includes('order>base inherits'));
+  assert.deepEqual(checked(d.view, fs).filter((i) => i.status !== 'ok'), []);
+});
+
+// Invariant: the type anchor is the declaration in the first drafted file; the other half's members carry anchors in their file and its
+// supertypes still draft.
+test('the first drafted file anchors a partial type; the other half\'s members carry anchors and its supertypes still draft', async () => {
+  const fs = await facts({ 'Order.Pricing.cs': PRICING, 'Order.cs': ORDER });
+  const d = draftClassView({ view: 'v', title: 'V', files: fs });
+  const order = d.view.types.find((t) => t.id === 'order');
+  assert.equal(order.anchor.path, 'Order.Pricing.cs');
+  for (const n of ['Id', 'Pay']) assert.deepEqual(order.members.find((m) => m.name === n).anchor, { path: 'Order.cs', symbol: `Order.${n}` });
+  assert.ok(rel(d).includes('order>base inherits'));
+  assert.deepEqual(checked(d.view, fs).filter((i) => i.status !== 'ok'), []);
+});
+
+// Invariant: the partial merge key includes the namespace, so same-named C# types of two namespaces stay two types.
+test('same-named C# types in two namespaces stay two types', async () => {
+  const d = await draft({
+    'a/Order.cs': 'namespace A { public partial class Order { public void X() {} } }\n',
+    'b/Order.cs': 'namespace B { public partial class Order { public void Y() {} } }\n',
+  });
+  assert.deepEqual(d.view.types.map((t) => t.id), ['order', 'order-2']);
+  assert.deepEqual(d.view.types.flatMap((t) => t.members.filter((m) => m.anchor)), []);
+});
+
+// Invariant: the merge is per family (`partialTypes`), never generic: Go packages sharing a name keep their same-named types apart.
+test('families without partialTypes never merge declared types: Go packages sharing a name stay apart', async () => {
+  const d = await draft({ 'cmd/a/main.go': 'package main\ntype config struct{ A int }\n', 'cmd/b/main.go': 'package main\ntype config struct{ B int }\n' });
+  assert.deepEqual(d.view.types.map((t) => t.id), ['config', 'config-2']);
+});
+
+// Invariant: a partial half with no drafted member gives no relation (check does not read its file), a note says so, and the draft checks clean.
+test('a partial half with no drafted member gives no relation, with a note, and the draft checks clean', async () => {
+  const fs = await facts({ 'Order.cs': ORDER, 'Order.Audit.cs': 'namespace Shop { public partial class Order : IAudited { } public interface IAudited { } }\n' });
+  const d = draftClassView({ view: 'v', title: 'V', files: fs });
+  assert.ok(!rel(d).includes('order>iaudited implements'));
+  assert.equal(d.notes.filter((n) => /Order in Order\.Audit\.cs has no drafted member/.test(n)).length, 1);
+  assert.deepEqual(checked(d.view, fs).filter((i) => i.status !== 'ok'), []);
 });

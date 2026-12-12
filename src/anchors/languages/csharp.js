@@ -56,4 +56,5 @@ export default {
     defaults: { top: 'internal', interface: 'public', '*': 'private' },
   },
   fileHash: 'normalized',
+  partialTypes: true,
 };
