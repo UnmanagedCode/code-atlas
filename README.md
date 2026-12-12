@@ -13,6 +13,7 @@ A code-conductor (cc) plugin where agents describe a codebase as architecture vi
 - An atlas lives in a project checkout (`.atlas/`, so it travels with the branch) or in one cross-project atlas.
 - **Transitions** describe an atlas as a planned change will leave it: a planner proposes one in its plan (an `atlas-transition` block), humans review its after picture with change marks in the viewer, `check` reports which anchors are built, still to build or diverged, and `apply_transition` lands it once the code is built. Opt-in per task through the conductor convention `transitions` and the `code-atlas:transition` skill ([docs/protocol.md → Transitions](docs/protocol.md#transitions), [docs/features.md](docs/features.md#atlas-transitions-convention-opt-in-per-task)).
 - **Class views** (`type: "class"`) describe a component's types, members and relations, are checked against the code's structure (`differs`, `missing`, `planned` per item) and can be drafted from code with `draft_class_view` ([docs/class-views.md](docs/class-views.md)).
+- **Sequence views** (`type: "sequence"`) describe calls between elements, class-view types and actors, in order; `check` says per message whether the calling method still makes that call (`differs`, `planned` in a transition) ([docs/sequence-views.md](docs/sequence-views.md)).
 - Humans browse every atlas on the **Code Atlas** page in cc: maps, flows, sketches and canvases in one look, stale badges, drill-down and links into the code ([docs/features.md → The viewer page](docs/features.md#the-viewer-page-for-humans)).
 
 ## Quick start
@@ -46,6 +47,7 @@ As a cc plugin: add this repo as a cc project, Rescan in Settings → Plugins, e
 - `render_view` needs a Chromium on the host running the backend (`RENDER_UNAVAILABLE` names the install command), and the PNG it returns is readable only by sessions on that host.
 - `render_view` sizes map, flow and sketch images to Claude's image budget (`RENDER_MAX_EDGE`, `RENDER_MAX_TOKENS` in `src/limits.js`): a view too large to draw at `RENDER_MIN_SCALE` within it comes back with smaller labels and a warning to split it; a model on the standard vision tier (1568 px) sees the image downscaled; a map, flow or sketch needing a zoom below the viewer's minimum (`MIN_ZOOM` in `MapView.tsx`, `MIN` in `ZoomStage.tsx`) is drawn at that minimum, so the image may show only part of it (the reply says so with `overflow`).
 - Elements shown in the cross atlas are stamped from their own project's atlas, not by a cross-atlas stamp.
+- A sequence view's calls are matched by name, not type-resolved: a call to any member of that name verifies; calls in a file read by text match (no grammar) are `unsupported` ([docs/sequence-views.md](docs/sequence-views.md#name-matching)).
 
 ## Stack
 
@@ -59,6 +61,7 @@ The viewer (`frontend/`) is React, Vite, Tailwind and radix-ui, as in cc's other
 |---|---|
 | [docs/features.md](docs/features.md) | what agents and humans get: tiers, tools, the viewer page, what stale means |
 | [docs/class-views.md](docs/class-views.md) | class views: document, item statuses, the structure-only rule, the draft tool, the viewer |
+| [docs/sequence-views.md](docs/sequence-views.md) | sequence views: participants, messages, the name-level call check, transitions, the viewer |
 | [docs/schema.md](docs/schema.md) | the model: elements, anchors, views per tier, refs, problems |
 | [docs/storage.md](docs/storage.md) | where atlases live, layout, target resolution |
 | [docs/anchors.md](docs/anchors.md) | symbol resolution, hashes, statuses, stamping, file links |

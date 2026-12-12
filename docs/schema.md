@@ -107,7 +107,7 @@ Edges are objects so that a provenance key (observed vs claimed) can be added la
 
 Step: `{from, to, label, kind?, note?, anchor?}` (`CANONICAL_KEYS.step`). `from`/`to` are participants (`NOT_IN_VIEW`); `from == to` is a self-step. `label` is required. `kind` is one of `STEP_KINDS` (`sync`, `async`, `reply`). `anchor` is an Anchor: the code that performs the step.
 
-Fragment: `{kind, label, first, last, else?}` (`CANONICAL_KEYS.fragment`), checked by `analyzeFragments` (`src/model/fragments.js`), which the viewer's layout also uses to skip what cannot be drawn.
+Fragment: `{kind, label, first, last, else?}` (`CANONICAL_KEYS.fragment`), checked by `analyzeFragments(list, n, unit)` (`src/model/fragments.js`), which the viewer's layout also uses to skip what cannot be drawn. A sequence view's fragments range over its messages the same way; `unit` (`'step'` or `'message'`) only names the rows in problem messages.
 - `kind` is one of `FRAGMENT_KINDS`: `alt` (alternatives), `opt` (runs only when `label` holds), `loop` (repeats while `label` holds). `label` is required: the condition.
 - `first` and `last` are 0-based indexes into `steps`, both inclusive, `0 ≤ first ≤ last < steps.length` (`FIELD_INVALID`). Inserting or removing a step shifts the ranges after it.
 - `else` (`[{at, label}]`, `CANONICAL_KEYS.fragmentElse`) is only for `alt`: each entry starts another branch at step `at`, with its own condition. Each `at` is after `first`, at most `last`, and after the one before.
@@ -117,6 +117,10 @@ Fragment: `{kind, label, first, last, else?}` (`CANONICAL_KEYS.fragment`), check
 ### Schema tier, `type: "class"` — types, members and relations
 
 View-local types (stable kebab ids), their members and the relations between them, checked against code facts; hangs under a module or service element through `drill`. Fields, vocabularies, duplicates and statuses: [class-views.md](class-views.md).
+
+### Schema tier, `type: "sequence"` — calls between code-level participants
+
+View-local participants (elements, class-view types `{view, type}`, or actors), ordered messages (`MESSAGE_KINDS`: `sync`, `async`, `return`) each optionally naming the member it calls (`call`) and anchored at the calling method, and fragments over message indexes; each call is checked against the caller's code facts by name. Fields, refs, statuses and name matching: [sequence-views.md](sequence-views.md).
 
 ### Sketch tier — Mermaid
 
@@ -195,6 +199,11 @@ What a transition does to a schema view, as the viewer draws it (`src/model/view
   - `afterIndex` maps each merged step to its after index (null for a removed one): what step-anchor lookups use.
   - Participants are after's, each removed one at its before place.
   - `doc.fragments` are after's, their `first`, `last` and `else[].at` remapped onto the merged steps, so a fragment encloses the removed steps inside its range.
+- **`diffSequence(before, after, elementChanges)`** → `{doc, participants: {id: change}, messages: change[], afterIndex: (number|null)[]}`.
+  - Messages merge as `diffFlow`'s steps (`mergeOrdered`, a longest common subsequence on `from|to|label`); a matched message whose `kind`, `call`, `note` or anchor differs is `changed`. `afterIndex` maps each merged message to its after index (null for a removed one).
+  - Participants pair by `id`; one is `changed` when its `name`, `element` or `type` differs, or `elementChanges` marks its element. Removed ones keep their before place.
+  - `doc.fragments` are after's, remapped onto the merged messages (`remapFragments`).
+- **`pairSequence(before, after)`** → `Map(afterIndex → before message)`: the same pairing, for the transition's per-view planned rule ([sequence-views.md → In a transition](sequence-views.md#in-a-transition)); `before` may be null (nothing pairs).
 - Either side may be null: a view the transition adds or removes reads all `added` or all `removed`.
 
 ## Problems
@@ -220,11 +229,12 @@ What a transition does to a schema view, as the viewer draws it (`src/model/view
 | `FIELD_INVALID` | error | wrong type, enum value or length; a transition entry with both or neither of `put` and `delete`, or a delete with `base: null` |
 | `KIND_UNKNOWN` | error | a kind outside its vocabulary: an element `kind` outside `KINDS`, a class-view type or member kind (a relation kind or member `visibility` outside its vocabulary is `FIELD_INVALID`) |
 | `CLASS_ITEM_DUPLICATE` | error | a class view's two types with one id, two members of a type with one name and normalised signature, or two relations with one `from\|to\|kind` |
+| `PARTICIPANT_DUPLICATE` | error | a sequence view's two participants with one id |
 | `ANCHOR_PATH_INVALID` | error | an anchor path breaks the path rules |
 | `ANCHOR_SYMBOL_INVALID` | error | an anchor symbol is not a dotted qualified name (`SYMBOL_RE`) |
 | `ANCHOR_PROJECT_REQUIRED` | error | a cross-atlas anchor without `project` |
 | `ANCHOR_STRING_INVALID` | error | a canvas anchor string (or `anchorHashes` key) that does not parse |
-| `REF_DANGLING` | error | an element ref to no element (for `project:id`, checked only when that project's atlas was read) |
+| `REF_DANGLING` | error | an element ref to no element (for `project:id`, checked only when that project's atlas was read); a sequence participant's `type` naming no class view, or no type in it |
 | `REF_SCOPE` | error | a `project:id` ref in a project atlas |
 | `REF_DUPLICATE` | error | a node or participant listed twice, or two sketch edges picking one Mermaid edge |
 | `NOT_IN_VIEW` | error | an edge endpoint, step endpoint or group member that is not a node/participant of the view |

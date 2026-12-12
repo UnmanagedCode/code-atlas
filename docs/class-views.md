@@ -30,6 +30,7 @@ Single sources: vocabularies in `src/model/schema.js` (`TYPE_KINDS`, `MEMBER_KIN
 - **Duplicates** (`CLASS_ITEM_DUPLICATE`): two types with one id; two members of a type with one name and normalised signature (overloads differ by signature); two relations with one `from|to|kind`. `KIND_UNKNOWN` covers a type or member kind outside its vocabulary; a relation kind or visibility outside it is `FIELD_INVALID`.
 - **Limit**: `VIEW_ITEMS_MAX` per list (types, members of a type, relations).
 - Owners in `AnchorStatus`: `{view, type}`, `{view, type, member}` (member index), `{view, relation}` (relation index).
+- **Referenced by sequence views**: a sequence participant's `type: {view, type}` names a type id of this view, so removing or renaming a type it names is refused (`REF_DANGLING`), and deleting the view is refused `REFERENCED` ([sequence-views.md](sequence-views.md)).
 
 ## Items and statuses
 
