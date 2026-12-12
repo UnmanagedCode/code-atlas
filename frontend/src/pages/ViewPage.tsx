@@ -16,7 +16,7 @@ import type { AnchorStatus, AtlasReply, Change, CheckReply, ClassDoc, FlowDoc, M
 import { diffClass, diffFlow, diffMap, diffSequence } from '@shared/model/viewDiff.js';
 import { CHANGE_INFO } from '@/theme/change';
 import { cn, relativeTime, shortDate } from '@/lib/utils';
-import { dataKey, store, viewKey } from '@/state/atlasStore';
+import { dataKey, viewKey } from '@/state/atlasStore';
 import { useApp } from '@/state/appContext';
 import { CanvasView } from '@/renderers/canvas/CanvasView';
 import { FlowView } from '@/renderers/flow/FlowView';
@@ -187,9 +187,10 @@ function LoadedView({ target, read, check, reply, marks, change, selected, focus
   const renderState: RenderState = !reply.view ? 'error' : reported.key === drawKey ? reported.state : 'pending';
 
   // The class views a sequence view's type participants name: loaded in the background, never blocking the drawing.
+  const { store } = useApp();
   const transition = nav.route().transition;
   const classIds = doc?.tier === 'schema' && doc.type === 'sequence' ? [...new Set(((doc as SequenceDoc).participants ?? []).map((p) => p?.type?.view).filter((v): v is string => typeof v === 'string'))].join('\u0000') : '';
-  useEffect(() => { for (const v of classIds ? classIds.split('\u0000') : []) store.preloadView(target, v, transition); }, [classIds, target, transition]);
+  useEffect(() => { for (const v of classIds ? classIds.split('\u0000') : []) store.preloadView(target, v, transition); }, [store, classIds, target, transition]);
 
   const props: RendererProps = { reply, onRenderState, ctx, docs, selected, focus: focus && focusAvailable, focusAvailable, onFocusChange: (on) => setFocus(on, nav), onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle, chrome: !render, marks, onShowType: (view, type) => showType(view, type, nav), classView };
 

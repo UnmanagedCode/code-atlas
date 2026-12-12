@@ -27,13 +27,14 @@ vi.mock('@/renderers/class/ClassView', () => ({
   ),
 }));
 
-// The sequence renderer is stubbed likewise: each participant and message with its mark, and the item and anchor status each message got.
+// The sequence renderer is stubbed likewise: each participant with its mark and what its header reads (an element's name from the
+// page's element documents, a type's kind from the class view the page hands over), each message with its mark and statuses.
 vi.mock('@/renderers/sequence/SequenceView', () => ({
   default: (p: RendererProps) => {
     const doc = p.reply.view as SequenceDoc;
     return (
       <div>
-        <ul aria-label="participants">{doc.participants.map((x) => <li key={x.id} data-change={p.marks?.participants?.[x.id] ?? undefined}>{x.id}</li>)}</ul>
+        <ul aria-label="participants">{doc.participants.map((x) => <li key={x.id} data-change={p.marks?.participants?.[x.id] ?? undefined} data-header={x.element ? p.docs.get(x.element)?.name : x.type ? ((p.classView?.(x.type.view)?.doc as ClassDoc | null)?.types.find((t) => t.id === x.type!.type)?.kind ?? 'type') : undefined}>{x.id}</li>)}</ul>
         <ul aria-label="messages">
           {doc.messages.map((m, i) => <li key={i} data-change={p.marks?.messages?.[i] ?? undefined} data-status={p.reply.status.items?.find((a) => a.owner.message === i)?.status} data-anchor-status={p.reply.status.anchors.find((a) => a.owner.message === i)?.status}>{m.label}</li>)}
         </ul>
@@ -200,11 +201,11 @@ describe('ViewPage in transition mode', () => {
   // the before side draws the base unmarked.
   it('a sequence view is drawn as its diff, marks per participant and message, statuses re-indexed past a removed message; before is plain', async () => {
     const user = userEvent.setup();
-    const before: SequenceDoc = { id: 'calls', title: 'Calls', tier: 'schema', type: 'sequence', participants: [{ id: 'api' }, { id: 'db' }], messages: [{ from: 'api', to: 'db', label: 'gone' }, { from: 'api', to: 'db', label: 'save', call: 'save' }] };
-    const after: SequenceDoc = { ...before, participants: [{ id: 'api' }, { id: 'db' }, { id: 'mq', name: 'Queue' }], messages: [{ from: 'api', to: 'db', label: 'save', call: 'store' }, { from: 'api', to: 'mq', label: 'publish', call: 'publish', kind: 'async' }] };
+    const before: SequenceDoc = { id: 'calls', title: 'Calls', tier: 'schema', type: 'sequence', participants: [{ id: 'api', name: 'API' }, { id: 'db', name: 'DB' }, { id: 'retry', element: 'retry' }], messages: [{ from: 'api', to: 'db', label: 'gone' }, { from: 'api', to: 'db', label: 'save', call: 'save' }] };
+    const after: SequenceDoc = { ...before, participants: [{ id: 'api', name: 'API' }, { id: 'db', name: 'DB' }, { id: 'mq', name: 'Queue' }], messages: [{ from: 'api', to: 'db', label: 'save', call: 'store' }, { from: 'api', to: 'mq', label: 'publish', call: 'publish', kind: 'async' }] };
     const st = (message: number, status: 'differs' | 'planned' | 'ok') => ({ ref: 'src/api.ts#Api.run', owner: { view: 'calls', message }, status, line: null, endLine: null, editorLink: null, reason: null, change: null });
     const status = { ...SHOP_MAP_VIEW.status, id: 'calls', anchors: [st(0, 'ok'), st(1, 'ok')], items: [st(0, 'differs'), st(1, 'planned')] };
-    const reply: ViewReply = { ...SHOP_MAP_VIEW, view: after, elements: [], status, transition: { id: T, change: 'changed', elements: {}, before: { view: before, source: null, elements: [], status: { ...SHOP_MAP_VIEW.status, id: 'calls' } } } };
+    const reply: ViewReply = { ...SHOP_MAP_VIEW, view: after, elements: [], status, transition: { id: T, change: 'changed', elements: {}, before: { view: before, source: null, elements: [{ id: 'retry', kind: 'queue', name: 'Retry queue' }], status: { ...SHOP_MAP_VIEW.status, id: 'calls' } } } };
     vi.stubGlobal('fetch', transitionFetch({ calls: reply }));
     history.replaceState(null, '', `/?project=shop&view=calls&transition=${T}`);
     render(<App store={new AtlasStore()} />);
@@ -212,9 +213,29 @@ describe('ViewPage in transition mode', () => {
     const rows = () => [...screen.getByRole('list', { name: 'messages' }).querySelectorAll('li')].map((li) => `${li.textContent}:${li.dataset.change ?? ''}:${li.dataset.status ?? ''}:${li.dataset.anchorStatus ?? ''}`);
     expect(messages).toBeTruthy();
     expect(rows()).toEqual(['gone:removed::', 'save:changed:differs:ok', 'publish:added:planned:ok']);
-    expect([...screen.getByRole('list', { name: 'participants' }).querySelectorAll('li')].map((li) => `${li.textContent}:${li.dataset.change ?? ''}`)).toEqual(['api:', 'db:', 'mq:added']);
+    // The removed element participant is drawn in place, its header still reading its element (from the before side's documents).
+    expect([...screen.getByRole('list', { name: 'participants' }).querySelectorAll('li')].map((li) => `${li.textContent}:${li.dataset.change ?? ''}:${li.dataset.header ?? ''}`)).toEqual(['api::', 'db::', 'retry:removed:Retry queue', 'mq:added:']);
     await user.click(within(screen.getByRole('radiogroup', { name: 'Picture' })).getByRole('radio', { name: 'Before' }));
     await waitFor(() => expect(rows()).toEqual(['gone:::', 'save:::']));
-    expect([...screen.getByRole('list', { name: 'participants' }).querySelectorAll('li')].map((li) => li.dataset.change ?? '')).toEqual(['', '']);
+    expect([...screen.getByRole('list', { name: 'participants' }).querySelectorAll('li')].map((li) => `${li.dataset.change ?? ''}:${li.dataset.header ?? ''}`)).toEqual([':', ':', ':Retry queue']);
+  });
+
+  // Invariant: a type participant's header reads its class view on the side drawn: after shows the transition's kind, before the base's,
+  // never the base kind beside a transition body (ViewPage feeds route.side into docOnSide for classView).
+  it('a type header reads the class view of the side drawn: after the transition\'s kind, before the base\'s', async () => {
+    const user = userEvent.setup();
+    const clsAfter: ClassDoc = { id: 'cls', title: 'Classes', tier: 'schema', type: 'class', types: [{ id: 'gateway', name: 'Gateway', kind: 'struct' }] };
+    const clsBefore: ClassDoc = { ...clsAfter, types: [{ id: 'gateway', name: 'Gateway', kind: 'interface' }] };
+    const seq: SequenceDoc = { id: 'calls', title: 'Calls', tier: 'schema', type: 'sequence', participants: [{ id: 'gw', type: { view: 'cls', type: 'gateway' } }], messages: [{ from: 'gw', to: 'gw', label: 'ping' }] };
+    const status = (id: string) => ({ ...SHOP_MAP_VIEW.status, id });
+    const calls: ViewReply = { ...SHOP_MAP_VIEW, view: seq, elements: [], status: status('calls'), transition: { id: T, change: 'changed', elements: {}, before: { view: seq, source: null, elements: [], status: status('calls') } } };
+    const cls: ViewReply = { ...SHOP_MAP_VIEW, view: clsAfter, elements: [], status: status('cls'), transition: { id: T, change: 'changed', elements: {}, before: { view: clsBefore, source: null, elements: [], status: status('cls') } } };
+    vi.stubGlobal('fetch', transitionFetch({ calls, cls }));
+    history.replaceState(null, '', `/?project=shop&view=calls&transition=${T}`);
+    render(<App store={new AtlasStore()} />);
+    const header = () => screen.getByRole('list', { name: 'participants' }).querySelector('li')?.dataset.header;
+    await waitFor(() => expect(header()).toBe('struct'));
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Picture' })).getByRole('radio', { name: 'Before' }));
+    await waitFor(() => expect(header()).toBe('interface'));
   });
 });
