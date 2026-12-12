@@ -147,6 +147,7 @@ export function walkDefinitions(tree, family) {
   const types = rule ? new Set(DEFINITION_TYPES[family]) : null;
   const byNode = rule ? null : classifyByQuery(tree, entry, family);
   const comments = new Set(entry.comments);
+  const opaque = new Set(entry.opaque ?? []);
   const root = tree.rootNode;
   const rootText = root.text;
   const base = root.startIndex;
@@ -199,6 +200,7 @@ export function walkDefinitions(tree, family) {
         }
       }
     }
+    if (opaque.has(node.type)) continue;
     const kids = node.namedChildren;
     for (let i = kids.length - 1; i >= 0; i--) stack.push({ node: kids[i], chain: nextChain, parentType: nextParent, container: nextContainer });
   }

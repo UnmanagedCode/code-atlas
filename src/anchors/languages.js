@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import javascript from './languages/javascript.js';
 import csharp from './languages/csharp.js';
+import java from './languages/java.js';
 import python from './languages/python.js';
 
 const require = createRequire(import.meta.url);
@@ -26,6 +27,7 @@ const wasm = (name) => require.resolve(`@vscode/tree-sitter-wasm/wasm/tree-sitte
  * @property {string | {default: string} & Record<string, string>} facts a tree-sitter query for the code facts (docs/code-facts.md), per grammar name when it is an object (`default` for the others)
  * @property {string[]} [nameSeparators] a captured `@name` is split into segments on these
  * @property {string} [nameStrip] a regex source removed from a captured name
+ * @property {string[]} [opaque] node types whose subtree holds no definitions (a Java anonymous class body)
  * @property {string[]} [wrappers] a definition whose parent is one of these takes the parent's range
  * @property {string[]} [leadingSiblings] contiguous preceding siblings of these types join a definition's range
  * @property {string[]} [constructorNames] a method so named is a constructor; `=owner` is the name of its own type
@@ -35,7 +37,7 @@ const wasm = (name) => require.resolve(`@vscode/tree-sitter-wasm/wasm/tree-sitte
  */
 
 /** @type {Record<string, LanguageEntry>} */
-export const FAMILIES = Object.fromEntries([javascript, python, csharp].map((e) => [e.family, e]));
+export const FAMILIES = Object.fromEntries([javascript, python, csharp, java].map((e) => [e.family, e]));
 
 /** Grammar name → `{name, family, wasm}` (the wasm file's path). */
 export const GRAMMARS = {};

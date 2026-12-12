@@ -1,0 +1,318 @@
+{
+ "language": "java",
+ "approximate": false,
+ "types": [
+  {
+   "symbol": "Store",
+   "name": "Store",
+   "kind": "class",
+   "declared": true,
+   "namespace": "com.acme.billing",
+   "line": 6,
+   "endLine": 44,
+   "supertypes": [
+    {
+     "name": "BaseStore",
+     "text": "BaseStore",
+     "relation": "extends",
+     "line": 8
+    },
+    {
+     "name": "Repo",
+     "text": "Repo",
+     "relation": "implements",
+     "line": 8
+    },
+    {
+     "name": "Closeable",
+     "text": "Closeable",
+     "relation": "implements",
+     "line": 8
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Store.a",
+     "name": "a",
+     "kind": "field",
+     "visibility": "private",
+     "signature": "private int a, b",
+     "line": 9,
+     "endLine": 9,
+     "calls": []
+    },
+    {
+     "symbol": "Store.b",
+     "name": "b",
+     "kind": "field",
+     "visibility": "private",
+     "signature": "private int a, b",
+     "line": 9,
+     "endLine": 9,
+     "calls": []
+    },
+    {
+     "symbol": "Store.LIMIT",
+     "name": "LIMIT",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "public static final int LIMIT = 10",
+     "line": 10,
+     "endLine": 10,
+     "calls": []
+    },
+    {
+     "symbol": "Store.name",
+     "name": "name",
+     "kind": "field",
+     "visibility": "protected",
+     "signature": "protected String name = \"x y\"",
+     "line": 11,
+     "endLine": 11,
+     "calls": []
+    },
+    {
+     "symbol": "Store.text",
+     "name": "text",
+     "kind": "field",
+     "visibility": "package",
+     "signature": "String text = \"\"\" line one line two \"\"\"",
+     "line": 12,
+     "endLine": 15,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Store",
+     "name": "Store",
+     "kind": "constructor",
+     "visibility": "public",
+     "signature": "public Store()",
+     "line": 17,
+     "endLine": 17,
+     "calls": [
+      {
+       "callee": "init",
+       "receiver": null,
+       "kind": "call",
+       "line": 17
+      }
+     ]
+    },
+    {
+     "symbol": "Store.get",
+     "name": "get",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "@Override public int get(int id)",
+     "line": 20,
+     "endLine": 25,
+     "calls": [
+      {
+       "callee": "ArrayList",
+       "receiver": null,
+       "kind": "new",
+       "line": 22
+      },
+      {
+       "callee": "helper",
+       "receiver": null,
+       "kind": "call",
+       "line": 24
+      },
+      {
+       "callee": "size",
+       "receiver": "this.items",
+       "kind": "call",
+       "line": 24
+      },
+      {
+       "callee": "max",
+       "receiver": "Math",
+       "kind": "call",
+       "line": 24
+      }
+     ]
+    },
+    {
+     "symbol": "Store.get",
+     "name": "get",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "public int get(String key)",
+     "line": 27,
+     "endLine": 27,
+     "calls": [
+      {
+       "callee": "length",
+       "receiver": "key",
+       "kind": "call",
+       "line": 27
+      }
+     ]
+    },
+    {
+     "symbol": "Store.put",
+     "name": "put",
+     "kind": "method",
+     "visibility": "package",
+     "signature": "void put(String key, Object v)",
+     "line": 29,
+     "endLine": 32,
+     "calls": [
+      {
+       "callee": "run",
+       "receiver": null,
+       "kind": "call",
+       "line": 30
+      },
+      {
+       "callee": "Object",
+       "receiver": null,
+       "kind": "new",
+       "line": 31
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "symbol": "Store.Color",
+   "name": "Color",
+   "kind": "enum",
+   "declared": true,
+   "namespace": "com.acme.billing",
+   "line": 34,
+   "endLine": 34,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Store.Color.code",
+     "name": "code",
+     "kind": "method",
+     "visibility": "package",
+     "signature": "int code()",
+     "line": 34,
+     "endLine": 34,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Store.Repo",
+   "name": "Repo",
+   "kind": "interface",
+   "declared": true,
+   "namespace": "com.acme.billing",
+   "line": 36,
+   "endLine": 39,
+   "supertypes": [
+    {
+     "name": "Cloneable",
+     "text": "Cloneable",
+     "relation": "extends",
+     "line": 36
+    },
+    {
+     "name": "Comparable",
+     "text": "Comparable<Repo>",
+     "relation": "extends",
+     "line": 36
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Store.Repo.save",
+     "name": "save",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "void save(String x)",
+     "line": 37,
+     "endLine": 37,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Repo.MAX",
+     "name": "MAX",
+     "kind": "constant",
+     "visibility": "public",
+     "signature": "int MAX = 5",
+     "line": 38,
+     "endLine": 38,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Store.Pair",
+   "name": "Pair",
+   "kind": "record",
+   "declared": true,
+   "namespace": "com.acme.billing",
+   "line": 41,
+   "endLine": 41,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Store.Pair.Pair",
+     "name": "Pair",
+     "kind": "constructor",
+     "visibility": "package",
+     "signature": "Pair",
+     "line": 41,
+     "endLine": 41,
+     "calls": [
+      {
+       "callee": "check",
+       "receiver": null,
+       "kind": "call",
+       "line": 41
+      }
+     ]
+    },
+    {
+     "symbol": "Store.Pair.sum",
+     "name": "sum",
+     "kind": "method",
+     "visibility": "package",
+     "signature": "int sum()",
+     "line": 41,
+     "endLine": 41,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Store.Marker",
+   "name": "Marker",
+   "kind": "interface",
+   "declared": true,
+   "namespace": "com.acme.billing",
+   "line": 43,
+   "endLine": 43,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Store.Marker.value",
+     "name": "value",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "String value()",
+     "line": 43,
+     "endLine": 43,
+     "calls": []
+    }
+   ]
+  }
+ ],
+ "declarations": [],
+ "imports": [
+  {
+   "source": "java.util.List",
+   "line": 3
+  },
+  {
+   "source": "java.lang.Math.max",
+   "line": 4
+  }
+ ]
+}
