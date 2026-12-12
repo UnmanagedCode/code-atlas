@@ -2,7 +2,7 @@
 
 A code-conductor (cc) plugin where agents describe a codebase as architecture views: an element catalogue with map (logical structure) and flow (functional steps) views, Mermaid sketches, and free-HTML canvases on a shared toolkit. Every view gets one consistent look, every element is anchored to real code (file + symbol), with links into the code, and checked for drift.
 
-**Status:** the backend, the MCP tools, the viewer page and the project convention are built; nothing further is planned ([docs/roadmap.md](docs/roadmap.md)).
+**Status:** the backend, the MCP tools, the viewer page, the project convention and transitions are built; nothing further is planned ([docs/roadmap.md](docs/roadmap.md)).
 
 ## What it does
 
@@ -11,6 +11,7 @@ A code-conductor (cc) plugin where agents describe a codebase as architecture vi
 - Projects can opt in to the **Code Atlas** convention, under which every worker keeps the atlas current ([docs/features.md](docs/features.md#project-convention)).
 - Every cc session gets the `code-atlas:author-atlas` skill (`claude/`), so any project can have a one-off atlas without the convention ([docs/features.md](docs/features.md#project-convention)).
 - An atlas lives in a project checkout (`.atlas/`, so it travels with the branch) or in one cross-project atlas.
+- **Transitions** describe an atlas as a planned change will leave it: a planner proposes one in its plan (an `atlas-transition` block), humans review its after picture with change marks in the viewer, `check` reports which anchors are built, still to build or diverged, and `apply_transition` lands it once the code is built. Opt-in per task through the conductor convention `transitions` and the `code-atlas:transition` skill ([docs/protocol.md → Transitions](docs/protocol.md#transitions), [docs/features.md](docs/features.md#atlas-transitions-convention-opt-in-per-task)).
 - Humans browse every atlas on the **Code Atlas** page in cc: maps, flows, sketches and canvases in one look, stale badges, drill-down and links into the code ([docs/features.md → The viewer page](docs/features.md#the-viewer-page-for-humans)).
 
 ## Quick start
