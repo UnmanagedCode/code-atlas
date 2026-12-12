@@ -19,6 +19,7 @@ description: Use when creating, updating, checking or stamping a code atlas's el
 - A `sketch` is for what Mermaid draws better than a map or flow: a state machine, an ER diagram, a timeline.
 - A state machine's code is mostly on its transitions: anchor each transition (and a flowchart's arrows) in the sketch's `edges`, at the code that performs it. Never invent a state or node to hold an anchor; leave an edge from or to `[*]` unanchored.
 - A flow whose steps branch, repeat or run only sometimes boxes them with `fragments` (`alt` with `else` branches, `opt`, `loop`); never write alternative branches as consecutive steps, which read as if all of them run. Fragments name steps by index: when you insert or remove a step, shift the fragments after it.
+- A component's types, members and relations are a `class` view under its module or service element (`drill`): draft it with `code-atlas__draft_class_view`, edit the draft, then put it. A class view is checked against the code's structure, so `differs` means the code contradicts a signature, kind, visibility or relation: fix the view. Never anchor a TS interface member or an overload signature.
 - A `canvas` is only for what no other tier can express.
 - Keep a map to about 15 nodes and 25 edges. Show a larger subsystem as one element, write its inner structure as its own view, and set the element's `drill` to that view.
 
@@ -48,6 +49,14 @@ Build a canvas from the toolkit classes that `code-atlas__put_view`'s `source` d
   </div>
 </div>
 <p>Retries happen in <span data-atlas-anchor="lib/orders.js#OrderRepo.save">OrderRepo.save</span>.</p>
+```
+
+A class view is drafted and trimmed in one program, so the draft stays out of your context:
+
+```js
+const { view } = await cc.code_atlas.draft_class_view({ view: 'order-model', element: 'orders' });
+view.types = view.types.filter((t) => t.members?.length);
+return (await cc.code_atlas.put_view({ view })).anchors.filter((a) => a.status !== 'ok');
 ```
 
 ## Check and stamp

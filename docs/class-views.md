@@ -1,0 +1,86 @@
+# Class views
+
+A schema-tier view of `type: "class"`: the types of a component, their members and the relations between them, checked against the code. Types, members and relations are **view-local** (not elements); the view hangs under a `module` or `service` element through that element's `drill`.
+
+Single sources: vocabularies in `src/model/schema.js` (`TYPE_KINDS`, `MEMBER_KINDS`, `VISIBILITIES`, `RELATION_KINDS`), shape checks in `src/model/validate.js` (`checkClass`), conformance in `src/anchors/classCheck.js`, drafting in `src/classDraft.js`, signature comparison in `src/model/signature.js`, the diff in `src/model/viewDiff.js` (`diffClass`).
+
+## Document
+
+```json
+{
+  "id": "order-model", "title": "Order model", "tier": "schema", "type": "class",
+  "types": [
+    { "id": "order", "name": "Order", "kind": "class", "description": "…",
+      "anchor": { "path": "src/model.ts", "symbol": "Order" },
+      "members": [
+        { "name": "total", "kind": "method", "visibility": "public", "signature": "total(): Money",
+          "anchor": { "path": "src/model.ts", "symbol": "Order.total" } }
+      ] }
+  ],
+  "relations": [
+    { "from": "order", "to": "money", "kind": "composes", "label": "…", "anchor": { "path": "src/model.ts", "symbol": "Order" } }
+  ]
+}
+```
+
+- **Type**: `id` (stable kebab id, unique in the view; `route.el` names it), `name`, `kind` (`TYPE_KINDS`), optional `description`, `anchor`, `members`.
+- **Member**: `name`, `kind` (`MEMBER_KINDS`), optional `visibility` (`VISIBILITIES`), `signature`, `anchor`. Order is the display order.
+- **Relation**: `from`, `to` (type ids of this view), `kind` (`RELATION_KINDS`), optional `label`, `anchor`.
+- **Anchors are optional.** A type or member without one is not checked: it reads as the author's claim. A member without its own anchor is looked up by `name` in the type's anchored code.
+- **Duplicates** (`CLASS_ITEM_DUPLICATE`): two types with one id; two members of a type with one name and normalised signature (overloads differ by signature); two relations with one `from|to|kind`. `KIND_UNKNOWN` covers a kind outside its vocabulary.
+- **Limit**: `VIEW_ITEMS_MAX` per list (types, members of a type, relations).
+- Owners in `AnchorStatus`: `{view, type}`, `{view, type, member}` (member index), `{view, relation}` (relation index).
+
+## Items and statuses
+
+`check` and `get_view` add `items` to a class view's status: one `AnchorStatus` per type, member and relation that has an anchor (or can be looked up). The view's status is the worst of its items.
+
+| Status | Item reads it when |
+|---|---|
+| `ok` | the code has it and agrees |
+| `differs` | the code has it, and its kind, visibility, signature or relation contradicts the view |
+| `missing` | the code lacks it |
+| `ambiguous` | the anchor names more than one definition |
+| `unsupported` | the file cannot be parsed or has no grammar and the item needs one (a relation in a text-matched file) |
+| `planned` | transition only ([below](#in-a-transition)) |
+
+- **Structure-only rule.** A resolved class-view anchor reads `ok`, never `changed`: a body edit does not move a class view. An element anchored to the same class still reads `changed` (`useStatus` in `src/anchors/drift.js`). A stamp writes no hash or blob into class anchors and does not count them; the view is still stamped (`verifiedAt`).
+- **`differs`** is stale and unstampable (`STALE`, `UNSTAMPABLE`): `check {stamp: true}` is refused with `causes[].items` listing them.
+- **Approximate facts** (a file read by text match, `approximate: true` on the item): existence only. Signature, visibility and relations are not compared.
+- **Overloads** are matched by signature: each view member meets its own overload.
+- **TS interface members and overload signatures** are facts members but not anchor definitions: never anchor them. The member without an anchor is looked up by name.
+
+### Signatures
+
+Compared as tokens (`signatureMatches`), never by characters, so formatting never differs. The view may omit what precedes the name (visibility, modifiers, declaration keywords, `SIGNATURE_PREFIX_WORDS`); what follows the name must be equal, except that a view signature ending in `…` may truncate. A `$` or `#` sigil belongs to the name (PHP, Ruby).
+
+### Relations
+
+Checked in the code's facts of the `from` type: `inherits`/`implements` against its supertypes; `composes`/`aggregates` against its field types; `uses` against its members' signatures and calls. A relation whose target is not a type of the code reads `missing`.
+
+### In a transition
+
+Evaluated in the transition's after picture against the code:
+
+- A new key (an item the base view lacks) that the code lacks reads `planned`: "not built yet".
+- An item changed by the transition whose code still matches the base version reads `planned`: "still as before: to change".
+- A removed item is not checked.
+- `check` conformance gains `items` (class views among the transition's entries): `verdictOf` maps them like anchors; `counts` sum anchors and items. `apply_transition` is refused `TRANSITION_UNBUILT` with `details.items` while one is not `resolved`.
+
+## The draft tool
+
+`draft_class_view` (read-only; `ops.draftClassView`) drafts a view document from code facts, so an agent starts from what the code has:
+
+- Inputs: `view`, optional `title`, and `paths` (files of the checkout) and/or `element` (its anchors name the files), optional `types` (symbols to keep). Refused: the cross atlas, no inputs, too many types (`VIEW_ITEMS_MAX`) or a draft over the view-file size cap.
+- Output: `{atlas, view, files, notes}`. `files` lists each file's language, `approximate` and any `skipped` reason. `notes` explain what the draft left out (ambiguous types are drafted without an anchor).
+- The draft writes type and member anchors, token-normalised signatures, relations from supertypes (`inherits`, `implements`, `composes` for embedded types), `composes` from field types and `uses` from calls, only where a type of the draft is the target. A draft of unchanged code checks with no `missing`, `differs` or diverged item.
+- The agent then edits (descriptions, labels, `aggregates` which code cannot show) and calls `put_view`. The text reply ends with the document as JSON.
+
+## The viewer
+
+- Renderer: `frontend/src/renderers/class/` — React Flow over an ELK layered layout, top-down, supertypes above their subtypes (`toClassElkGraph.ts`). A type is a box: kind line, name, a fields compartment, a constructors-and-methods compartment; rows past `TYPE_ROWS_MAX` fold into `+n more`; a row's full text is its `title`.
+- Row status shows as a left bar and dot; a type's own stale status as a corner badge. `≈` marks an approximate item (also on map nodes, flow steps and sketches).
+- Relations use UML ends (`RELATION_INFO` in `relations.ts`): `inherits` solid + hollow triangle, `implements` dashed + hollow triangle, `composes` filled diamond, `aggregates` hollow diamond, `uses` dashed + open arrow. Diamonds sit at the `from` end.
+- A click on a type's header selects it (`route.el` = its id) and opens the **Type Inspector** (members and relations with their statuses and editor links); a click on a member row opens its code.
+- Transition mode marks types, members and relations from `diffClass` (new, edited, removed ghosts in place); `planned` rows read in italics.
+- `render_view` draws class views like maps.
