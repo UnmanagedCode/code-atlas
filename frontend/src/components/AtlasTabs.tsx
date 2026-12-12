@@ -255,7 +255,7 @@ function ConformanceList({ conformance }: { conformance: Conformance | undefined
   return (
     <div className="space-y-3 pt-1">
       <p className="px-2 text-xs text-muted-foreground">
-        {counts.resolved} of {anchors.length} {conformance.items ? (anchors.length === 1 ? 'anchor or class concept' : 'anchors and class concepts') : (anchors.length === 1 ? 'anchor' : 'anchors')} built as the transition shows them
+        {counts.resolved} of {anchors.length} {conformance.items ? (anchors.length === 1 ? 'anchor or view item' : 'anchors and view items') : (anchors.length === 1 ? 'anchor' : 'anchors')} built as the transition shows them
         {counts.pending ? `, ${counts.pending} to build` : ''}{counts.diverged ? `, ${counts.diverged} diverged` : ''}{counts.unknown ? `, ${counts.unknown} unknown` : ''}.
       </p>
       {notices.map((n, i) => <p key={i} className="rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-xs">{n}</p>)}

@@ -27,6 +27,13 @@ describe('fitTransform', () => {
     expect(wide.k).toBeGreaterThanOrEqual(0.5);
   });
 
+  it('with minFit, a width fit between the floor and 100% is the zoom drawn: the picture fills the stage width, from the top', () => {
+    const f = fitTransform(1900, 6000, 1920, 1080, 10 / 11);
+    expect(f.k).toBeCloseTo((1920 - 2 * PAD) / 1900);
+    expect(f.x).toBeCloseTo(PAD);
+    expect(f.y).toBe(PAD);
+  });
+
   it('with minFit a picture whose whole fit clears the floor is fitted as without it', () => {
     expect(fitTransform(1000, 900, 1920, 1080, 0.9)).toEqual(fitTransform(1000, 900, 1920, 1080));
   });

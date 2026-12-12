@@ -25,7 +25,7 @@ export function onePerConcept<T extends { owner: AnchorOwner; status: Status }>(
 }
 
 /**
- * What the viewer shows of a transition's conformance: one entry per anchor or class concept (`onePerConcept`) and the verdict counts
+ * What the viewer shows of a transition's conformance: one entry per anchor or class or sequence concept (`onePerConcept`) and the verdict counts
  * over those entries. The tab badge, the transition bar and the Build panel all read it, so they agree; `Conformance.counts` (anchors
  * plus items, as the protocol counts them) is not shown.
  */

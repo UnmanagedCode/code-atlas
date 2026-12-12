@@ -7,7 +7,8 @@ import SequenceView from './SequenceView';
 
 // Invariant (C11 click-through and per-message status): one header per participant, the element one opening the Inspector, the type
 // one linking to its type's code and showing it in its class view, the actor one linking nowhere; a message label links to its caller,
-// carries the worse of its anchor's and its item's status, marks approximate results, says its kind, and fragments are named groups.
+// carries the worse of its anchor's and its item's status, marks approximate results, says its kind (sync when unkinded), and fragments
+// are named groups.
 
 const LINK = (path: string) => `http://cc.internal/#open/file/?project=shop&path=${path}`;
 const st = (owner: AnchorStatus['owner'], status: AnchorStatus['status'], extra: Partial<AnchorStatus> = {}): AnchorStatus => ({ ref: 'src/c.ts#Checkout.pay', owner, status, line: 3, endLine: 9, editorLink: LINK('src/c.ts'), reason: null, change: null, ...extra });
@@ -72,6 +73,7 @@ describe('SequenceView', () => {
     expect(notify.getAttribute('data-message-kind')).toBe('async');
     expect(label('receipt').getAttribute('data-message-kind')).toBe('return');
     expect(label('checkout').getAttribute('href')).toBeNull();
+    expect(label('checkout').getAttribute('data-message-kind')).toBe('sync');
     expect(screen.getByRole('group', { name: 'opt fragment: card, messages 2–4' })).toBeTruthy();
   });
 

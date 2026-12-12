@@ -63,7 +63,7 @@ describe('AtlasTabs', () => {
     expect(screen.getAllByLabelText('approximate')).toHaveLength(1);
   });
 
-  // Invariant: in transition mode the Build tab counts class items with the anchors ("… and class-view items"), lists the ones still to
+  // Invariant: in transition mode the Build tab counts view items with the anchors ("… and view items"), lists the ones still to
   // build or diverged with their owner and reason, and marks an approximate one.
   it('the Build tab counts class items with the anchors and lists the open ones', () => {
     const ctx = { route: {}, target, nav: { go: () => {} }, state: {}, store: {} } as unknown as AppCtx;
@@ -75,7 +75,7 @@ describe('AtlasTabs', () => {
     };
     const after: AtlasReply = { ...read, transition: { id: 't', title: 'T', description: null, changes: null, conflicts: 0, valid: true, links: null, entries: { elements: [], views: [] }, problems: [] } };
     render(<AppContext.Provider value={ctx}><TooltipProvider><AtlasTabs target={target} read={after} check={{ ...check, transition }} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
-    expect(screen.getByText(/1 of 3 anchors and class concepts built/)).toBeTruthy();
+    expect(screen.getByText(/1 of 3 anchors and view items built/)).toBeTruthy();
     expect(screen.getByText(/type invoice of cls/)).toBeTruthy();
     expect(screen.getByText(/member 1 of type order in cls/)).toBeTruthy();
     expect(screen.getByText(/not built yet/)).toBeTruthy();
@@ -96,7 +96,7 @@ describe('AtlasTabs', () => {
     const after: AtlasReply = { ...read, transition: { id: 't', title: 'T', description: null, changes: null, conflicts: 0, valid: true, links: null, entries: { elements: [], views: [] }, problems: [] } };
     render(<AppContext.Provider value={ctx}><TooltipProvider><AtlasTabs target={target} read={after} check={{ ...check, transition }} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
     expect(screen.getAllByText(/type invoice of cls/)).toHaveLength(1);
-    expect(screen.getByText(/0 of 1 anchor or class concept built.*1 to build/)).toBeTruthy();
+    expect(screen.getByText(/0 of 1 anchor or view item built.*1 to build/)).toBeTruthy();
   });
 
   // Invariant: the tab badge, the transition bar's chips and the Build panel are one count, over the concepts (an anchor and an item of
@@ -116,7 +116,7 @@ describe('AtlasTabs', () => {
     expect(screen.getByLabelText(/conformance:/).getAttribute('aria-label')).toBe('conformance: 1 resolved, 2 pending, 1 diverged');
     const chips = [...document.querySelectorAll('.atlas-verdict-chip')].map((c) => c.textContent);
     expect(chips, 'the visible chips').toEqual(['1 built', '2 to build', '1 diverged']);
-    expect(screen.getByText(/1 of 4 anchors and class concepts built.*2 to build, 1 diverged/)).toBeTruthy();
+    expect(screen.getByText(/1 of 4 anchors and view items built.*2 to build, 1 diverged/)).toBeTruthy();
     expect(screen.getByText('Invoice — uses Order')).toBeTruthy();
   });
 
@@ -134,8 +134,8 @@ describe('AtlasTabs', () => {
     expect([...document.querySelectorAll('.atlas-verdict-chip')].map((c) => c.textContent)).toContain('1 conflict');
   });
 
-  // Invariant: a transition without class items keeps the plain anchors wording and never mentions class concepts.
-  it('a transition without class items says anchors, not class concepts', () => {
+  // Invariant: a transition without view items keeps the plain anchors wording and never mentions view items.
+  it('a transition without view items says anchors, not view items', () => {
     const ctx = { route: {}, target, nav: { go: () => {} }, state: {}, store: {} } as unknown as AppCtx;
     const transition: Conformance = {
       id: 't', counts: { resolved: 1, pending: 1, diverged: 0, unknown: 0 }, conflicts: [], notices: [],
@@ -145,6 +145,6 @@ describe('AtlasTabs', () => {
     render(<AppContext.Provider value={ctx}><TooltipProvider><AtlasTabs target={target} read={after} check={{ ...check, transition }} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
     const line = screen.getByText(/built as the transition shows them/).textContent!;
     expect(line).toMatch(/^1 of 2 anchors built as the transition shows them, 1 to build\.$/);
-    expect(line).not.toMatch(/class/);
+    expect(line).not.toMatch(/item/);
   });
 });
