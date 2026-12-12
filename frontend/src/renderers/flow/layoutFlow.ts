@@ -4,9 +4,10 @@ import { wrapLines } from '@/lib/measureText';
 import { analyzeFragments } from '@shared/model/fragments.js';
 import type { FlowDoc, Fragment, Step } from '@/lib/types';
 
-export const SEQ = { COL: 200, HEADER_H: 56, TOP_GAP: 30, LINE: 16, PAD_BELOW: 26, SELF_W: 34, SELF_H: 20, FOOT: 30, FOOTERS_AFTER: 6, FOOT_GAP: 4, HEAD_BOX: 36 } as const;
+export const SEQ = { COL: 200, HEADER_H: 56, TOP_GAP: 30, LINE: 16, PAD_BELOW: 26, SELF_W: 34, SELF_H: 20, FOOT: 30, FOOTERS_AFTER: 6, FOOT_GAP: 4, HEAD_BOX: 36, NUM_R: 9 } as const;
 // FOOTERS_AFTER: a flow with more steps repeats its headers below the lifelines, FOOT_GAP under them. HEAD_BOX: the
-// tallest header box (a store's small node box), which the layout's height reserves for those footers.
+// tallest header box (a store's small node box), which the layout's height reserves for those footers. NUM_R: the radius of a
+// row's number circle, centred on the arrow's start.
 /** The label div's horizontal padding (`.atlas-flow-label`), which the text wraps inside. */
 const LABEL_PAD_W = 8;
 /** The `[` and `]` the viewer puts round a guard's text. */
@@ -47,6 +48,19 @@ export interface SeqStep {
   noteLines: string[];
   /** The self-loop's height (a self-step grows with its wrapped label). */
   selfH: number;
+}
+
+/** `.atlas-flow-label`'s bottom padding, under the label's lines. */
+const LABEL_PAD_B = 3;
+
+/**
+ * The vertical extent of row `s` as drawn, in layout px: its number circle, its arrow and its label box. A self loop's bottom
+ * reaches `NUM_R` below the loop, past its arrowhead.
+ */
+export function rowSpan(s: SeqStep): { top: number; bottom: number } {
+  const labelH = (s.lines.length + s.noteLines.length) * SEQ.LINE + LABEL_PAD_B;
+  if (!s.self) return { top: Math.min(s.y - SEQ.NUM_R, s.labelY - labelH), bottom: s.y + SEQ.NUM_R };
+  return { top: Math.min(s.y - SEQ.NUM_R, s.labelY - labelH / 2), bottom: Math.max(s.y + s.selfH + SEQ.NUM_R, s.labelY + labelH / 2) };
 }
 
 export interface SeqFragment {

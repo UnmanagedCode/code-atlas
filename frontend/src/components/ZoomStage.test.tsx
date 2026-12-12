@@ -1,9 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ZoomStage, fitTransform } from './ZoomStage';
+import { SPLIT_MAX, ZoomStage, fitTransform } from './ZoomStage';
 
 // Invariant (legibility floor): with `minFit`, a fit never zooms below the floor; a picture whose whole-picture fit would need less is
-// drawn at the larger of the floor and its width's fit, from the top, and reported cropped. Without `minFit` the fit is the whole
+// drawn at the larger of the floor and its width's fit, from the top, and reported cropped; across, it is centred while it overflows
+// the stage by at most SPLIT_MAX (both sides alike) and starts at the left margin past that, so its first column stays whole. Without `minFit` the fit is the whole
 // picture, centred, as before. The overlay is drawn from the live transform and stage size, outside the scaled picture.
 
 const PAD = 40;
@@ -23,6 +24,7 @@ describe('fitTransform', () => {
     const narrow = fitTransform(3000, 6000, 1920, 1080, 0.9);
     expect(narrow.k).toBe(0.9);
     expect(narrow.y).toBe(PAD);
+    expect(narrow.x).toBe(PAD);
     const wide = fitTransform(1500, 6000, 1920, 1080, 0.5);
     expect(wide.k).toBeGreaterThanOrEqual(0.5);
   });
@@ -32,6 +34,29 @@ describe('fitTransform', () => {
     expect(f.k).toBeCloseTo((1920 - 2 * PAD) / 1900);
     expect(f.x).toBeCloseTo(PAD);
     expect(f.y).toBe(PAD);
+  });
+
+  it('with minFit, a floor fit wider than the stage by at most SPLIT_MAX is centred: it overflows left and right alike, from the top', () => {
+    // The checkout sequence at 1920: 1800 px wide on a 1632 px stage, drawn at the floor (1636 px).
+    const f = fitTransform(1800, 6000, 1632, 940, 10 / 11);
+    expect(f.k).toBeCloseTo(10 / 11);
+    const overflow = 1800 * f.k - 1632;
+    expect(overflow).toBeGreaterThan(0);
+    expect(f.x).toBeCloseTo(-overflow / 2);
+    expect(f.x + 1800 * f.k - 1632).toBeCloseTo(overflow / 2);
+    expect(f.y).toBe(PAD);
+  });
+
+  it('with minFit, a floor fit wider than the stage by more than SPLIT_MAX starts at the left margin, its first column whole', () => {
+    // The 14-participant sequence at 1920: 2800 px wide, about 2545 px at the floor on a 1632 px stage.
+    const f = fitTransform(2800, 6000, 1632, 940, 10 / 11);
+    expect(2800 * f.k - 1632).toBeGreaterThan(SPLIT_MAX);
+    expect(f.x).toBe(PAD);
+    expect(f.y).toBe(PAD);
+    // Just past the threshold it starts at the left; at it, it is still centred.
+    const at = 1632 + SPLIT_MAX;
+    expect(fitTransform(at / (10 / 11), 6000, 1632, 940, 10 / 11).x).toBeCloseTo(-SPLIT_MAX / 2);
+    expect(fitTransform((at + 1) / (10 / 11), 6000, 1632, 940, 10 / 11).x).toBe(PAD);
   });
 
   it('with minFit a picture whose whole fit clears the floor is fitted as without it', () => {

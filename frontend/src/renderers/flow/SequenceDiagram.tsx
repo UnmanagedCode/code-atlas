@@ -99,12 +99,12 @@ export function SequenceDiagram({ layout, header, label, kindOf, marks }: {
           return (
             <g key={s.index} className="atlas-flow-arrow" data-change={marks?.steps[s.index] ?? undefined}>
               {s.self ? (
-                <path d={`M${s.x1 + 9} ${s.y} H${s.x1 + SEQ.SELF_W} V${s.y + s.selfH} H${s.x1 + 3}`} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.index)} markerEnd={marker(s.index)} strokeLinejoin="round" />
+                <path d={`M${s.x1 + SEQ.NUM_R} ${s.y} H${s.x1 + SEQ.SELF_W} V${s.y + s.selfH} H${s.x1 + 3}`} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.index)} markerEnd={marker(s.index)} strokeLinejoin="round" />
               ) : (
-                <line x1={s.x1 + dir * 9} y1={s.y} x2={s.x2 - dir * 2} y2={s.y} style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.index)} markerEnd={marker(s.index)} />
+                <line x1={s.x1 + dir * SEQ.NUM_R} y1={s.y} x2={s.x2 - dir * 2} y2={s.y} style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.index)} markerEnd={marker(s.index)} />
               )}
-              <circle cx={s.x1} cy={s.y} r="9" style={{ fill: 'var(--primary)' }} />
-              <text x={s.x1} y={s.y} dy="0.35em" textAnchor="middle" style={{ fill: 'var(--primary-foreground)', font: '700 10px var(--atlas-font)' }}>{s.index + 1}</text>
+              <circle cx={s.x1} cy={s.y} r={SEQ.NUM_R} style={{ fill: 'var(--primary)' }} />
+              <text x={s.x1} y={s.y} dy="0.35em" textAnchor="middle" className="atlas-flow-num">{s.index + 1}</text>
             </g>
           );
         })}

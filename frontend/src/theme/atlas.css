@@ -536,7 +536,7 @@
     text-align: center;
   }
   .atlas-seq-head[data-participant-kind='actor'] { justify-content: center; border-style: dashed; box-shadow: none; }
-  .atlas-seq-head-kind { color: var(--muted-foreground); font: 500 10.5px/14px var(--atlas-font); letter-spacing: 0.01em; }
+  .atlas-seq-head-kind { color: var(--muted-foreground); font: 500 11px/14px var(--atlas-font); letter-spacing: 0.01em; }
   .atlas-seq-head-name { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; font: 600 12px/16px var(--atlas-font); }
   .atlas-seq-head-name > :is(a, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .atlas-seq-actor { flex: none; width: 14px; height: 14px; color: var(--muted-foreground); }
@@ -546,6 +546,8 @@
   .atlas-seq-show svg { width: 13px; height: 13px; }
   .atlas-seq-head > .atlas-badge { position: absolute; top: -10px; right: -8px; z-index: 1; }
   .atlas-seq-head > .atlas-change-tag { position: absolute; top: -9px; left: -6px; }
+  /* A sequence view's fit stops at SEQ_MIN_FIT_ZOOM: its status and change text is drawn at NOTE_FONT_PX, 10px on screen at that floor. */
+  .atlas-seq-stage :is(.atlas-badge, .atlas-change-tag) { font-size: 11px; }
   .atlas-seq-head[data-atlas-status='missing'], .atlas-seq-head[data-atlas-status='ambiguous'], .atlas-seq-head[data-atlas-status='unreachable'] { outline: 2px solid color-mix(in oklab, var(--atlas-status) 80%, transparent); outline-offset: 2px; }
   .atlas-seq-head[data-change='added'], .atlas-seq-head[data-change='changed'] { outline: 2px solid var(--atlas-change); outline-offset: 2px; }
   .atlas-seq-head[data-change='removed'] { border-style: dashed; border-color: var(--atlas-change-removed); box-shadow: none; opacity: 0.6; }
@@ -574,7 +576,6 @@
     right: 0;
     left: 0;
     z-index: 9;
-    height: 30px;
     border-bottom: 1px solid var(--border);
     background: color-mix(in oklab, var(--card) 92%, transparent);
     pointer-events: none;
@@ -586,7 +587,8 @@
     overflow: hidden;
     transform: translateX(-50%);
     color: var(--foreground);
-    font: 600 12px/30px var(--atlas-font);
+    font: 600 12px var(--atlas-font);
+    line-height: inherit;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

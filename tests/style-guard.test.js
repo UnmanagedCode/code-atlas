@@ -110,3 +110,34 @@ test('NOTE_FONT_PX is the .atlas-flow-note font size and SEQ_MIN_FIT_ZOOM holds 
   assert.ok(drawn, '.atlas-flow-note declares its font size');
   assert.equal(Number(drawn[1]), notePx);
 });
+
+/** The px font size the rule for exactly `selector` declares (`font-size: Npx` or the size in a `font:` shorthand), or null. */
+function rulePx(css, selector) {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*');
+  const body = new RegExp(`(?:^|[}\\s])${esc}\\s*\\{([^}]*)\\}`).exec(css)?.[1];
+  const px = body && (/font-size:\s*([\d.]+)px/.exec(body) ?? /font:\s*[^;]*?([\d.]+)px/.exec(body));
+  return px ? Number(px[1]) : null;
+}
+
+// Invariant: at `SEQ_MIN_FIT_ZOOM`, the lowest zoom a sequence view's fit draws at, every text a sequence picture draws that carries
+// meaning (labels, notes, message numbers, fragment kinds and guards, header kinds and names, status and change badges) is at least
+// 10px on screen, so none may be drawn below `NOTE_FONT_PX`; and the message number's size comes from its CSS rule, not inline.
+test('every meaning-carrying text of a sequence picture is at least 10px at SEQ_MIN_FIT_ZOOM', () => {
+  const notePx = Number(/export const NOTE_FONT_PX = ([\d.]+);/.exec(read('renderers/flow/layoutFlow.ts'))?.[1]);
+  const floor = 10 / notePx;
+  const index = stripComments(read('index.css'));
+  const atlas = stripComments(read('theme/atlas.css'));
+  const texts = [
+    [index, '.atlas-flow-label'], [index, '.atlas-flow-label .atlas-flow-note'], [index, '.atlas-flow-num'], [index, '.atlas-flow-fragment-kind'],
+    [index, '.atlas-flow-fragment-tab, .atlas-flow-fragment-guard'], [atlas, '.atlas-seq-head-kind'], [atlas, '.atlas-seq-head-name'],
+    [atlas, '.atlas-seq-stage :is(.atlas-badge, .atlas-change-tag)'],
+  ];
+  for (const [css, sel] of texts) {
+    const px = rulePx(css, sel);
+    assert.ok(px !== null, `${sel} declares its font size`);
+    assert.ok(px * floor >= 10 - 1e-9, `${sel}: ${px}px is ${(px * floor).toFixed(2)}px at the floor`);
+  }
+  const diagram = read('renderers/flow/SequenceDiagram.tsx');
+  assert.match(diagram, /<text [^>]*className="atlas-flow-num"/, 'the message number is drawn with .atlas-flow-num');
+  assert.doesNotMatch(diagram, /<text [^>]*font:/, 'no inline font on the diagram\'s text');
+});

@@ -7,6 +7,9 @@ import { cn } from '@/lib/utils';
 const MIN = 0.2;
 const MAX = 2.5;
 const PAD = 40;
+/** The most a floor fit may run past the stage's width and still be centred (its two margins): a wider one starts at the left, so its
+ *  first column stays whole. */
+export const SPLIT_MAX = 2 * PAD;
 const clamp = (k: number) => Math.min(MAX, Math.max(MIN, k));
 /** Whether a `w`×`h` picture drawn at `k` from (`x`, `y`) runs past a `cw`×`ch` stage (half a pixel of rounding allowed). */
 export const runsPast = (x: number, y: number, k: number, w: number, h: number, cw: number, ch: number) =>
@@ -34,7 +37,9 @@ export interface StageTransform { x: number; y: number; k: number }
 
 /**
  * The fit of a `width`×`height` picture on a `cw`×`ch` stage: the whole picture, centred, never above 100%. With `minFit`, a picture
- * that would need less zoom is drawn at the larger of `minFit` and its width's fit instead, from the top, and runs past the stage.
+ * that would need less zoom is drawn at the larger of `minFit` and its width's fit instead, from the top, and runs past the stage
+ * below. Across, it is centred while it overflows the stage's width by at most `SPLIT_MAX` (split on both sides), and starts at the
+ * left margin when it overflows by more.
  */
 export function fitTransform(width: number, height: number, cw: number, ch: number, minFit?: number): StageTransform {
   const fitW = (cw - PAD * 2) / width;
@@ -44,7 +49,8 @@ export function fitTransform(width: number, height: number, cw: number, ch: numb
     return { k, x: Math.max(PAD, (cw - width * k) / 2), y: height * k > ch - PAD * 2 ? PAD : (ch - height * k) / 2 };
   }
   const k = clamp(Math.max(minFit, Math.min(1, fitW)));
-  return { k, x: Math.max(PAD, (cw - width * k) / 2), y: PAD };
+  const over = width * k - cw;
+  return { k, x: over > SPLIT_MAX ? PAD : -over / 2, y: PAD };
 }
 
 /** `controls`: draw the zoom controls (false in a headless render). For render_view the root publishes the picture's

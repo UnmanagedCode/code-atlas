@@ -15,7 +15,7 @@ import type { RendererProps } from '../types';
 import { useLabelMeasure } from '../flow/FlowView';
 import { SEQ, SEQ_MIN_FIT_ZOOM, layoutSequence, type SequenceLayout } from '../flow/layoutFlow';
 import { SequenceDiagram, type ArrowKind } from '../flow/SequenceDiagram';
-import { cropText, headersOffTop, visibleRange } from './cropCue';
+import { PINNED_H, cropText, headersOffTop, visibleRange } from './cropCue';
 
 /** The participants a stored view may hold, by id: objects with a string id, the first of a repeated id kept. */
 function participantsOf(doc: SequenceDoc): SequenceParticipant[] {
@@ -106,7 +106,7 @@ function CropCue({ layout, t, stage, nameOf }: { layout: SequenceLayout; t: Stag
   return (
     <>
       {pinned && (
-        <div className="atlas-seq-pinned" data-atlas-pinned-headers="" aria-hidden>
+        <div className="atlas-seq-pinned" data-atlas-pinned-headers="" aria-hidden style={{ height: PINNED_H, lineHeight: `${PINNED_H}px` }}>
           {layout.columns.map((c) => {
             const x = t.x + c.x * t.k;
             return x < 0 || x > stage.w ? null : <span key={c.ref} style={{ left: x }}>{nameOf(c.ref)}</span>;
@@ -142,6 +142,7 @@ export default function SequenceView(props: RendererProps) {
       height={layout.height}
       label={`${doc.title}: sequence`}
       controls={props.chrome}
+      className="atlas-seq-stage"
       minFit={props.chrome ? SEQ_MIN_FIT_ZOOM : undefined}
       overlay={props.chrome ? (t, stage) => <CropCue layout={layout} t={t} stage={stage} nameOf={nameOf} /> : undefined}
     >
