@@ -8,6 +8,7 @@ import cpp from './languages/cpp.js';
 import csharp from './languages/csharp.js';
 import go from './languages/go.js';
 import java from './languages/java.js';
+import php from './languages/php.js';
 import python from './languages/python.js';
 import rust from './languages/rust.js';
 
@@ -40,7 +41,7 @@ const wasm = (name) => require.resolve(`@vscode/tree-sitter-wasm/wasm/tree-sitte
  */
 
 /** @type {Record<string, LanguageEntry>} */
-export const FAMILIES = Object.fromEntries([javascript, python, csharp, java, go, rust, cpp].map((e) => [e.family, e]));
+export const FAMILIES = Object.fromEntries([javascript, python, csharp, java, go, rust, cpp, php].map((e) => [e.family, e]));
 
 /** Grammar name → `{name, family, wasm}` (the wasm file's path). */
 export const GRAMMARS = {};

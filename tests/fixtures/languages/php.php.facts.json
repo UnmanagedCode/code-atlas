@@ -1,0 +1,296 @@
+{
+ "language": "php",
+ "approximate": false,
+ "types": [
+  {
+   "symbol": "Loggable",
+   "name": "Loggable",
+   "kind": "trait",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 10,
+   "endLine": 10,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Loggable.log",
+     "name": "log",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "public function log(string $m): void",
+     "line": 10,
+     "endLine": 10,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Repo",
+   "name": "Repo",
+   "kind": "interface",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 12,
+   "endLine": 12,
+   "supertypes": [
+    {
+     "name": "Countable",
+     "text": "\\Countable",
+     "relation": "extends",
+     "line": 12
+    },
+    {
+     "name": "Cloneable",
+     "text": "Cloneable",
+     "relation": "extends",
+     "line": 12
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Repo.save",
+     "name": "save",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "public function save(string $x): void",
+     "line": 12,
+     "endLine": 12,
+     "calls": []
+    },
+    {
+     "symbol": "Repo.MAX",
+     "name": "MAX",
+     "kind": "constant",
+     "visibility": "public",
+     "signature": "const MAX = 5",
+     "line": 12,
+     "endLine": 12,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Store",
+   "name": "Store",
+   "kind": "class",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 14,
+   "endLine": 42,
+   "supertypes": [
+    {
+     "name": "Base",
+     "text": "Base",
+     "relation": "extends",
+     "line": 14
+    },
+    {
+     "name": "Repo",
+     "text": "Repo",
+     "relation": "implements",
+     "line": 14
+    },
+    {
+     "name": "JsonSerializable",
+     "text": "\\JsonSerializable",
+     "relation": "implements",
+     "line": 14
+    },
+    {
+     "name": "Loggable",
+     "text": "Loggable",
+     "relation": "mixes-in",
+     "line": 16
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Store.LIMIT",
+     "name": "LIMIT",
+     "kind": "constant",
+     "visibility": "public",
+     "signature": "public const LIMIT = 10, OTHER = 2",
+     "line": 18,
+     "endLine": 18,
+     "calls": []
+    },
+    {
+     "symbol": "Store.OTHER",
+     "name": "OTHER",
+     "kind": "constant",
+     "visibility": "public",
+     "signature": "public const LIMIT = 10, OTHER = 2",
+     "line": 18,
+     "endLine": 18,
+     "calls": []
+    },
+    {
+     "symbol": "Store.count",
+     "name": "count",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "public int $count = 0",
+     "line": 19,
+     "endLine": 19,
+     "calls": []
+    },
+    {
+     "symbol": "Store.a",
+     "name": "a",
+     "kind": "field",
+     "visibility": "private",
+     "signature": "private $a, $b",
+     "line": 20,
+     "endLine": 20,
+     "calls": []
+    },
+    {
+     "symbol": "Store.b",
+     "name": "b",
+     "kind": "field",
+     "visibility": "private",
+     "signature": "private $a, $b",
+     "line": 20,
+     "endLine": 20,
+     "calls": []
+    },
+    {
+     "symbol": "Store.name",
+     "name": "name",
+     "kind": "field",
+     "visibility": "protected",
+     "signature": "protected static string $name = \"x y\"",
+     "line": 21,
+     "endLine": 21,
+     "calls": []
+    },
+    {
+     "symbol": "Store.__construct",
+     "name": "__construct",
+     "kind": "constructor",
+     "visibility": "public",
+     "signature": "public function __construct(private int $id)",
+     "line": 23,
+     "endLine": 23,
+     "calls": [
+      {
+       "callee": "__construct",
+       "receiver": "parent",
+       "kind": "call",
+       "line": 23
+      }
+     ]
+    },
+    {
+     "symbol": "Store.get",
+     "name": "get",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "public function get(int $id): int",
+     "line": 25,
+     "endLine": 31,
+     "calls": [
+      {
+       "callee": "Helper",
+       "receiver": null,
+       "kind": "new",
+       "line": 27
+      },
+      {
+       "callee": "add",
+       "receiver": "$this->items",
+       "kind": "call",
+       "line": 28
+      },
+      {
+       "callee": "run",
+       "receiver": "Util",
+       "kind": "call",
+       "line": 29
+      },
+      {
+       "callee": "helper",
+       "receiver": null,
+       "kind": "call",
+       "line": 30
+      },
+      {
+       "callee": "\\strlen",
+       "receiver": null,
+       "kind": "call",
+       "line": 30
+      }
+     ]
+    },
+    {
+     "symbol": "Store.hidden",
+     "name": "hidden",
+     "kind": "method",
+     "visibility": "private",
+     "signature": "private function hidden()",
+     "line": 33,
+     "endLine": 33,
+     "calls": []
+    },
+    {
+     "symbol": "Store.text",
+     "name": "text",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "public function text(): string",
+     "line": 35,
+     "endLine": 41,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Color",
+   "name": "Color",
+   "kind": "enum",
+   "declared": true,
+   "namespace": "Acme.Billing",
+   "line": 44,
+   "endLine": 44,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Color.label",
+     "name": "label",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "public function label(): string",
+     "line": 44,
+     "endLine": 44,
+     "calls": []
+    }
+   ]
+  }
+ ],
+ "declarations": [
+  {
+   "symbol": "free",
+   "name": "free",
+   "kind": "function",
+   "visibility": "public",
+   "signature": "function free(int $a): int",
+   "line": 46,
+   "endLine": 46,
+   "calls": []
+  }
+ ],
+ "imports": [
+  {
+   "source": "Acme\\Util\\Helper",
+   "line": 6
+  },
+  {
+   "source": "Acme\\Other",
+   "line": 7
+  },
+  {
+   "source": "vendor/autoload.php",
+   "line": 8
+  }
+ ]
+}
