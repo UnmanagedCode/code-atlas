@@ -28,10 +28,10 @@ export function viewportScale(frame) {
   });
 }
 
-/** The smallest on-screen font size (px) among the visible elements matching `selector`, zoom included. */
+/** The smallest on-screen font size (px) among the visible elements matching `selector`, zoom included (React Flow's, else ZoomStage's). */
 export function effectivePx(frame, selector) {
   return frame.evaluate((sel) => {
-    const v = document.querySelector('.react-flow__viewport');
+    const v = document.querySelector('.react-flow__viewport') ?? document.querySelector('.atlas-stage > div:first-child');
     const scale = v ? new DOMMatrixReadOnly(getComputedStyle(v).transform).a : 1;
     const sizes = [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length).map((e) => parseFloat(getComputedStyle(e).fontSize) * scale);
     return sizes.length ? Math.min(...sizes) : null;
@@ -178,7 +178,7 @@ export function flowFit(frame) {
 }
 
 /**
- * A flow's fragments as drawn. Each `[role="group"][aria-label*=" fragment: "]` names its steps (`steps a–b`, 1-based, as the
+ * A flow's fragments as drawn. Each `[role="group"][aria-label*=" fragment: "]` names its steps (`steps a–b`, or a sequence view's `messages a–b`, 1-based, as the
  * circles are numbered). Counts: `stepsOutside` (steps of a group's range whose circle, label or card is not wholly in its
  * box), `foreignInside` (steps outside the range that touch the box), `labelOverlaps` (header tabs and else guards over a
  * step label, a card or each other) and `notNested` (a group whose range lies in another's, but whose box does not), and `wrappedGuards` / `unstackedGuards` (else guards of two or more lines, and those whose lines do not stack; sequence only, as swimlane guards are one line).
@@ -196,7 +196,7 @@ export function fragmentMetrics(frame) {
     ].filter(Boolean).map(rectOf);
     const total = Math.max(circles.length, ...[...document.querySelectorAll('[data-step]')].map((e) => Number(e.getAttribute('data-step')) + 1));
     const groups = [...document.querySelectorAll('[role="group"][aria-label*=" fragment: "]')].map((e) => {
-      const m = /steps (\d+)–(\d+)$/.exec(e.getAttribute('aria-label') ?? '');
+      const m = /(?:steps|messages) (\d+)–(\d+)$/.exec(e.getAttribute('aria-label') ?? '');
       return { e, rect: rectOf(e), a: m ? Number(m[1]) - 1 : 0, b: m ? Number(m[2]) - 1 : 0 };
     });
     let stepsOutside = 0;
