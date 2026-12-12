@@ -1,0 +1,196 @@
+{
+ "language": "powershell",
+ "approximate": false,
+ "types": [
+  {
+   "symbol": "Store",
+   "name": "Store",
+   "kind": "class",
+   "declared": true,
+   "namespace": null,
+   "line": 16,
+   "endLine": 32,
+   "supertypes": [
+    {
+     "name": "Base",
+     "text": "Base",
+     "relation": null,
+     "line": 16
+    },
+    {
+     "name": "IRepo",
+     "text": "IRepo",
+     "relation": "implements",
+     "line": 16
+    },
+    {
+     "name": "IDisposable",
+     "text": "IDisposable",
+     "relation": "implements",
+     "line": 16
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Store.Count",
+     "name": "Count",
+     "kind": "property",
+     "visibility": "public",
+     "signature": "[int]$Count = 0",
+     "line": 17,
+     "endLine": 17,
+     "calls": []
+    },
+    {
+     "symbol": "Store.secret",
+     "name": "secret",
+     "kind": "property",
+     "visibility": "public",
+     "signature": "hidden [string]$secret",
+     "line": 18,
+     "endLine": 18,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Tag",
+     "name": "Tag",
+     "kind": "property",
+     "visibility": "public",
+     "signature": "static [string]$Tag = \"t\"",
+     "line": 19,
+     "endLine": 19,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Store",
+     "name": "Store",
+     "kind": "constructor",
+     "visibility": "public",
+     "signature": "Store()",
+     "line": 21,
+     "endLine": 21,
+     "calls": [
+      {
+       "callee": "Init",
+       "receiver": "$this",
+       "kind": "call",
+       "line": 21
+      }
+     ]
+    },
+    {
+     "symbol": "Store.Get",
+     "name": "Get",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "[int] Get([int]$id)",
+     "line": 23,
+     "endLine": 29,
+     "calls": [
+      {
+       "callee": "Helper",
+       "receiver": "$this",
+       "kind": "call",
+       "line": 28
+      },
+      {
+       "callee": "Max",
+       "receiver": "[Math]",
+       "kind": "call",
+       "line": 28
+      }
+     ]
+    },
+    {
+     "symbol": "Store.Put",
+     "name": "Put",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "[void] Put([string]$k)",
+     "line": 31,
+     "endLine": 31,
+     "calls": [
+      {
+       "callee": "Write-Output",
+       "receiver": null,
+       "kind": "call",
+       "line": 31
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "symbol": "Color",
+   "name": "Color",
+   "kind": "enum",
+   "declared": true,
+   "namespace": null,
+   "line": 34,
+   "endLine": 34,
+   "supertypes": [],
+   "members": []
+  }
+ ],
+ "declarations": [
+  {
+   "symbol": "Get-Thing",
+   "name": "Get-Thing",
+   "kind": "function",
+   "visibility": "public",
+   "signature": "function Get-Thing",
+   "line": 5,
+   "endLine": 12,
+   "calls": [
+    {
+     "callee": "Write-Host",
+     "receiver": null,
+     "kind": "call",
+     "line": 8
+    },
+    {
+     "callee": "Method",
+     "receiver": "$obj",
+     "kind": "call",
+     "line": 9
+    },
+    {
+     "callee": "WriteLine",
+     "receiver": "[Console]",
+     "kind": "call",
+     "line": 10
+    },
+    {
+     "callee": "Get-Item",
+     "receiver": null,
+     "kind": "call",
+     "line": 11
+    }
+   ]
+  },
+  {
+   "symbol": "Plain",
+   "name": "Plain",
+   "kind": "function",
+   "visibility": "public",
+   "signature": "function Plain",
+   "line": 14,
+   "endLine": 14,
+   "calls": []
+  }
+ ],
+ "imports": [
+  {
+   "source": "Acme.Core",
+   "line": 1
+  },
+  {
+   "source": "Pester",
+   "line": 2
+  },
+  {
+   "source": "./lib/common.ps1",
+   "line": 3
+  }
+ ]
+}
