@@ -29,12 +29,33 @@ export function StageControls({ onZoomIn, onZoomOut, onFit, focus }: { onZoomIn:
   );
 }
 
+/** The pan and zoom a stage draws at: the picture's top-left at (`x`, `y`) on the stage, scaled by `k`. */
+export interface StageTransform { x: number; y: number; k: number }
+
+/**
+ * The fit of a `width`×`height` picture on a `cw`×`ch` stage: the whole picture, centred, never above 100%. With `minFit`, a picture
+ * that would need less zoom is drawn at the larger of `minFit` and its width's fit instead, from the top, and runs past the stage.
+ */
+export function fitTransform(width: number, height: number, cw: number, ch: number, minFit?: number): StageTransform {
+  const fitW = (cw - PAD * 2) / width;
+  const whole = Math.min(1, fitW, (ch - PAD * 2) / height);
+  if (minFit === undefined || whole >= minFit) {
+    const k = clamp(whole);
+    return { k, x: Math.max(PAD, (cw - width * k) / 2), y: height * k > ch - PAD * 2 ? PAD : (ch - height * k) / 2 };
+  }
+  const k = clamp(Math.max(minFit, Math.min(1, fitW)));
+  return { k, x: Math.max(PAD, (cw - width * k) / 2), y: PAD };
+}
+
 /** `controls`: draw the zoom controls (false in a headless render). For render_view the root publishes the picture's
  *  natural size, the size `fit` uses, as `data-atlas-picture` (`<w>x<h>`); the zoom the last fit drew at as
- *  `data-atlas-zoom`; and `data-atlas-cropped` when that fit could not show the whole picture (its MIN zoom). */
-export function ZoomStage({ width, height, children, className, label, controls }: { width: number; height: number; children: ReactNode; className?: string; label: string; controls: boolean }) {
+ *  `data-atlas-zoom`; and `data-atlas-cropped` when that fit could not show the whole picture (its MIN zoom, or `minFit`).
+ *  `minFit`: the lowest zoom the fit goes to (`fitTransform`). `overlay`: drawn over the stage, outside the pan and zoom, from the
+ *  current transform and the stage's size. */
+export function ZoomStage({ width, height, children, className, label, controls, minFit, overlay }: { width: number; height: number; children: ReactNode; className?: string; label: string; controls: boolean; minFit?: number; overlay?: (t: StageTransform, stage: { w: number; h: number }) => ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const [t, setT] = useState({ x: 0, y: 0, k: 1 });
+  const [t, setT] = useState<StageTransform>({ x: 0, y: 0, k: 1 });
+  const [stage, setStage] = useState({ w: 0, h: 0 });
   const [fitted, setFitted] = useState<{ k: number; cropped: boolean } | null>(null);
   const touched = useRef(false);
   const drag = useRef<{ x: number; y: number; tx: number; ty: number; moved: boolean; id: number } | null>(null);
@@ -46,12 +67,10 @@ export function ZoomStage({ width, height, children, className, label, controls 
     if (!el || !width || !height) return;
     const cw = el.clientWidth;
     const ch = el.clientHeight;
-    const k = clamp(Math.min(1, (cw - PAD * 2) / width, (ch - PAD * 2) / height));
-    const x = Math.max(PAD, (cw - width * k) / 2);
-    const y = height * k > ch - PAD * 2 ? PAD : (ch - height * k) / 2;
-    setT({ k, x, y });
-    setFitted({ k, cropped: runsPast(x, y, k, width, height, cw, ch) });
-  }, [width, height]);
+    const f = fitTransform(width, height, cw, ch, minFit);
+    setT(f);
+    setFitted({ k: f.k, cropped: runsPast(f.x, f.y, f.k, width, height, cw, ch) });
+  }, [width, height, minFit]);
 
   useLayoutEffect(() => {
     touched.current = false;
@@ -61,7 +80,9 @@ export function ZoomStage({ width, height, children, className, label, controls 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => { if (!touched.current) fit(); });
+    const measure = () => setStage((p) => (p.w === el.clientWidth && p.h === el.clientHeight ? p : { w: el.clientWidth, h: el.clientHeight }));
+    measure();
+    const ro = new ResizeObserver(() => { measure(); if (!touched.current) fit(); });
     ro.observe(el);
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -132,6 +153,7 @@ export function ZoomStage({ width, height, children, className, label, controls 
       <div className="absolute top-0 left-0 origin-top-left" style={{ width, height, transform: `translate(${t.x}px, ${t.y}px) scale(${t.k})` }}>
         {children}
       </div>
+      {overlay?.(t, stage)}
       {controls && <StageControls onZoomIn={() => zoomBy(1.25)} onZoomOut={() => zoomBy(0.8)} onFit={() => { touched.current = false; fit(); }} />}
     </div>
   );
