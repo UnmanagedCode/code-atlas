@@ -232,6 +232,11 @@ export class AtlasStore {
     if (!this.state.views[viewKey(t, view, transition)]) void this.loadView(t, view, transition);
   }
 
+  /** Loads view `view` of `t` into the cache unless it is cached, without making it the shown view: a view another one draws from (a sequence view's class views). */
+  preloadView(t: Target, view: string, transition?: string): void {
+    if (!this.state.views[viewKey(t, view, transition)]) void this.loadView(t, view, transition);
+  }
+
   private loadView(t: Target, view: string, transition?: string): Promise<void> {
     return this.inForeground(async () => {
       const k = viewKey(t, view, transition);

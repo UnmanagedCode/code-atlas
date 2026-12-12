@@ -95,3 +95,18 @@ test('ROW_FONT_PX is the .atlas-type-row font size and CLASS_MIN_FIT_ZOOM holds 
   assert.ok(drawn, '.atlas-type-row declares its font size');
   assert.equal(Number(drawn[1]), rowPx);
 });
+
+// Invariant: `SEQ_MIN_FIT_ZOOM` keeps a sequence view's notes (its smallest meaningful text) at 10px only while `NOTE_FONT_PX` is the
+// font size `.atlas-flow-note` is drawn with, so the two are tied: a note font change in index.css without the constant (or the other
+// way round) fails here.
+test('NOTE_FONT_PX is the .atlas-flow-note font size and SEQ_MIN_FIT_ZOOM holds notes at 10px', () => {
+  const layout = read('renderers/flow/layoutFlow.ts');
+  const notePx = Number(/export const NOTE_FONT_PX = ([\d.]+);/.exec(layout)?.[1]);
+  const floor = /export const SEQ_MIN_FIT_ZOOM = (\d+) \/ NOTE_FONT_PX;/.exec(layout);
+  assert.ok(floor, 'SEQ_MIN_FIT_ZOOM is derived from NOTE_FONT_PX');
+  assert.equal(Number(floor[1]), 10);
+  const css = stripComments(read('index.css'));
+  const drawn = /\.atlas-flow-note\s*\{[^}]*?font-size:\s*([\d.]+)px/.exec(css);
+  assert.ok(drawn, '.atlas-flow-note declares its font size');
+  assert.equal(Number(drawn[1]), notePx);
+});

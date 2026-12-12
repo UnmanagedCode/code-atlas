@@ -1,6 +1,6 @@
 // Facts the pages compute from the replies: one place, so every list and badge agrees.
 import { isStale, statusRank } from '@/theme/status';
-import type { AnchorOwner, AtlasReply, CheckReply, Conformance, Verdict, Status, Target, ViewStatus, ViewSummary } from './types';
+import type { AnchorOwner, AtlasReply, CheckReply, ClassDoc, Conformance, SequenceParticipant, Verdict, Status, Target, ViewDoc, ViewReply, ViewStatus, ViewSummary } from './types';
 
 export const atlasName = (t: Target) => (t.scope === 'cross' ? 'Cross-project' : t.worktree ?? t.project);
 
@@ -92,4 +92,25 @@ export function problemCounts(problems: { severity: string }[]) {
 export function summary(read: AtlasReply | undefined) {
   if (!read) return null;
   return { mode: read.atlas.mode, views: read.views.length, elements: read.elements.length, ...problemCounts(read.problems) };
+}
+
+/**
+ * The document a cached `get_view` reply shows on `side` of a transition (none: no transition, or its after side): the base one
+ * (`transition.before`) for `before`, else the reply's own; null when that side lacks the view.
+ */
+export function docOnSide(reply: ViewReply | undefined, side: 'before' | undefined): ViewDoc | null {
+  if (!reply) return null;
+  const t = reply.transition;
+  if (!t) return reply.view;
+  if (side === 'before') return t.change === 'added' ? null : t.change === 'removed' ? reply.view : t.before?.view ?? null;
+  return t.change === 'removed' ? null : reply.view;
+}
+
+/**
+ * What a sequence view's type participant header shows: the type's kind and a name. From the class view's document when it is
+ * loaded (`classDoc`), else `type` and the participant's name, or its type id; a participant's own name always wins.
+ */
+export function typeHeader(p: SequenceParticipant, classDoc: ViewDoc | null | undefined): { kind: string; name: string } {
+  const t = classDoc?.tier === 'schema' && classDoc.type === 'class' ? (classDoc as ClassDoc).types?.find((x) => x?.id === p.type?.type) : undefined;
+  return { kind: typeof t?.kind === 'string' ? t.kind : 'type', name: p.name ?? (typeof t?.name === 'string' ? t.name : p.type?.type ?? p.id) };
 }

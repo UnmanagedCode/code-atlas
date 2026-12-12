@@ -517,6 +517,79 @@
   .atlas-type[data-change='added'], .atlas-type[data-change='changed'] { outline: 2px solid var(--atlas-change); outline-offset: 2px; }
   .atlas-type[data-change='removed'] { border-style: dashed; border-color: var(--atlas-change-removed); box-shadow: none; opacity: 0.6; }
   .atlas-type[data-change='removed'] .atlas-type-name { text-decoration: line-through; }
+
+  /* ── Sequence views: a type participant's or an actor's header box, the crop chip and the pinned names. ─────────── */
+  .atlas-seq-head {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 100%;
+    min-height: 32px;
+    padding: 3px 10px;
+    border: 1.5px solid color-mix(in oklab, var(--muted-foreground) 55%, var(--border));
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow: var(--atlas-shadow);
+    text-align: center;
+  }
+  .atlas-seq-head[data-participant-kind='actor'] { justify-content: center; border-style: dashed; box-shadow: none; }
+  .atlas-seq-head-kind { color: var(--muted-foreground); font: 500 10.5px/14px var(--atlas-font); letter-spacing: 0.01em; }
+  .atlas-seq-head-name { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; font: 600 12px/16px var(--atlas-font); }
+  .atlas-seq-head-name > :is(a, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .atlas-seq-actor { flex: none; width: 14px; height: 14px; color: var(--muted-foreground); }
+  .atlas-seq-show { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 4px; color: var(--muted-foreground); }
+  .atlas-seq-show:hover { color: var(--foreground); background: var(--accent); }
+  .atlas-seq-show:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+  .atlas-seq-show svg { width: 13px; height: 13px; }
+  .atlas-seq-head > .atlas-badge { position: absolute; top: -10px; right: -8px; z-index: 1; }
+  .atlas-seq-head > .atlas-change-tag { position: absolute; top: -9px; left: -6px; }
+  .atlas-seq-head[data-atlas-status='missing'], .atlas-seq-head[data-atlas-status='ambiguous'], .atlas-seq-head[data-atlas-status='unreachable'] { outline: 2px solid color-mix(in oklab, var(--atlas-status) 80%, transparent); outline-offset: 2px; }
+  .atlas-seq-head[data-change='added'], .atlas-seq-head[data-change='changed'] { outline: 2px solid var(--atlas-change); outline-offset: 2px; }
+  .atlas-seq-head[data-change='removed'] { border-style: dashed; border-color: var(--atlas-change-removed); box-shadow: none; opacity: 0.6; }
+  .atlas-seq-head[data-change='removed'] .atlas-seq-head-name { text-decoration: line-through; }
+  /* Over the stage, outside its pan and zoom: right of the docked legend button, left of the zoom controls. */
+  .atlas-seq-crop-chip {
+    position: absolute;
+    bottom: 0.75rem;
+    left: 8rem;
+    z-index: 10;
+    max-width: calc(100% - 13rem);
+    overflow: hidden;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--card);
+    box-shadow: var(--atlas-shadow);
+    color: var(--muted-foreground);
+    font: 500 12px/28px var(--atlas-font);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .atlas-seq-pinned {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    z-index: 9;
+    height: 30px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in oklab, var(--card) 92%, transparent);
+    pointer-events: none;
+  }
+  .atlas-seq-pinned > span {
+    position: absolute;
+    top: 0;
+    max-width: 180px;
+    overflow: hidden;
+    transform: translateX(-50%);
+    color: var(--foreground);
+    font: 600 12px/30px var(--atlas-font);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .atlas-type-row[data-change='added'], .atlas-type-row[data-change='changed'] { border-left-color: var(--atlas-change); background: color-mix(in oklab, var(--atlas-change) 12%, transparent); }
   /* A removed row stays readable: struck through at full contrast over a tint, never faded. */
   .atlas-type-row[data-change='removed'] {

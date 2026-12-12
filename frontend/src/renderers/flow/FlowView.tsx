@@ -60,7 +60,7 @@ function useStepAnchors(doc: FlowDoc, anchors: AnchorStatus[], afterIndex: (numb
 }
 
 /** The width of step-label text in the font labels render with, once the page's fonts (cc's Geist) have loaded; undefined until then. */
-function useLabelMeasure(): FlowTextWidth | undefined {
+export function useLabelMeasure(): FlowTextWidth | undefined {
   const [measure, setMeasure] = useState<FlowTextWidth>();
   useEffect(() => {
     let live = true;

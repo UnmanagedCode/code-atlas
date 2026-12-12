@@ -60,3 +60,9 @@ export function activateElement(ref: string, ctx: ViewContext, nav: Nav): void {
   if (link) openLink(link);
   select(ref, nav);
 }
+
+/** Shows type `type` in class view `view` (a sequence view's type participant): a drill, so the view left joins the trail; the type is selected. */
+export function showType(view: string, type: string, nav: Nav): void {
+  const from = nav.route();
+  nav.go(drillTo(from, { ...atlasRoute(from), view, el: type }));
+}

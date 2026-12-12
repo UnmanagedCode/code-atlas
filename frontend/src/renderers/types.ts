@@ -1,5 +1,5 @@
 import type { ViewContext } from '@/lib/context';
-import type { Change, Edge, ElementDoc, ViewReply } from '@/lib/types';
+import type { Change, Edge, ElementDoc, ViewDoc, ViewReply } from '@/lib/types';
 import type { RenderState } from './renderState';
 
 /**
@@ -43,4 +43,6 @@ export interface RendererProps {
   marks?: ViewMarks;
   /** Opens type `type` of class view `view` (a sequence view's type participant), as a drill. */
   onShowType?: (view: string, type: string) => void;
+  /** Class view `view` as the side drawn shows it (`doc` null until loaded, or when it cannot be), and its title: a sequence view's type participants. */
+  classView?: (view: string) => { doc: ViewDoc | null; title: string };
 }

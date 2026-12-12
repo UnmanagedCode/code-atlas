@@ -7,16 +7,16 @@ import { LegendContent, legendTier, type LegendTier } from '@/components/Legend'
 import { StatusBadge } from '@/components/StatusBadge';
 import { TierIcon } from '@/components/TierIcon';
 import { ViewProblems } from '@/components/ViewProblems';
-import { activateElement, drill, select, setFocus } from '@/lib/activate';
+import { activateElement, drill, select, setFocus, showType } from '@/lib/activate';
 import { viewContext } from '@/lib/context';
-import { TIER_LABEL, tierKey, viewsShowing } from '@/lib/derive';
+import { TIER_LABEL, docOnSide, tierKey, viewsShowing } from '@/lib/derive';
 import { atlasRoute, replaceRoute, type Route } from '@/lib/route';
 import { useTheme } from '@/lib/theme';
-import type { AnchorStatus, AtlasReply, Change, CheckReply, ClassDoc, FlowDoc, MapDoc, Target, ViewReply } from '@/lib/types';
-import { diffClass, diffFlow, diffMap } from '@shared/model/viewDiff.js';
+import type { AnchorStatus, AtlasReply, Change, CheckReply, ClassDoc, FlowDoc, MapDoc, SequenceDoc, Target, ViewReply } from '@/lib/types';
+import { diffClass, diffFlow, diffMap, diffSequence } from '@shared/model/viewDiff.js';
 import { CHANGE_INFO } from '@/theme/change';
 import { cn, relativeTime, shortDate } from '@/lib/utils';
-import { dataKey, viewKey } from '@/state/atlasStore';
+import { dataKey, store, viewKey } from '@/state/atlasStore';
 import { useApp } from '@/state/appContext';
 import { CanvasView } from '@/renderers/canvas/CanvasView';
 import { FlowView } from '@/renderers/flow/FlowView';
@@ -27,6 +27,7 @@ import type { RendererProps, ViewMarks } from '@/renderers/types';
 
 const MapView = lazy(() => import('@/renderers/map/MapView'));
 const ClassView = lazy(() => import('@/renderers/class/ClassView'));
+const SequenceView = lazy(() => import('@/renderers/sequence/SequenceView'));
 
 function DockedLegend({ tier, transition }: { tier: LegendTier; transition: boolean }) {
   const [open, setOpen] = useState(false);
@@ -85,9 +86,12 @@ export function sideOf(reply: ViewReply, side: 'before' | undefined): Side {
   const before = t.before?.view ?? null;
   // Only an added view is diffed against nothing; any other without a readable before is drawn unmarked.
   if (!before && t.change !== 'added') return { reply, marks: null, change: t.change, absent: null };
-  if (doc?.tier !== 'schema' || (doc.type !== 'map' && doc.type !== 'flow' && doc.type !== 'class') || (before && (before.tier !== 'schema' || before.type !== doc.type))) {
+  if (doc?.tier !== 'schema' || (doc.type !== 'map' && doc.type !== 'flow' && doc.type !== 'class' && doc.type !== 'sequence') || (before && (before.tier !== 'schema' || before.type !== doc.type))) {
     return { reply, marks: null, change: t.change, absent: null };
   }
+  // Removed nodes and participants are drawn from their before documents.
+  const have = new Set(reply.elements.map((e) => e.id));
+  const elements = [...reply.elements, ...(t.before?.elements ?? []).filter((e) => !have.has(e.id))];
   if (doc.type === 'class') {
     const d = diffClass(before as ClassDoc | null, doc);
     // The items' owners index the after document; the merged one has removed members among them.
@@ -103,9 +107,16 @@ export function sideOf(reply: ViewReply, side: 'before' | undefined): Side {
     const status = { ...reply.status, anchors: reply.status.anchors.map(remap), ...(items ? { items } : {}) };
     return { reply: { ...reply, view: d.doc as ClassDoc, status }, marks: { elements: {}, types: d.types as Record<string, Change | null>, members: d.members as Record<string, (Change | null)[]>, relations: d.relations as (Change | null)[] }, change: t.change, absent: null };
   }
-  // Removed nodes and participants are drawn from their before documents.
-  const have = new Set(reply.elements.map((e) => e.id));
-  const elements = [...reply.elements, ...(t.before?.elements ?? []).filter((e) => !have.has(e.id))];
+  if (doc.type === 'sequence') {
+    const d = diffSequence(before as SequenceDoc | null, doc, t.elements);
+    // Anchors and items alike name a message by its index in the after document; the merged one has removed messages among them.
+    const mergedOf = new Map<number, number>();
+    (d.afterIndex as (number | null)[]).forEach((j, i) => { if (j !== null) mergedOf.set(j, i); });
+    const remap = (a: AnchorStatus) => (a.owner.message === undefined || !mergedOf.has(a.owner.message) ? a : { ...a, owner: { ...a.owner, message: mergedOf.get(a.owner.message)! } });
+    const items = reply.status.items?.map(remap);
+    const status = { ...reply.status, anchors: reply.status.anchors.map(remap), ...(items ? { items } : {}) };
+    return { reply: { ...reply, view: d.doc as SequenceDoc, elements, status }, marks: { elements: {}, participants: d.participants as Record<string, Change | null>, messages: d.messages as (Change | null)[] }, change: t.change, absent: null };
+  }
   if (doc.type === 'map') {
     const d = diffMap(before as MapDoc | null, doc, t.elements);
     // By edge object: the renderer passes back `doc.edges`' own items, and edges may share from|to|label.
@@ -130,7 +141,9 @@ export function ViewPage({ target, read, viewId }: { target: Target; read: Atlas
   }
   const side = route.transition ? sideOf(reply, route.side) : null;
   if (side?.absent) return <AbsentSide absent={side.absent} route={route} go={nav.go} />;
-  return <LoadedView target={target} read={read} check={state.checks[dataKey(target, route.transition)]?.data} reply={side?.reply ?? reply} marks={side?.marks ?? undefined} change={route.side === 'before' ? null : side?.change ?? null} selected={route.el} focus={route.focus === true} render={route.render === true} nav={nav} />;
+  // A sequence view's class views, from the same picture and side as the view: so a type header never shows the base beside a transition body.
+  const classView = (view: string) => ({ doc: docOnSide(state.views[viewKey(target, view, route.transition)]?.data, route.side), title: read.views.find((v) => v.id === view)?.title ?? view });
+  return <LoadedView target={target} read={read} check={state.checks[dataKey(target, route.transition)]?.data} reply={side?.reply ?? reply} marks={side?.marks ?? undefined} change={route.side === 'before' ? null : side?.change ?? null} selected={route.el} focus={route.focus === true} render={route.render === true} nav={nav} classView={classView} />;
 }
 
 /** A view the chosen side lacks: a transition adds it (no before) or removes it (no after), with a link to the other side. */
@@ -148,7 +161,7 @@ function AbsentSide({ absent, route, go }: { absent: 'added' | 'removed'; route:
 }
 
 /** `render`: render mode (`render=1`): the stage alone, filling the page, and renderers draw no chrome. */
-function LoadedView({ target, read, check, reply, marks, change, selected, focus, render, nav }: { target: Target; read: AtlasReply; check: CheckReply | undefined; reply: ViewReply; marks?: ViewMarks; change: Change | null; selected: string | undefined; focus: boolean; render: boolean; nav: ReturnType<typeof useApp>['nav'] }) {
+function LoadedView({ target, read, check, reply, marks, change, selected, focus, render, nav, classView }: { target: Target; read: AtlasReply; check: CheckReply | undefined; reply: ViewReply; marks?: ViewMarks; change: Change | null; selected: string | undefined; focus: boolean; render: boolean; nav: ReturnType<typeof useApp>['nav']; classView: RendererProps['classView'] }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const stage = useSize(stageRef);
   const focusAvailable = !!stage && focusFits(stage);
@@ -173,7 +186,12 @@ function LoadedView({ target, read, check, reply, marks, change, selected, focus
   const onRenderState = useCallback((state: RenderState) => setReported((p) => (p.key === drawKey && p.state === state ? p : { key: drawKey, state })), [drawKey]);
   const renderState: RenderState = !reply.view ? 'error' : reported.key === drawKey ? reported.state : 'pending';
 
-  const props: RendererProps = { reply, onRenderState, ctx, docs, selected, focus: focus && focusAvailable, focusAvailable, onFocusChange: (on) => setFocus(on, nav), onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle, chrome: !render, marks };
+  // The class views a sequence view's type participants name: loaded in the background, never blocking the drawing.
+  const transition = nav.route().transition;
+  const classIds = doc?.tier === 'schema' && doc.type === 'sequence' ? [...new Set(((doc as SequenceDoc).participants ?? []).map((p) => p?.type?.view).filter((v): v is string => typeof v === 'string'))].join('\u0000') : '';
+  useEffect(() => { for (const v of classIds ? classIds.split('\u0000') : []) store.preloadView(target, v, transition); }, [classIds, target, transition]);
+
+  const props: RendererProps = { reply, onRenderState, ctx, docs, selected, focus: focus && focusAvailable, focusAvailable, onFocusChange: (on) => setFocus(on, nav), onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle, chrome: !render, marks, onShowType: (view, type) => showType(view, type, nav), classView };
 
   let inspector: InspectorData | null = null;
   if (!render && selected && selected in ctx.elements) {
@@ -204,6 +222,10 @@ function LoadedView({ target, read, check, reply, marks, change, selected, focus
       ) : doc.tier === 'schema' && doc.type === 'class' ? (
         <Suspense fallback={<div className="atlas-stage flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Loading classes…</div>}>
           <ClassView {...props} />
+        </Suspense>
+      ) : doc.tier === 'schema' && doc.type === 'sequence' ? (
+        <Suspense fallback={<div className="atlas-stage flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Loading sequence…</div>}>
+          <SequenceView {...props} />
         </Suspense>
       ) : doc.tier === 'schema' && doc.type === 'flow' ? (
         <FlowView {...props} />

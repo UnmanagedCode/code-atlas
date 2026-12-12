@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AtlasReply, CheckReply, ClassDoc, MapDoc, ViewReply } from '@/lib/types';
+import type { AtlasReply, CheckReply, ClassDoc, MapDoc, SequenceDoc, ViewReply } from '@/lib/types';
 import type { RendererProps } from '@/renderers/types';
 import { AtlasStore } from '@/state/atlasStore';
 import { SHOP, SHOP_CHECK, SHOP_MAP_VIEW } from '@/test/fixtures';
@@ -25,6 +25,21 @@ vi.mock('@/renderers/class/ClassView', () => ({
       <li data-relations>{(p.marks?.relations ?? []).map((c) => c ?? '-').join(',')}</li>
     </ul>
   ),
+}));
+
+// The sequence renderer is stubbed likewise: each participant and message with its mark, and the item and anchor status each message got.
+vi.mock('@/renderers/sequence/SequenceView', () => ({
+  default: (p: RendererProps) => {
+    const doc = p.reply.view as SequenceDoc;
+    return (
+      <div>
+        <ul aria-label="participants">{doc.participants.map((x) => <li key={x.id} data-change={p.marks?.participants?.[x.id] ?? undefined}>{x.id}</li>)}</ul>
+        <ul aria-label="messages">
+          {doc.messages.map((m, i) => <li key={i} data-change={p.marks?.messages?.[i] ?? undefined} data-status={p.reply.status.items?.find((a) => a.owner.message === i)?.status} data-anchor-status={p.reply.status.anchors.find((a) => a.owner.message === i)?.status}>{m.label}</li>)}
+        </ul>
+      </div>
+    );
+  },
 }));
 
 const T = 'payment-retry';
@@ -178,5 +193,28 @@ describe('ViewPage in transition mode', () => {
     const list = await screen.findByRole('list', { name: 'classes' });
     const rows = [...list.querySelectorAll('ul ul > li')].map((li) => `${li.firstChild?.textContent}:${(li as HTMLElement).dataset.anchorStatus ?? ''}`);
     expect(rows).toEqual(['gone:', 'total:', 'ship:planned']);
+  });
+
+  // Invariant: a sequence view in transition mode draws the diff's union document (a removed message as a ghost in place, an added one
+  // and a participant marked), keeps each message's item and anchor status on its own message after the ghost shifts the indexes, and
+  // the before side draws the base unmarked.
+  it('a sequence view is drawn as its diff, marks per participant and message, statuses re-indexed past a removed message; before is plain', async () => {
+    const user = userEvent.setup();
+    const before: SequenceDoc = { id: 'calls', title: 'Calls', tier: 'schema', type: 'sequence', participants: [{ id: 'api' }, { id: 'db' }], messages: [{ from: 'api', to: 'db', label: 'gone' }, { from: 'api', to: 'db', label: 'save', call: 'save' }] };
+    const after: SequenceDoc = { ...before, participants: [{ id: 'api' }, { id: 'db' }, { id: 'mq', name: 'Queue' }], messages: [{ from: 'api', to: 'db', label: 'save', call: 'store' }, { from: 'api', to: 'mq', label: 'publish', call: 'publish', kind: 'async' }] };
+    const st = (message: number, status: 'differs' | 'planned' | 'ok') => ({ ref: 'src/api.ts#Api.run', owner: { view: 'calls', message }, status, line: null, endLine: null, editorLink: null, reason: null, change: null });
+    const status = { ...SHOP_MAP_VIEW.status, id: 'calls', anchors: [st(0, 'ok'), st(1, 'ok')], items: [st(0, 'differs'), st(1, 'planned')] };
+    const reply: ViewReply = { ...SHOP_MAP_VIEW, view: after, elements: [], status, transition: { id: T, change: 'changed', elements: {}, before: { view: before, source: null, elements: [], status: { ...SHOP_MAP_VIEW.status, id: 'calls' } } } };
+    vi.stubGlobal('fetch', transitionFetch({ calls: reply }));
+    history.replaceState(null, '', `/?project=shop&view=calls&transition=${T}`);
+    render(<App store={new AtlasStore()} />);
+    const messages = await screen.findByRole('list', { name: 'messages' });
+    const rows = () => [...screen.getByRole('list', { name: 'messages' }).querySelectorAll('li')].map((li) => `${li.textContent}:${li.dataset.change ?? ''}:${li.dataset.status ?? ''}:${li.dataset.anchorStatus ?? ''}`);
+    expect(messages).toBeTruthy();
+    expect(rows()).toEqual(['gone:removed::', 'save:changed:differs:ok', 'publish:added:planned:ok']);
+    expect([...screen.getByRole('list', { name: 'participants' }).querySelectorAll('li')].map((li) => `${li.textContent}:${li.dataset.change ?? ''}`)).toEqual(['api:', 'db:', 'mq:added']);
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Picture' })).getByRole('radio', { name: 'Before' }));
+    await waitFor(() => expect(rows()).toEqual(['gone:::', 'save:::']));
+    expect([...screen.getByRole('list', { name: 'participants' }).querySelectorAll('li')].map((li) => li.dataset.change ?? '')).toEqual(['', '']);
   });
 });

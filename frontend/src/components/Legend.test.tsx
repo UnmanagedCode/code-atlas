@@ -20,4 +20,16 @@ describe('Legend', () => {
     expect(headings()).toContain('Elements');
     expect(headings()).not.toContain('Relations');
   });
+
+  // Invariant: a sequence view's legend explains its participants (Elements) and its three message kinds, and has neither the flow's
+  // steps nor the class view's relations.
+  it('lists Elements and the sync, async and return messages for a sequence view, and no Flow steps or Relations', () => {
+    render(<LegendContent tier="sequence" />);
+    expect(headings()).toContain('Elements');
+    expect(headings()).toContain('Messages');
+    expect(headings()).not.toContain('Flow steps');
+    expect(headings()).not.toContain('Relations');
+    const messages = [...document.querySelectorAll('h3')].find((h) => h.textContent === 'Messages')!.parentElement!;
+    expect([...messages.querySelectorAll('li')].map((li) => li.textContent?.split(':')[0])).toEqual(['sync', 'async', 'return']);
+  });
 });
