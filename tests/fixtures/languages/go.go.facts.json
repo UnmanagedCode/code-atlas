@@ -1,0 +1,326 @@
+{
+ "language": "go",
+ "approximate": false,
+ "types": [
+  {
+   "symbol": "Store",
+   "name": "Store",
+   "kind": "struct",
+   "declared": true,
+   "namespace": "billing",
+   "line": 19,
+   "endLine": 24,
+   "supertypes": [
+    {
+     "name": "Base",
+     "text": "Base",
+     "relation": "embeds",
+     "line": 22
+    },
+    {
+     "name": "Logger",
+     "text": "Logger",
+     "relation": "embeds",
+     "line": 23
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Store.Name",
+     "name": "Name",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "Name, Other string",
+     "line": 20,
+     "endLine": 20,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Other",
+     "name": "Other",
+     "kind": "field",
+     "visibility": "public",
+     "signature": "Name, Other string",
+     "line": 20,
+     "endLine": 20,
+     "calls": []
+    },
+    {
+     "symbol": "Store.count",
+     "name": "count",
+     "kind": "field",
+     "visibility": "package",
+     "signature": "count int",
+     "line": 21,
+     "endLine": 21,
+     "calls": []
+    },
+    {
+     "symbol": "Store.Get",
+     "name": "Get",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "func (s *Store) Get(id int) int",
+     "line": 36,
+     "endLine": 42,
+     "calls": [
+      {
+       "callee": "Println",
+       "receiver": "fmt",
+       "kind": "call",
+       "line": 40
+      },
+      {
+       "callee": "helper",
+       "receiver": "s",
+       "kind": "call",
+       "line": 41
+      }
+     ]
+    },
+    {
+     "symbol": "Store.put",
+     "name": "put",
+     "kind": "method",
+     "visibility": "package",
+     "signature": "func (s Store) put(key string)",
+     "line": 44,
+     "endLine": 48,
+     "calls": [
+      {
+       "callee": "ToUpper",
+       "receiver": "str",
+       "kind": "call",
+       "line": 47
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "symbol": "Repo",
+   "name": "Repo",
+   "kind": "interface",
+   "declared": true,
+   "namespace": "billing",
+   "line": 26,
+   "endLine": 30,
+   "supertypes": [
+    {
+     "name": "io.Closer",
+     "text": "io.Closer",
+     "relation": "embeds",
+     "line": 29
+    }
+   ],
+   "members": [
+    {
+     "symbol": "Repo.Get",
+     "name": "Get",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "Get(id int) int",
+     "line": 27,
+     "endLine": 27,
+     "calls": []
+    },
+    {
+     "symbol": "Repo.Put",
+     "name": "Put",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "Put(key string)",
+     "line": 28,
+     "endLine": 28,
+     "calls": []
+    }
+   ]
+  },
+  {
+   "symbol": "Stack",
+   "name": "Stack",
+   "kind": "struct",
+   "declared": true,
+   "namespace": "billing",
+   "line": 34,
+   "endLine": 34,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Stack.items",
+     "name": "items",
+     "kind": "field",
+     "visibility": "package",
+     "signature": "items []T",
+     "line": 34,
+     "endLine": 34,
+     "calls": []
+    },
+    {
+     "symbol": "Stack.Push",
+     "name": "Push",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "func (s *Stack[T]) Push(x T)",
+     "line": 50,
+     "endLine": 50,
+     "calls": [
+      {
+       "callee": "append",
+       "receiver": null,
+       "kind": "call",
+       "line": 50
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "symbol": "Orphan",
+   "name": "Orphan",
+   "kind": null,
+   "declared": false,
+   "namespace": "billing",
+   "line": null,
+   "endLine": null,
+   "supertypes": [],
+   "members": [
+    {
+     "symbol": "Orphan.Run",
+     "name": "Run",
+     "kind": "method",
+     "visibility": "public",
+     "signature": "func (o *Orphan) Run()",
+     "line": 52,
+     "endLine": 52,
+     "calls": []
+    }
+   ]
+  }
+ ],
+ "declarations": [
+  {
+   "symbol": "Limit",
+   "name": "Limit",
+   "kind": "constant",
+   "visibility": "public",
+   "signature": "Limit = 10",
+   "line": 8,
+   "endLine": 8,
+   "calls": []
+  },
+  {
+   "symbol": "A",
+   "name": "A",
+   "kind": "constant",
+   "visibility": "public",
+   "signature": "A = 1",
+   "line": 10,
+   "endLine": 10,
+   "calls": []
+  },
+  {
+   "symbol": "b",
+   "name": "b",
+   "kind": "constant",
+   "visibility": "package",
+   "signature": "b = 2",
+   "line": 11,
+   "endLine": 11,
+   "calls": []
+  },
+  {
+   "symbol": "Global",
+   "name": "Global",
+   "kind": "variable",
+   "visibility": "public",
+   "signature": "Global, other = 1, 2",
+   "line": 14,
+   "endLine": 14,
+   "calls": []
+  },
+  {
+   "symbol": "other",
+   "name": "other",
+   "kind": "variable",
+   "visibility": "package",
+   "signature": "Global, other = 1, 2",
+   "line": 14,
+   "endLine": 14,
+   "calls": []
+  },
+  {
+   "symbol": "counter",
+   "name": "counter",
+   "kind": "variable",
+   "visibility": "package",
+   "signature": "counter int",
+   "line": 16,
+   "endLine": 16,
+   "calls": []
+  },
+  {
+   "symbol": "Alias",
+   "name": "Alias",
+   "kind": "type-alias",
+   "visibility": "public",
+   "signature": "Alias = Store",
+   "line": 32,
+   "endLine": 32,
+   "calls": []
+  },
+  {
+   "symbol": "ID",
+   "name": "ID",
+   "kind": "type-alias",
+   "visibility": "public",
+   "signature": "ID int",
+   "line": 33,
+   "endLine": 33,
+   "calls": []
+  },
+  {
+   "symbol": "New",
+   "name": "New",
+   "kind": "function",
+   "visibility": "public",
+   "signature": "func New() *Store",
+   "line": 54,
+   "endLine": 54,
+   "calls": []
+  },
+  {
+   "symbol": "New2",
+   "name": "New2",
+   "kind": "function",
+   "visibility": "public",
+   "signature": "func New2()",
+   "line": 56,
+   "endLine": 56,
+   "calls": [
+    {
+     "callee": "inner",
+     "receiver": null,
+     "kind": "call",
+     "line": 56
+    },
+    {
+     "callee": "f",
+     "receiver": null,
+     "kind": "call",
+     "line": 56
+    }
+   ]
+  }
+ ],
+ "imports": [
+  {
+   "source": "fmt",
+   "line": 4
+  },
+  {
+   "source": "strings",
+   "line": 5
+  }
+ ]
+}
