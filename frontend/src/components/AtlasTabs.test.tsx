@@ -114,7 +114,37 @@ describe('AtlasTabs', () => {
     render(<AppContext.Provider value={ctx}><TooltipProvider><TransitionBar id="t" detail={undefined} conformance={transition} /><AtlasTabs target={target} read={after} check={{ ...check, transition }} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
     expect(screen.getByRole('tab', { name: /Build/ }).textContent).toContain('3');
     expect(screen.getByLabelText(/conformance:/).getAttribute('aria-label')).toBe('conformance: 1 resolved, 2 pending, 1 diverged');
+    const chips = [...document.querySelectorAll('.atlas-verdict-chip')].map((c) => c.textContent);
+    expect(chips, 'the visible chips').toEqual(['1 built', '2 to build', '1 diverged']);
     expect(screen.getByText(/1 of 4 anchors and class concepts built.*2 to build, 1 diverged/)).toBeTruthy();
     expect(screen.getByText('Invoice — uses Order')).toBeTruthy();
+  });
+
+  // Invariant: a conflict counts in the Build badge with the to-build and diverged entries, and shows as its own chip.
+  it('the Build badge counts a conflict', () => {
+    const ctx = { route: {}, target, nav: { go: () => {} }, state: {}, store: {} } as unknown as AppCtx;
+    const transition: Conformance = {
+      id: 't', counts: { resolved: 0, pending: 1, diverged: 0, unknown: 0 }, notices: [],
+      conflicts: [{ kind: 'element', id: 'x', change: 'replace', reason: 'moved' }],
+      anchors: [{ ref: 'src/a.ts#A', owner: { element: 'a' }, status: 'planned', verdict: 'pending', reason: null }],
+    };
+    const after: AtlasReply = { ...read, transition: { id: 't', title: 'T', description: null, changes: null, conflicts: 1, valid: true, links: null, entries: { elements: [], views: [] }, problems: [] } };
+    render(<AppContext.Provider value={ctx}><TooltipProvider><TransitionBar id="t" detail={undefined} conformance={transition} /><AtlasTabs target={target} read={after} check={{ ...check, transition }} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
+    expect(screen.getByRole('tab', { name: /Build/ }).textContent).toContain('2');
+    expect([...document.querySelectorAll('.atlas-verdict-chip')].map((c) => c.textContent)).toContain('1 conflict');
+  });
+
+  // Invariant: a transition without class items keeps the plain anchors wording and never mentions class concepts.
+  it('a transition without class items says anchors, not class concepts', () => {
+    const ctx = { route: {}, target, nav: { go: () => {} }, state: {}, store: {} } as unknown as AppCtx;
+    const transition: Conformance = {
+      id: 't', counts: { resolved: 1, pending: 1, diverged: 0, unknown: 0 }, conflicts: [], notices: [],
+      anchors: [{ ref: 'src/a.ts#A', owner: { element: 'a' }, status: 'ok', verdict: 'resolved', reason: null }, { ref: 'src/b.ts#B', owner: { element: 'b' }, status: 'planned', verdict: 'pending', reason: null }],
+    };
+    const after: AtlasReply = { ...read, transition: { id: 't', title: 'T', description: null, changes: null, conflicts: 0, valid: true, links: null, entries: { elements: [], views: [] }, problems: [] } };
+    render(<AppContext.Provider value={ctx}><TooltipProvider><AtlasTabs target={target} read={after} check={{ ...check, transition }} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
+    const line = screen.getByText(/built as the transition shows them/).textContent!;
+    expect(line).toMatch(/^1 of 2 anchors built as the transition shows them, 1 to build\.$/);
+    expect(line).not.toMatch(/class/);
   });
 });

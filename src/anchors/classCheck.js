@@ -80,7 +80,7 @@ export function checkClassView(view, deps) {
       line: extra.line ?? null, endLine: extra.endLine ?? null, approximate: extra.approximate === true, source: sourceOf(extra.evidence ?? anchor), path: (extra.evidence ?? anchor).path,
       // Set only when the cited lines are in another file than the ref's.
       // A file is identified by its source and path: the same path in another checkout is another file.
-      ...(extra.evidence && (extra.evidence.path !== anchor.path || sourceOf(extra.evidence) !== sourceOf(anchor)) ? { evidencePath: extra.evidence.path } : {}),
+      ...(extra.evidence && (extra.evidence.path !== anchor.path || sourceOf(extra.evidence) !== sourceOf(anchor)) ? { evidencePath: sourceOf(extra.evidence) !== sourceOf(anchor) ? formatAnchor({ project: extra.evidence.project, path: extra.evidence.path }) : extra.evidence.path } : {}),
       ...(extra.label ? { label: extra.label } : {}),
     });
   };

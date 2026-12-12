@@ -35,4 +35,13 @@ describe('onePerConcept', () => {
     ];
     expect(onePerConcept(list).map((x) => [x.ref, x.status])).toEqual([['a2', 'missing'], ['el1', 'ok'], ['el2', 'ok'], ['b', 'planned'], ['r', 'differs']]);
   });
+
+  // Invariant: when an anchor and an item of one relation tie on status, the entry that carries the label wins (the anchor of a relation has
+  // none), whichever comes first, so the Build list never falls back to the raw ref for a hand-anchored relation.
+  it('keeps the labelled entry of a relation when anchor and item tie', () => {
+    const anchor = { ref: 'src/a.ts#A', owner: { view: 'c', relation: 0 } as AnchorOwner, status: 'planned' as Status };
+    const item = { ...anchor, label: 'A — uses B' };
+    expect(onePerConcept([anchor, item]).map((x) => (x as { label?: string }).label)).toEqual(['A — uses B']);
+    expect(onePerConcept([item, anchor]).map((x) => (x as { label?: string }).label)).toEqual(['A — uses B']);
+  });
 });

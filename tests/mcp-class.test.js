@@ -269,6 +269,7 @@ test('member and relation anchors in other files stamp ok, carry no hash, and ig
   edit(repo, 'lib/store_get.go', (s) => s.replace('return 1', 'return 2'));
   const after = (await call('check', { views: ['go3'] })).views.find((v) => v.id === 'go3');
   assert.equal(after.status, 'ok');
+  assert.equal(after.items.find((i) => i.owner.relation !== undefined && i.ref.endsWith('#Store'))?.label, 'Store — uses Other', 'a check item of a relation carries its From — kind To label');
   assert.ok(![...after.anchors, ...after.items].some((a) => a.status === 'changed' || a.status === 'unverified'));
 });
 

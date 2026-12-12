@@ -6,8 +6,10 @@ export const atlasName = (t: Target) => (t.scope === 'cross' ? 'Cross-project' :
 
 /**
  * A class concept (a type, a member or a relation) is listed by its anchor and by its item; this keeps one entry per concept, the
- * worse status winning, in the place of the first. Entries of any other owner (an element, a node, a step) pass through as they are.
+ * worse status winning (on a tie, the entry with a `label`, which only an item of a relation has), in the place of the first. Entries of any other owner (an element, a node, a step) pass through as they are.
  */
+const labelOf = (x: object) => (x as { label?: string }).label;
+
 export function onePerConcept<T extends { owner: AnchorOwner; status: Status }>(list: T[]): T[] {
   const at = new Map<string, number>();
   const out: T[] = [];
@@ -16,7 +18,7 @@ export function onePerConcept<T extends { owner: AnchorOwner; status: Status }>(
     if (o.type === undefined && o.relation === undefined) { out.push(a); continue; }
     const key = JSON.stringify([o.view, o.type, o.member, o.relation]);
     const i = at.get(key);
-    if (i === undefined) { at.set(key, out.length); out.push(a); } else if (statusRank(a.status) < statusRank(out[i].status)) out[i] = a;
+    if (i === undefined) { at.set(key, out.length); out.push(a); } else if (statusRank(a.status) < statusRank(out[i].status) || (statusRank(a.status) === statusRank(out[i].status) && !labelOf(out[i]) && labelOf(a))) out[i] = a;
   }
   return out;
 }

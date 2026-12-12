@@ -918,7 +918,7 @@
                       },
                       "evidencePath": {
                         "type": "string",
-                        "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                        "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path, written `@project/path` when it is the same path in another checkout."
                       },
                       "editorLink": {
                         "type": [
@@ -1107,7 +1107,7 @@
                       },
                       "evidencePath": {
                         "type": "string",
-                        "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                        "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path, written `@project/path` when it is the same path in another checkout."
                       },
                       "editorLink": {
                         "type": [
@@ -1428,7 +1428,7 @@
                               },
                               "evidencePath": {
                                 "type": "string",
-                                "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                                "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path, written `@project/path` when it is the same path in another checkout."
                               },
                               "editorLink": {
                                 "type": [
@@ -1617,7 +1617,7 @@
                               },
                               "evidencePath": {
                                 "type": "string",
-                                "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                                "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path, written `@project/path` when it is the same path in another checkout."
                               },
                               "editorLink": {
                                 "type": [
@@ -1925,7 +1925,7 @@
                   },
                   "evidencePath": {
                     "type": "string",
-                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path, written `@project/path` when it is the same path in another checkout."
                   },
                   "editorLink": {
                     "type": [
@@ -2225,7 +2225,7 @@
                   },
                   "evidencePath": {
                     "type": "string",
-                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path, written `@project/path` when it is the same path in another checkout."
                   },
                   "editorLink": {
                     "type": [
@@ -3057,7 +3057,7 @@
                         },
                         "evidencePath": {
                           "type": "string",
-                          "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                          "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path, written `@project/path` when it is the same path in another checkout."
                         },
                         "editorLink": {
                           "type": [
@@ -3246,7 +3246,7 @@
                         },
                         "evidencePath": {
                           "type": "string",
-                          "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                          "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path, written `@project/path` when it is the same path in another checkout."
                         },
                         "editorLink": {
                           "type": [
@@ -4318,7 +4318,7 @@
                   },
                   "evidencePath": {
                     "type": "string",
-                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path."
+                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path, written `@project/path` when it is the same path in another checkout."
                   },
                   "editorLink": {
                     "type": [

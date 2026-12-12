@@ -240,5 +240,5 @@ test('evidencePath compares the source as well as the path; a relation item carr
   assert.equal(items.find((i) => i.owner.member === 0).evidencePath, undefined, 'the member\'s own anchor is its evidence: same source, same path as itself');
   const rel = items.find((i) => i.owner.relation === 0);
   assert.equal(rel.label, 'Store — uses Other');
-  assert.equal(rel.evidencePath, 'a.go', 'the call is in the other project\'s a.go, the ref is self\'s a.go');
+  assert.equal(rel.evidencePath, '@other/a.go', 'the call is in the other project\'s a.go: named with its project, not as the ref\'s own path');
 });
