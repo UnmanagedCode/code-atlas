@@ -242,3 +242,17 @@ test('evidencePath compares the source as well as the path; a relation item carr
   assert.equal(rel.label, 'Store — uses Other');
   assert.equal(rel.evidencePath, '@other/a.go', 'the call is in the other project\'s a.go: named with its project, not as the ref\'s own path');
 });
+
+// Invariant: evidence in another file of the same checkout (same project, same source) is named by its plain path, not project-qualified.
+test('evidencePath is a plain path when the evidence is in the same checkout', () => {
+  const view = VIEW([
+    { id: 'store', name: 'Store', kind: 'struct', anchor: { path: 'a.go', symbol: 'Store', project: 'p' }, members: [{ name: 'Get', kind: 'method', anchor: { path: 'b.go', symbol: 'Store.Get', project: 'p' } }] },
+    { id: 'other', name: 'Other', kind: 'struct' },
+  ], [{ from: 'store', to: 'other', kind: 'uses' }]);
+  const files = { 'a.go': FACTS([TF({ kind: 'struct', members: [] })]), 'b.go': FACTS([TF({ kind: 'struct', members: [M('Get', { signature: 'Get(o Other)' })] })]) };
+  const items = checkClassView(view, {
+    locationOf: () => ({ state: 'resolved', planned: false }), factsOf: (x) => files[x.path], linesOf: () => [],
+    sourceOf: (x) => `p:${x.project}`, keyOf: (x) => `${x.project}:${x.path}`, base: null,
+  });
+  assert.equal(items.find((i) => i.owner.relation === 0).evidencePath, 'b.go');
+});
