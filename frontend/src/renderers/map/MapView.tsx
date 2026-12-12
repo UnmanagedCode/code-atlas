@@ -20,7 +20,7 @@ const cache = new Map<string, MapLayout>();
 
 type ElementData = { ref: string; props: RendererProps; drillTitle: string | null };
 type GroupData = { group: LaidGroup };
-type EdgeData = { change: Change | null; points: [number, number][]; label: string | undefined; technology: string | undefined; box: MapLayout['edges'][number]['label']; active: boolean; /** Labels always shown (a focused neighbourhood is small). */ labelsAlways: boolean; /** The label's measured lines, drawn one per row. */ lines: string[] };
+export type EdgeData = { /** Marker ids that override the map's arrow (the class view's UML ends). */ markerEnd?: string; markerStart?: string; dashed?: boolean; /** Opens when the edge is clicked. */ href?: string | null; change: Change | null; points: [number, number][]; label: string | undefined; technology: string | undefined; box: { x: number; y: number; width: number; height: number; lines: string[] } | null; active: boolean; /** Labels always shown (a focused neighbourhood is small). */ labelsAlways: boolean; /** The label's measured lines, drawn one per row. */ lines: string[] };
 
 function ElementNode({ data }: NodeProps<Node<ElementData>>) {
   const { ref, props, drillTitle } = data;
@@ -49,14 +49,14 @@ function GroupNode({ data }: NodeProps<Node<GroupData>>) {
 export const EDGE_LABEL_MIN_ZOOM = 0.55;
 export const edgeLabelShown = (zoom: number, active: boolean) => active || zoom >= EDGE_LABEL_MIN_ZOOM;
 
-function AtlasEdge({ id, data }: EdgeProps<Edge<EdgeData>>) {
+export function AtlasEdge({ id, data }: EdgeProps<Edge<EdgeData>>) {
   // A boolean selector: the edge re-renders when the threshold is crossed, not on every zoom step.
   const shown = useViewportStore((s) => edgeLabelShown(s.transform[2], data?.active ?? false));
   if (!data) return null;
   const box = shown || data.labelsAlways ? data.box : null;
   return (
     <>
-      <BaseEdge id={id} path={roundedPath(data.points)} markerEnd={`url(#atlas-map-arrow${data.active ? '-active' : data.change ? `-${data.change}` : ''})`} {...{ 'data-change': data.change ?? undefined }} />
+      <BaseEdge id={id} path={roundedPath(data.points)} markerEnd={data.markerEnd ?? `url(#atlas-map-arrow${data.active ? '-active' : data.change ? `-${data.change}` : ''})`} markerStart={data.markerStart} style={data.dashed ? { strokeDasharray: '6 4' } : undefined} interactionWidth={data.href ? 14 : 0} {...{ 'data-change': data.change ?? undefined }} />
       {box && (
         <EdgeLabelRenderer>
           <div data-change={data.change ?? undefined} className={cn('atlas-edge nodrag nopan absolute', data.active && 'is-active')} title={[data.label, data.technology && `[${data.technology}]`].filter(Boolean).join(' ')} style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, minHeight: box.height, zIndex: 3 }}>
@@ -96,14 +96,14 @@ export function fitted(layout: { width: number; height: number }, cw: number, ch
 /** Gap (px) kept between the focus banner and the map under it. */
 const BANNER_GAP = 8;
 /** Fits `layout` to the stage; a focused map stays clear of the Inspector (over the stage's right side) and of the banner (over its top). */
-const fitIn = (layout: MapLayout, el: HTMLElement, clearOverlays: boolean) => {
+const fitIn = (layout: { width: number; height: number }, el: HTMLElement, clearOverlays: boolean) => {
   const inspector = clearOverlays ? el.closest('.atlas-view-stage')?.querySelector<HTMLElement>('.atlas-inspector') : null;
   const banner = clearOverlays ? el.querySelector<HTMLElement>('.atlas-focus-banner') : null;
   return fitted(layout, el.clientWidth, el.clientHeight, inspector?.offsetWidth ?? 0, banner ? banner.offsetTop + banner.offsetHeight + BANNER_GAP : 0);
 };
 
 /** Fits on first show and on every resize until the user pans or zooms; the controls (drawn only with `chrome`) zoom or re-fit. */
-function Controls({ layout, box, clearOverlays, focus, chrome }: { layout: MapLayout; box: React.RefObject<HTMLDivElement | null>; clearOverlays: boolean; focus: FocusControl | undefined; chrome: boolean }) {
+export function Controls({ layout, box, clearOverlays, focus, chrome }: { layout: { width: number; height: number }; box: React.RefObject<HTMLDivElement | null>; clearOverlays: boolean; focus: FocusControl | undefined; chrome: boolean }) {
   const rf = useReactFlow();
   const touched = useRef(false);
   useEffect(() => {

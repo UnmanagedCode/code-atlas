@@ -11,6 +11,10 @@ export interface ViewMarks {
   edge?: (e: Edge) => Change | null;
   steps?: (Change | null)[];
   afterIndex?: (number | null)[];
+  /** Class views (`diffClass`): a change per type id, per member of each type, and per relation, all following the merged document. */
+  types?: Record<string, Change | null>;
+  members?: Record<string, (Change | null)[]>;
+  relations?: (Change | null)[];
 }
 
 /** What every renderer gets: the view, its context, the element documents, the selection, and the click rule. */

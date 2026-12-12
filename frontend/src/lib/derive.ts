@@ -4,12 +4,12 @@ import type { AtlasReply, CheckReply, Status, Target, ViewStatus, ViewSummary } 
 
 export const atlasName = (t: Target) => (t.scope === 'cross' ? 'Cross-project' : t.worktree ?? t.project);
 
-export const TIER_ORDER = ['map', 'flow', 'sketch', 'canvas'] as const;
+export const TIER_ORDER = ['map', 'flow', 'class', 'sketch', 'canvas'] as const;
 export type TierKey = (typeof TIER_ORDER)[number] | 'unreadable';
 
 /** A view summary's tier group: map/flow for schema views, else the tier. */
 export function tierKey(v: { tier: string | null; type?: string }): TierKey {
-  if (v.tier === 'schema') return v.type === 'flow' ? 'flow' : v.type === 'map' ? 'map' : 'unreadable';
+  if (v.tier === 'schema') return v.type === 'flow' ? 'flow' : v.type === 'map' ? 'map' : v.type === 'class' ? 'class' : 'unreadable';
   if (v.tier === 'sketch' || v.tier === 'canvas') return v.tier;
   return 'unreadable';
 }
@@ -17,6 +17,7 @@ export function tierKey(v: { tier: string | null; type?: string }): TierKey {
 export const TIER_LABEL: Record<TierKey, { one: string; many: string }> = {
   map: { one: 'Map', many: 'Maps' },
   flow: { one: 'Flow', many: 'Flows' },
+  class: { one: 'Classes', many: 'Classes' },
   sketch: { one: 'Sketch', many: 'Sketches' },
   canvas: { one: 'Canvas', many: 'Canvases' },
   unreadable: { one: 'Unreadable', many: 'Unreadable' },

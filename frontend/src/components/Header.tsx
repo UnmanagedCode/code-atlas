@@ -19,7 +19,7 @@ interface Props {
   onRecheck: () => void;
   onReload: () => void;
   onMenu: () => void;
-  tier: 'map' | 'flow' | null;
+  tier: 'map' | 'flow' | 'class' | null;
   /** Transition mode: the legend explains its marks. */
   transition?: boolean;
 }

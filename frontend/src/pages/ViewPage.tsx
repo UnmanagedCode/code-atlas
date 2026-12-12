@@ -2,6 +2,7 @@ import { ChevronDown, FileQuestion, Loader2, OctagonAlert, Shapes, SquareDashed,
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Inspector, anchorRows, type InspectorData } from '@/components/Inspector';
+import { TypeInspector } from '@/components/TypeInspector';
 import { LegendContent } from '@/components/Legend';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TierIcon } from '@/components/TierIcon';
@@ -11,8 +12,8 @@ import { viewContext } from '@/lib/context';
 import { TIER_LABEL, tierKey, viewsShowing } from '@/lib/derive';
 import { atlasRoute, replaceRoute, type Route } from '@/lib/route';
 import { useTheme } from '@/lib/theme';
-import type { AtlasReply, Change, CheckReply, FlowDoc, MapDoc, Target, ViewReply } from '@/lib/types';
-import { diffFlow, diffMap } from '@shared/model/viewDiff.js';
+import type { AtlasReply, Change, CheckReply, ClassDoc, FlowDoc, MapDoc, Target, ViewReply } from '@/lib/types';
+import { diffClass, diffFlow, diffMap } from '@shared/model/viewDiff.js';
 import { CHANGE_INFO } from '@/theme/change';
 import { cn, relativeTime, shortDate } from '@/lib/utils';
 import { dataKey, viewKey } from '@/state/atlasStore';
@@ -25,8 +26,9 @@ import { drawKeyOf, type RenderState } from '@/renderers/renderState';
 import type { RendererProps, ViewMarks } from '@/renderers/types';
 
 const MapView = lazy(() => import('@/renderers/map/MapView'));
+const ClassView = lazy(() => import('@/renderers/class/ClassView'));
 
-function DockedLegend({ tier, transition }: { tier: 'map' | 'flow' | null; transition: boolean }) {
+function DockedLegend({ tier, transition }: { tier: 'map' | 'flow' | 'class' | null; transition: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-5rem)]">
@@ -83,8 +85,20 @@ export function sideOf(reply: ViewReply, side: 'before' | undefined): Side {
   const before = t.before?.view ?? null;
   // Only an added view is diffed against nothing; any other without a readable before is drawn unmarked.
   if (!before && t.change !== 'added') return { reply, marks: null, change: t.change, absent: null };
-  if (doc?.tier !== 'schema' || (doc.type !== 'map' && doc.type !== 'flow') || (before && (before.tier !== 'schema' || before.type !== doc.type))) {
+  if (doc?.tier !== 'schema' || (doc.type !== 'map' && doc.type !== 'flow' && doc.type !== 'class') || (before && (before.tier !== 'schema' || before.type !== doc.type))) {
     return { reply, marks: null, change: t.change, absent: null };
+  }
+  if (doc.type === 'class') {
+    const d = diffClass(before as ClassDoc | null, doc);
+    // The items' owners index the after document; the merged one has removed members among them.
+    const merged = d.doc.types as ClassDoc['types'];
+    const items = reply.status.items?.map((a) => {
+      if (a.owner.type === undefined || a.owner.member === undefined) return a;
+      const was = doc.types.find((x) => x.id === a.owner.type)?.members?.[a.owner.member];
+      const at = was ? merged.find((x) => x.id === a.owner.type)?.members?.indexOf(was) ?? -1 : -1;
+      return at < 0 ? a : { ...a, owner: { ...a.owner, member: at } };
+    });
+    return { reply: { ...reply, view: d.doc as ClassDoc, status: items ? { ...reply.status, items } : reply.status }, marks: { elements: {}, types: d.types as Record<string, Change | null>, members: d.members as Record<string, (Change | null)[]>, relations: d.relations as (Change | null)[] }, change: t.change, absent: null };
   }
   // Removed nodes and participants are drawn from their before documents.
   const have = new Set(reply.elements.map((e) => e.id));
@@ -169,6 +183,8 @@ function LoadedView({ target, read, check, reply, marks, change, selected, focus
     };
   }
 
+  const classType = !render && doc?.tier === 'schema' && doc.type === 'class' && selected ? (doc as ClassDoc).types.find((t) => t.id === selected) : undefined;
+
   const picture = (
     <div ref={stageRef} className={cn('atlas-view-stage relative', render ? 'h-full' : 'min-h-0 flex-1')} data-atlas-render={renderState} data-inspector-open={inspector ? '' : undefined}>
       {!doc ? (
@@ -182,6 +198,10 @@ function LoadedView({ target, read, check, reply, marks, change, selected, focus
         <Suspense fallback={<div className="atlas-stage flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Loading map…</div>}>
           <MapView {...props} />
         </Suspense>
+      ) : doc.tier === 'schema' && doc.type === 'class' ? (
+        <Suspense fallback={<div className="atlas-stage flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Loading classes…</div>}>
+          <ClassView {...props} />
+        </Suspense>
       ) : doc.tier === 'schema' && doc.type === 'flow' ? (
         <FlowView {...props} />
       ) : doc.tier === 'sketch' ? (
@@ -189,7 +209,8 @@ function LoadedView({ target, read, check, reply, marks, change, selected, focus
       ) : (
         <CanvasView {...props} target={target} transition={nav.route().transition} side={nav.route().side} />
       )}
-      {!render && doc && doc.tier !== 'canvas' && <DockedLegend tier={tier === 'map' || tier === 'flow' ? tier : null} transition={!!marks} />}
+      {!render && doc && doc.tier !== 'canvas' && <DockedLegend tier={tier === 'map' || tier === 'flow' || tier === 'class' ? tier : null} transition={!!marks} />}
+      {classType && <TypeInspector data={{ type: classType, doc: doc as ClassDoc, items: reply.status.items ?? [] }} onClose={() => select(undefined, nav)} />}
       {inspector && (
         <Inspector
           data={inspector}

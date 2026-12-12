@@ -77,7 +77,7 @@ export function initToolkit({ win = window, host = findHost(win), parentRoot = p
     if (link) host.open(link);
   };
 
-  const mark = (el: HTMLElement, status: Status | undefined, label: string) => {
+  const mark = (el: HTMLElement, status: Status | undefined, label: string, approximate = false) => {
     el.classList.add('atlas-link');
     if (status) el.setAttribute('data-atlas-status', status);
     else el.removeAttribute('data-atlas-status');
@@ -90,7 +90,8 @@ export function initToolkit({ win = window, host = findHost(win), parentRoot = p
       b.className = 'atlas-badge';
       b.setAttribute(BADGE, '');
       b.dataset.status = status;
-      b.textContent = STATUS_INFO[status].label;
+      b.textContent = approximate ? `≈ ${STATUS_INFO[status].label}` : STATUS_INFO[status].label;
+      if (approximate) b.title = 'approximate: matched by text, no parser for this language';
       el.appendChild(b);
     }
     if (!el.hasAttribute('data-atlas-bound')) {
@@ -108,7 +109,7 @@ export function initToolkit({ win = window, host = findHost(win), parentRoot = p
     }
     for (const el of win.document.querySelectorAll<HTMLElement>('[data-atlas-anchor]')) {
       const key = anchorKeyOf(el.getAttribute('data-atlas-anchor') ?? '');
-      mark(el, key ? api.anchors[key]?.status : undefined, '');
+      mark(el, key ? api.anchors[key]?.status : undefined, '', key ? api.anchors[key]?.approximate === true : false);
     }
   };
 

@@ -25,6 +25,7 @@ export function bindNodes(root: Element, deps: BindDeps): Map<string, number> {
     if (!mid || !m) continue;
     bound.set(mid, (bound.get(mid) ?? 0) + 1);
     let status: Status | undefined;
+    let approximate = false;
     let label: string;
     let activate: () => void;
     if (m.element) {
@@ -38,6 +39,7 @@ export function bindNodes(root: Element, deps: BindDeps): Map<string, number> {
     } else if (m.anchor) {
       const a = deps.ctx.anchors[formatAnchor(m.anchor)];
       status = a?.status;
+      approximate = a?.approximate === true;
       label = `${formatAnchor(m.anchor)}: open in the code editor`;
       activate = () => { if (a?.editorLink) deps.onAnchor(a.editorLink); };
     } else continue;
@@ -48,7 +50,7 @@ export function bindNodes(root: Element, deps: BindDeps): Map<string, number> {
     g.setAttribute('aria-label', label);
     g.addEventListener('click', (e) => { e.stopPropagation(); activate(); });
     g.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); activate(); } });
-    if (status && isStale(status)) badgeOnBox(g, status);
+    if (status && isStale(status)) badgeOnBox(g, status, false, approximate);
   }
   return bound;
 }

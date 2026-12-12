@@ -3,9 +3,11 @@ import { KIND_INFO, KIND_LIST } from '@/theme/kinds';
 import { CHANGE_INFO, CHANGES } from '@/theme/change';
 import { STATUS_INFO } from '@/theme/status';
 import type { ViewStatusName } from '@/lib/types';
+import { APPROXIMATE_TITLE, ApproximateMark } from './ApproximateMark';
 import { StatusBadge } from './StatusBadge';
+import { RELATION_INFO, RELATIONS } from '@/renderers/class/relations';
 
-const STALE_SHOWN: ViewStatusName[] = ['changed', 'missing', 'ambiguous'];
+const STALE_SHOWN: ViewStatusName[] = ['changed', 'missing', 'ambiguous', 'differs'];
 const CALM: ViewStatusName[] = ['unverified', 'planned', 'unreachable', 'unsupported', 'invalid'];
 const h = 'mb-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase';
 
@@ -18,8 +20,22 @@ function Arrow({ kind }: { kind: 'sync' | 'async' | 'reply' }) {
   );
 }
 
+/** A relation's line and end as the class view draws it (UML: hollow triangle for inheritance, diamonds for composition). */
+function RelationSwatch({ kind }: { kind: (typeof RELATIONS)[number] }) {
+  const { dashed, end } = RELATION_INFO[kind];
+  const flip = end === 'diamond' || end === 'diamond-hollow';
+  return (
+    <svg width="56" height="14" aria-hidden className="shrink-0 overflow-visible text-muted-foreground">
+      <line x1={flip ? 14 : 1} y1="7" x2={flip ? 54 : 44} y2="7" stroke="currentColor" strokeWidth="1.5" strokeDasharray={dashed ? '4 3' : undefined} />
+      {end === 'triangle' && <path d="M43 1.5 L54 7 L43 12.5 Z" fill="var(--card)" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />}
+      {end === 'open' && <path d="M45 2 L54 7 L45 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />}
+      {(end === 'diamond' || end === 'diamond-hollow') && <path d="M1 7 L7.5 2 L14 7 L7.5 12 Z" fill={end === 'diamond' ? 'currentColor' : 'var(--card)'} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />}
+    </svg>
+  );
+}
+
 /** `transition`: transition mode, which adds what its marks mean. */
-export function LegendContent({ tier, transition = false }: { tier?: 'map' | 'flow' | null; transition?: boolean }) {
+export function LegendContent({ tier, transition = false }: { tier?: 'map' | 'flow' | 'class' | null; transition?: boolean }) {
   return (
     <div className="space-y-4 text-xs">
       {transition && (
@@ -58,9 +74,20 @@ export function LegendContent({ tier, transition = false }: { tier?: 'map' | 'fl
           {CALM.map((s) => (
             <div key={s} className="contents"><dt><StatusBadge status={s} className="w-full justify-start" /></dt><dd className="text-muted-foreground">{STATUS_INFO[s].meaning}</dd></div>
           ))}
+          <div className="contents"><dt><span className="atlas-badge w-full justify-start"><ApproximateMark className="text-inherit" />approximate</span></dt><dd className="text-muted-foreground">{APPROXIMATE_TITLE.replace(/^approximate: /, 'Read ')}</dd></div>
         </dl>
       </section>
-      {tier !== 'map' && (
+      {tier === 'class' && (
+        <section>
+          <h3 className={h}>Relations</h3>
+          <ul className="space-y-1.5">
+            {RELATIONS.map((k) => (
+              <li key={k} className="flex items-center gap-2"><RelationSwatch kind={k} /><span className="text-muted-foreground">{RELATION_INFO[k].meaning}</span></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {tier !== 'map' && tier !== 'class' && (
         <section>
           <h3 className={h}>Flow steps</h3>
           <ul className="space-y-1.5">
@@ -70,7 +97,7 @@ export function LegendContent({ tier, transition = false }: { tier?: 'map' | 'fl
           </ul>
         </section>
       )}
-      {tier !== 'flow' && (
+      {tier !== 'flow' && tier !== 'class' && (
         <section>
           <h3 className={h}>Map groups</h3>
           <div className="grid grid-cols-2 gap-2">
