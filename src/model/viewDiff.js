@@ -163,13 +163,7 @@ export function diffFlow(before, after, elementChanges = {}) {
 }
 
 /** A sequence message's identity across a transition: `from|to|label`, as a flow step's. */
-export const messageKey = stepKey;
-
-/** The message of sequence view `before` (null: none) each message of `after` pairs with (after index → before message), as `diffSequence` pairs them. */
-export function pairSequence(before, after) {
-  const was = list(before?.messages);
-  return new Map(lcs(was.map(messageKey), list(after?.messages).map(messageKey)).map(([i, j]) => [j, was[i]]));
-}
+const messageKey = stepKey;
 
 const typeRefOf = (t) => (t && typeof t === 'object' ? JSON.stringify([t.view ?? null, t.type ?? null]) : null);
 

@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { callMatches, calleeNames, checkSequenceView } from '../src/anchors/sequenceCheck.js';
-import { pairSequence } from '../src/model/viewDiff.js';
+import { codeFacts } from '../src/anchors/facts.js';
+import { callMatches, calleeNames, checkSequenceView, messageKeys } from '../src/anchors/sequenceCheck.js';
 
 // Pure conformance rules of a sequence view over canned CodeFacts (docs/sequence-views.md → Items and statuses). Invariants, one
 // per test:
 // 9.  name-level matching (decision 5): a callee matches as written or by its last segment, the receiver is ignored, `new X` calls X;
-// 10. innermost-definition attribution does not hide a call made inside a definition nested in the caller;
+// 10. innermost-definition attribution does not hide a call made inside a local function or closure nested in the caller, and a
+//     type declared inside the caller (its methods, whatever sits in it) never lends the caller its calls;
 // 11. diverged = the caller resolves without the call: `differs`, the reason naming the symbol, the call and the calls found;
-// 12. only checkable messages get items (call + anchor, never a return), and a caller anchor that is gone speaks for itself;
+// 12. only checkable messages get items (call + anchor, never a return), and a caller anchor that is gone, invalid, unsupported or
+//     unreachable speaks for itself: no item, never ok or differs;
 // 13. unknown is never passed off as verified: text fallback, no symbol, a type, a field-like caller, unsupported/unreachable facts;
-// 14. the transition rule is per view: planned caller → planned; a differs message is planned unless the same view's base version
-//     has its paired message with the same caller and call; another view's base never counts;
+// 14. the transition rule is per view and by key: planned caller → planned; a differs message is planned only when the same
+//     view's base version has no message with its caller anchor and call (a label, endpoint or duplicate edit keeps the key, so a
+//     lost call still reads differs); another view's base never counts;
 // 15. each item's label is `From → To: call`, with the participant's name, else its id.
 
 const CALLER = { path: 'src/checkout.ts', symbol: 'Checkout.pay' };
@@ -22,12 +25,12 @@ const PARTS = [{ id: 'api', name: 'Checkout' }, { id: 'gw', type: { view: 'cls',
 const VIEW = (messages, id = 'seq') => ({ id, title: 'S', tier: 'schema', type: 'sequence', participants: PARTS, messages });
 const MSG = (call, extra = {}) => ({ from: 'api', to: 'gw', label: call, call, anchor: CALLER, ...extra });
 
-function run(view, facts, { state = 'resolved', planned = false, pairing = null } = {}) {
-  const keyOf = (a) => (a?.path ? `self\0${a.path}${a.symbol ? `#${a.symbol}` : ''}` : null);
+const keyOf = (a) => (a?.path ? `self\0${a.path}${a.symbol ? `#${a.symbol}` : ''}` : null);
+function run(view, facts, { state = 'resolved', planned = false, base, location } = {}) {
   return checkSequenceView(view, {
-    locationOf: () => ({ state, planned }),
+    locationOf: location ?? (() => ({ state, planned })),
     factsOf: (a) => (typeof facts === 'function' ? facts(a) : facts),
-    sourceOf: () => 'self', keyOf, pairing,
+    sourceOf: () => 'self', keyOf, baseCalls: base === undefined ? null : messageKeys(base, keyOf),
   });
 }
 const one = (calls, call, opts) => run(VIEW([MSG(call)]), FACTS([M('Checkout.pay', calls)]), opts)[0];
@@ -55,6 +58,23 @@ test('a call made inside a definition nested in the caller\'s line range counts 
   assert.equal(r[1].status, 'differs', 'a definition outside the caller does not lend it its calls');
 });
 
+test('a method of a type declared inside the caller is not the caller: TypeScript and Python local classes, a Java local class', async () => {
+  const cases = [
+    ['src/checkout.ts', 'export class Checkout {\n  pay(): void {\n    class Inner {\n      run() { this.charge(); }\n    }\n    const helper = () => { this.audit(); };\n    new Inner().run();\n  }\n}\n'],
+    ['src/checkout.py', 'class Checkout:\n    def pay(self):\n        class Inner:\n            def run(self):\n                self.charge()\n        def helper():\n            self.audit()\n        Inner().run()\n'],
+    ['src/Checkout.java', 'class Checkout {\n  void pay() {\n    class Inner {\n      void run() { charge(); }\n      Runnable r = () -> { charge(); };\n    }\n    new Inner().run();\n  }\n  void charge() {}\n}\n'],
+  ];
+  for (const [path, text] of cases) {
+    const facts = await codeFacts(text, path);
+    const caller = { path, symbol: 'Checkout.pay' };
+    const view = VIEW([MSG('charge', { anchor: caller }), MSG('run', { anchor: caller }), ...(path.endsWith('.java') ? [] : [MSG('audit', { anchor: caller })])]);
+    const r = run(view, facts);
+    assert.equal(r[0].status, 'differs', `${path}: charge is called only by Inner's method, never by pay`);
+    assert.equal(r[1].status, 'ok', `${path}: pay's own call to run counts`);
+    if (r[2]) assert.equal(r[2].status, 'ok', `${path}: a local function or closure still lends pay its calls`);
+  }
+});
+
 test('a caller that resolves without the call differs; the reason names the symbol, the call and the calls found', () => {
   const r = one([C('log', { receiver: 'audit' }), C('a.b.save'), C('log')], 'charge');
   assert.equal(r.status, 'differs');
@@ -72,6 +92,15 @@ test('no item without a call or an anchor, for a return, or when the caller anch
   assert.deepEqual(run(VIEW([MSG('charge')]), facts, { state: 'missing' }), []);
   assert.deepEqual(run(VIEW([MSG('charge')]), facts, { state: 'ambiguous' }), []);
   assert.deepEqual(run(VIEW([MSG('charge'), MSG('charge', { kind: 'async' })]), facts).map((i) => [i.owner, i.status]), [[{ view: 'seq', message: 0 }, 'ok'], [{ view: 'seq', message: 1 }, 'ok']]);
+});
+
+test('a caller location that is invalid (null), unsupported or unreachable yields no item, never ok or differs', () => {
+  const facts = FACTS([M('Checkout.pay', [C('charge')])]);
+  const view = VIEW([MSG('charge'), MSG('refund', { label: 'refund' })]);
+  assert.deepEqual(run(view, facts, { location: () => null }), []);
+  assert.deepEqual(run(view, facts, { state: 'unsupported' }), []);
+  assert.deepEqual(run(view, facts, { state: 'unreachable' }), []);
+  assert.deepEqual(run(view, facts, { state: 'unreachable', base: VIEW([]) }), [], 'nor planned in a transition');
 });
 
 test('unknown is unsupported: text fallback (approximate), no symbol, a type, a field-like caller; unsupported and unreachable facts pass through', () => {
@@ -93,33 +122,43 @@ test('unknown is unsupported: text fallback (approximate), no symbol, a type, a 
   assert.deepEqual(['status', 'reason'].map((k) => run(VIEW([MSG('charge')]), { unreachable: 'cc is down' })[0][k]), ['unreachable', 'cc is down']);
 });
 
-test('in a transition: a planned caller is planned; a differs message is planned unless its paired base message has the same caller and call, per view', () => {
+test('in a transition: a planned caller is planned; a differs message is planned only when the same view\'s base has no message with its caller and call', () => {
   const facts = FACTS([M('Checkout.pay', [C('log')])]);
   const planned = run(VIEW([MSG('charge')]), facts, { planned: true })[0];
   assert.deepEqual([planned.status, planned.reason], ['planned', 'caller Checkout.pay is not built yet']);
 
   const after = VIEW([MSG('charge'), MSG('refund', { label: 'refund' })]);
   // The base claimed charge from this caller: it was built, and is no longer → diverged.
-  const same = run(after, facts, { pairing: pairSequence(VIEW([MSG('charge')]), after) });
+  const same = run(after, facts, { base: VIEW([MSG('charge')]) });
   assert.deepEqual(same.map((i) => i.status), ['differs', 'planned']);
   assert.equal(same[1].reason, 'not built yet');
-  // The pair's call changed in the transition: not built yet.
-  const changed = run(after, facts, { pairing: pairSequence(VIEW([MSG('settle', { label: 'charge' })]), after) });
-  assert.deepEqual(changed.map((i) => i.status), ['planned', 'planned']);
-  // The pair's caller changed: not built yet.
-  const moved = run(after, facts, { pairing: pairSequence(VIEW([MSG('charge', { anchor: { path: 'src/old.ts', symbol: 'Old.pay' } })]), after) });
-  assert.equal(moved[0].status, 'planned');
+  // The call changed in the transition: not built yet.
+  assert.deepEqual(run(after, facts, { base: VIEW([MSG('settle', { label: 'charge' })]) }).map((i) => i.status), ['planned', 'planned']);
+  // The caller changed: not built yet.
+  assert.equal(run(after, facts, { base: VIEW([MSG('charge', { anchor: { path: 'src/old.ts', symbol: 'Old.pay' } })]) })[0].status, 'planned');
   // A base that lacks the view: every message is new.
-  assert.deepEqual(run(after, facts, { pairing: pairSequence(null, after) }).map((i) => i.status), ['planned', 'planned']);
+  assert.deepEqual(run(after, facts, { base: null }).map((i) => i.status), ['planned', 'planned']);
   // Built in the code: ok whatever the base.
-  assert.equal(run(after, FACTS([M('Checkout.pay', [C('charge')])]), { pairing: pairSequence(null, after) })[0].status, 'ok');
+  assert.equal(run(after, FACTS([M('Checkout.pay', [C('charge')])]), { base: null })[0].status, 'ok');
+  // A base return carrying a call claims nothing.
+  assert.equal(run(after, facts, { base: VIEW([MSG('charge', { kind: 'return' })]) })[0].status, 'planned');
 
   // Two views: A's base claims charge from this caller and the code lacks it; the transition adds the same message to B.
   const viewA = VIEW([MSG('charge')], 'a');
   const baseB = VIEW([MSG('log', { label: 'log' })], 'b');
   const viewB = VIEW([MSG('log', { label: 'log' }), MSG('charge')], 'b');
-  assert.equal(run(viewA, facts, { pairing: pairSequence(viewA, viewA) })[0].status, 'differs');
-  assert.deepEqual(run(viewB, facts, { pairing: pairSequence(baseB, viewB) }).map((i) => i.status), ['ok', 'planned']);
+  assert.equal(run(viewA, facts, { base: viewA })[0].status, 'differs');
+  assert.deepEqual(run(viewB, facts, { base: baseB }).map((i) => i.status), ['ok', 'planned']);
+});
+
+test('in a transition, a message whose label, endpoints or duplicate count changed keeps its key: a lost call reads differs', () => {
+  const facts = FACTS([M('Checkout.pay', [C('log')])]);
+  const base = VIEW([MSG('charge')]);
+  const status = (after) => run(after, facts, { base }).map((i) => i.status);
+  assert.deepEqual(status(VIEW([MSG('charge', { label: 'charge the card' })])), ['differs'], 'a label-only edit');
+  assert.deepEqual(status(VIEW([MSG('charge', { from: 'gw', to: 'api' })])), ['differs'], 'a from/to edit');
+  assert.deepEqual(status(VIEW([MSG('charge'), MSG('charge')])), ['differs', 'differs'], 'the message duplicated');
+  assert.deepEqual(status(VIEW([MSG('charge', { label: 'first' }), MSG('charge', { label: 'second' })])), ['differs', 'differs'], 'two messages with one key, each relabelled');
 });
 
 test('each item\'s label is From → To: call, with the participant\'s name or else its id', () => {

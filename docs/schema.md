@@ -203,7 +203,6 @@ What a transition does to a schema view, as the viewer draws it (`src/model/view
   - Messages merge as `diffFlow`'s steps (`mergeOrdered`, a longest common subsequence on `from|to|label`); a matched message whose `kind`, `call`, `note` or anchor differs is `changed`. `afterIndex` maps each merged message to its after index (null for a removed one).
   - Participants pair by `id`; one is `changed` when its `name`, `element` or `type` differs, or `elementChanges` marks its element. Removed ones keep their before place.
   - `doc.fragments` are after's, remapped onto the merged messages (`remapFragments`).
-- **`pairSequence(before, after)`** → `Map(afterIndex → before message)`: the same pairing, for the transition's per-view planned rule ([sequence-views.md → In a transition](sequence-views.md#in-a-transition)); `before` may be null (nothing pairs).
 - Either side may be null: a view the transition adds or removes reads all `added` or all `removed`.
 
 ## Problems

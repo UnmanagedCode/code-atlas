@@ -8,9 +8,13 @@ import { validate } from './_jsonSchemaSubset.js';
 
 // Sequence views in a transition (docs/sequence-views.md → In a transition). Invariants, one per test:
 // 23. a message whose call is not built reads pending until built; apply is refused TRANSITION_UNBUILT with details.items, then lands;
-// 24. the base comparison is per view: a message changed to a new call is pending; one whose paired base message had the same caller
-//     and call, with the code lacking it, is diverged; a caller method new in the transition makes anchor and item pending; the same
-//     message added to a second view reads pending there while its first view, whose base claimed it, reads diverged;
+// 24. the base comparison is per view: a message changed to a new call is pending; one whose caller and call the same view's base
+//     already had, with the code lacking it, is diverged; a caller method new in the transition makes anchor and item pending; the
+//     same message added to a second view reads pending there while its first view, whose base claimed it, reads diverged;
+// 24b. the base comparison is by caller and call, not by pairing: a label-only edit, a from/to edit and a duplicated message keep the
+//     key, so a call the code lost reads diverged (never pending, which would let a real divergence pass as not built yet);
+// 24c. a type participant's anchor is a use of the transition's sequence view: it is in conformance, and one the base names that the
+//     code lacks reads missing, diverged (not pending);
 // 25. conformance counts sum anchors and items (protocol counts), and check {draft} replays a block putting a sequence view.
 
 const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'conductor.plugin.json'), 'utf8'));
@@ -89,6 +93,37 @@ test('per view: a changed call is pending, a base-claimed call the code lacks is
   c = await conf(call);
   assert.deepEqual([itemOf(c, 'seq', 0).status, itemOf(c, 'seq', 0).verdict], ['differs', 'diverged'], 'the base claimed it in this view: built, then lost');
   assert.deepEqual([itemOf(c, 'seq2', 0).status, itemOf(c, 'seq2', 0).verdict], ['planned', 'pending'], 'another view\'s base never counts');
+});
+
+test('a label-only edit, a from/to edit and a duplicated message keep their caller and call: once the code loses the call, each is diverged', async (t) => {
+  const { repo, call } = await setup(t);
+  await call('put_view', { view: withView((x) => {
+    x.messages[0].label = 'charge the card';
+    x.messages[1].to = 'gw';
+    x.messages.push({ ...x.messages[0], label: 'charge again' });
+  }), ...T });
+  edit(repo, 'src/checkout.ts', (s) => s.replace('const r = this.gw.Charge(order);', 'const r = order;').replace('this.audit(r);', ''));
+  const c = await conf(call);
+  assert.deepEqual([0, 1, 2].map((i) => [itemOf(c, 'seq', i).status, itemOf(c, 'seq', i).verdict]), [['differs', 'diverged'], ['differs', 'diverged'], ['differs', 'diverged']]);
+  assert.match(itemOf(c, 'seq', 0).reason, /does not call Charge/);
+});
+
+test('a type participant in a transition: its anchor is in conformance, and a base-named type anchor the code lacks is missing, diverged', async (t) => {
+  const { call } = await setup(t);
+  const cls = { id: 'cls', title: 'Classes', tier: 'schema', type: 'class', types: [
+    { id: 'checkout', name: 'Checkout', kind: 'class', anchor: { path: 'src/checkout.ts', symbol: 'Checkout' } },
+    { id: 'ghost', name: 'Ghost', kind: 'class', anchor: { path: 'src/checkout.ts', symbol: 'Ghost' } },
+  ] };
+  await call('put_view', { view: cls });
+  await call('put_view', { view: withView((x) => {
+    x.participants = [{ id: 'co', type: { view: 'cls', type: 'checkout' } }, { id: 'gw', name: 'Gateway', type: { view: 'cls', type: 'ghost' } }];
+  }), ...T });
+  const c = await conf(call);
+  const part = (id) => c.anchors.find((a) => a.owner.view === 'seq' && a.owner.participant === id);
+  assert.deepEqual([part('co').status, part('co').verdict], ['ok', 'resolved']);
+  assert.deepEqual([part('gw').status, part('gw').verdict], ['missing', 'diverged']);
+  const view = await call('get_view', { view: 'seq', ...T });
+  assert.equal(view.status.anchors.find((a) => a.owner.participant === 'gw').status, 'missing');
 });
 
 test('conformance counts are anchors plus items; check {draft} replays a block putting a sequence view and writes nothing', async (t) => {

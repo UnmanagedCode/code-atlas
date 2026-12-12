@@ -1,8 +1,8 @@
 // The one implementation of every atlas operation: the MCP tools and the viewer's REST routes both call it.
 import { STAMP_CAUSE, UNSTAMPABLE, useStatus, worst } from './anchors/drift.js';
 import { checkClassView } from './anchors/classCheck.js';
-import { checkSequenceView } from './anchors/sequenceCheck.js';
-import { pairClass, pairSequence } from './model/viewDiff.js';
+import { checkSequenceView, messageKeys } from './anchors/sequenceCheck.js';
+import { pairClass } from './model/viewDiff.js';
 import { describeChanges } from './anchors/change.js';
 import { codeFacts } from './anchors/facts.js';
 import { draftClassView as draft } from './classDraft.js';
@@ -464,9 +464,10 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const baseDoc = was?.tier === doc.tier && was?.type === doc.type ? was : null;
       const wanted = [];
       let pairing = null;
+      let baseCalls = null;
       if (doc.type === 'sequence') {
         for (const m of Array.isArray(doc.messages) ? doc.messages : []) if (typeof m?.call === 'string' && valid(m.anchor)) wanted.push(m.anchor);
-        pairing = ctx.base ? pairSequence(baseDoc, doc) : null;
+        baseCalls = ctx.base ? messageKeys(baseDoc, keyOfAnchor) : null;
       } else {
         for (const t of Array.isArray(doc.types) ? doc.types : []) {
           if (valid(t?.anchor)) wanted.push(t.anchor);
@@ -483,8 +484,8 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
         const loc = resolved.get(key);
         return loc ? { state: loc.state, planned: isPlanned(loc, key), reason: loc.reason } : null;
       };
-      const deps = { locationOf, factsOf: (a) => (valid(a) ? factsOf(a) : null), sourceOf: (a) => sourceOf(info, a), keyOf: keyOfAnchor, pairing };
-      const results = doc.type === 'sequence' ? checkSequenceView(doc, deps) : checkClassView(doc, { ...deps, linesOf });
+      const deps = { locationOf, factsOf: (a) => (valid(a) ? factsOf(a) : null), sourceOf: (a) => sourceOf(info, a), keyOf: keyOfAnchor };
+      const results = doc.type === 'sequence' ? checkSequenceView(doc, { ...deps, baseCalls }) : checkClassView(doc, { ...deps, linesOf, pairing });
       return results.map((r) => {
         const has = r.line !== null;
         return {

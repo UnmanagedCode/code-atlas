@@ -5,9 +5,9 @@ import { formatAnchor } from '../model/anchorString.js';
 /**
  * @typedef {import('./classCheck.js').ClassLocation} SequenceLocation
  * @typedef {import('./classCheck.js').ItemResult} ItemResult
- * @typedef {{locationOf: (a: any) => SequenceLocation | null, factsOf: (a: any) => any | null, sourceOf: (a: any) => string | undefined, keyOf: (a: any) => string | null, pairing?: Map<number, any> | null}} SequenceDeps
- * `pairing` is set only in a transition's after picture: message index → the message of the same view's base version it pairs with
- * (viewDiff.js pairSequence); a message with no entry pairs with none, as does every message of a view the base lacks.
+ * @typedef {{locationOf: (a: any) => SequenceLocation | null, factsOf: (a: any) => any | null, sourceOf: (a: any) => string | undefined, keyOf: (a: any) => string | null, baseCalls?: Set<string> | null}} SequenceDeps
+ * `baseCalls` is set only in a transition's after picture: the message keys of the same view's base version (`messageKeys`), empty
+ * when the base lacks the view.
  */
 
 const FIELDISH = new Set(['field', 'property', 'constant', 'event']);
@@ -32,21 +32,30 @@ function messageKeyOf(m, keyOf) {
 }
 
 /**
- * Whether message `m` (index `i`) is new in the transition: it pairs with no message of the same view's base version, or with one
- * whose caller or call differs. A message that base version already claimed stays as it reads.
+ * The keys (`<caller anchor key>\0<call>`) of the checkable messages of sequence view `view`, or an empty set for none: what a
+ * transition judges the same view's messages against. A label or endpoint edit keeps a message's key; a caller or call change does not.
  */
-const isNewToBase = (m, i, pairing, keyOf) => !pairing.has(i) || messageKeyOf(pairing.get(i), keyOf) !== messageKeyOf(m, keyOf);
+export function messageKeys(view, keyOf) {
+  const keys = new Set();
+  for (const m of Array.isArray(view?.messages) ? view.messages : []) {
+    if (m?.kind === 'return') continue;
+    const k = messageKeyOf(m, keyOf);
+    if (k) keys.add(k);
+  }
+  return keys;
+}
 
 /**
  * The items of sequence view `view` and what the code says of each: one per message with a `call` and a caller `anchor` (never a
  * return). A message whose caller anchor reads missing, ambiguous, unsupported or unreachable has none (the anchor already says so).
- * The calls searched are the caller definition's own and those of every definition of the same file nested in its line range.
+ * The calls searched are the caller definition's own and those of every local function or closure of the same file nested in its
+ * line range; a type declared inside the caller, and everything inside that type, is not the caller's.
  * @param {any} view
  * @param {SequenceDeps} deps
  * @returns {ItemResult[]}
  */
 export function checkSequenceView(view, deps) {
-  const { locationOf, factsOf, sourceOf, keyOf, pairing = null } = deps;
+  const { locationOf, factsOf, sourceOf, keyOf, baseCalls = null } = deps;
   const parts = new Map((Array.isArray(view.participants) ? view.participants : []).map((p) => [p?.id, p]));
   const nameOf = (id) => (typeof parts.get(id)?.name === 'string' ? parts.get(id).name : id);
   const out = [];
@@ -75,13 +84,19 @@ export function checkSequenceView(view, deps) {
     const callers = named.filter((d) => !FIELDISH.has(d.kind));
     if (!callers.length) { add('unsupported', 'calls are not collected in a field, property, constant or event'); return; }
     if (callers.every((d) => d.calls === null)) { add('unsupported', 'calls are not known for this language'); return; }
-    // Calls inside a nested definition (a local function, a named closure) belong to it, not to the method around it.
-    const nested = (c) => defs.filter((d) => !callers.includes(d) && d.line >= c.line && d.endLine <= c.endLine);
+    // Calls inside a nested definition (a local function, a named closure) belong to it, not to the method around it. A type declared
+    // inside the caller (a local or nested class) is not run by it: its members and whatever sits inside it are left out.
+    const inside = (d, c) => d.line >= c.line && d.endLine <= c.endLine;
+    const nested = (c) => {
+      const localTypes = facts.types.filter((t) => inside(t, c) && !(t.members ?? []).includes(c));
+      return defs.filter((d) => !callers.includes(d) && inside(d, c) && !localTypes.some((t) => inside(d, t)));
+    };
     const calls = callers.flatMap((c) => [...(c.calls ?? []), ...nested(c).flatMap((d) => d.calls ?? [])]);
     const hit = calls.find((c) => callMatches(c, m.call));
     if (hit) { add('ok', null, { line: hit.line, endLine: hit.line }); return; }
     const where = { line: callers[0].line, endLine: callers[0].endLine };
-    if (pairing && isNewToBase(m, i, pairing, keyOf)) { add('planned', 'not built yet', where); return; }
+    // In a transition, a call the same view's base never claimed from this caller is not built yet; one it claimed has diverged.
+    if (baseCalls && !baseCalls.has(messageKeyOf(m, keyOf))) { add('planned', 'not built yet', where); return; }
     const names = [...new Set(calls.map((c) => calleeNames(c.callee).pop()))];
     const listed = names.length ? `it calls ${names.slice(0, CALLS_LISTED).join(', ')}${names.length > CALLS_LISTED ? '…' : ''}` : 'it makes no call';
     add('differs', `${a.symbol} does not call ${m.call} (${listed})`, where);

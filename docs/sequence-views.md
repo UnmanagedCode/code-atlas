@@ -2,7 +2,7 @@
 
 A schema-tier view of `type: "sequence"`: calls between code-level participants, in order, checked against the code by name. Participants and messages are **view-local**; a participant may stand for an element, a type of a class view, or an actor.
 
-Single sources: `MESSAGE_KINDS` and `isCallName` in `src/model/schema.js`, shape checks in `src/model/validate.js` (`checkSequence`, `checkTypeRef`), conformance in `src/anchors/sequenceCheck.js` (`checkSequenceView`, `callMatches`, `calleeNames`), participant anchor uses in `src/model/refs.js` (`participantAnchors`), the diff and message pairing in `src/model/viewDiff.js` (`diffSequence`, `pairSequence`), fragments in `src/model/fragments.js` (`analyzeFragments`).
+Single sources: `MESSAGE_KINDS` and `isCallName` in `src/model/schema.js`, shape checks in `src/model/validate.js` (`checkSequence`, `checkTypeRef`), conformance in `src/anchors/sequenceCheck.js` (`checkSequenceView`, `callMatches`, `calleeNames`, `messageKeys`), participant anchor uses in `src/model/refs.js` (`participantAnchors`), the diff in `src/model/viewDiff.js` (`diffSequence`), fragments in `src/model/fragments.js` (`analyzeFragments`).
 
 ## When to use which
 
@@ -79,7 +79,8 @@ Calls are matched **by name, not type-resolved** (`callMatches`):
 - A call fact matches when its callee as written equals `call`, or its last segment does. The callee is whitespace-collapsed with a leading `\` dropped; segments split on `.`, `::`, `->` and `\`.
 - The receiver is ignored: a call to any member of that name verifies, whatever its type.
 - `new X(…)` counts as a call to `X`.
-- The calls searched are the caller definition's own plus those of every definition nested in its line range (local functions and closures, which take their calls away from the enclosing method in code facts).
+- The calls searched are the caller definition's own plus those of the local functions and closures nested in its line range, which take their calls away from the enclosing method in code facts. A type declared inside the caller (a local class) is not the caller's: its members, and anything nested in them, are not searched.
+- A Java anonymous class body gets no definition in code facts, so its calls count as the enclosing method's.
 - Not checked: that `call` is a member of the `to` participant's type, or that the caller belongs to the `from` participant.
 
 ### In a transition
@@ -87,7 +88,8 @@ Calls are matched **by name, not type-resolved** (`callMatches`):
 Evaluated in the transition's after picture against the code; each sequence view is compared with **its own base version** (`ctx.base.views`, kept only when it is the same tier and type):
 
 - A message whose caller anchor is planned reads `planned`: "caller … is not built yet".
-- A message that would read `differs` reads `planned` ("not built yet") when it has no paired base message, or its paired base message has another caller anchor or `call`. Messages pair by `pairSequence` (longest common subsequence on `from|to|label`); a view the base lacks pairs nothing, so every message is new.
+- A message that would read `differs` reads `planned` ("not built yet") when the same view's base has no message keyed `<caller anchor key>\0<call>` (`messageKeys`, return messages excluded); a view the base lacks has no keys, so every message is new.
+- Editing a message's `label`, `from`, `to` or duplicating it keeps its key: once the code loses the call, it reads `differs`. A new caller anchor or `call` is a new key.
 - Otherwise it stays `differs` (verdict `diverged`). A removed message is not checked.
 - The same message added to another view does not inherit that view's base: it is new in its own view.
 - `check` conformance includes sequence items with class items; `apply_transition` is refused `TRANSITION_UNBUILT` while one is not `resolved`.

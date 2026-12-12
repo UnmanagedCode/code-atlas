@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CHANGE_KINDS as SCHEMA_KINDS } from '../src/model/schema.js';
-import { CHANGE_KINDS, diffClass, diffFlow, diffMap, diffSequence, pairClass, pairSequence } from '../src/model/viewDiff.js';
+import { CHANGE_KINDS, diffClass, diffFlow, diffMap, diffSequence, pairClass } from '../src/model/viewDiff.js';
 
 const MAP = {
   id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['a', 'b', 'c'],
@@ -260,9 +260,4 @@ test('diffSequence: LCS merge, changes by kind, call, note or anchor, participan
   const removed = diffSequence(SEQ, null, {});
   assert.ok(removed.messages.every((c) => c === 'removed') && values(removed.participants).every((c) => c === 'removed'));
   assert.deepEqual(removed.afterIndex, [null, null, null, null]);
-
-  // pairSequence pairs as the diff does: each after message with its before message.
-  const pairs = pairSequence(SEQ, after);
-  assert.deepEqual([...pairs].map(([j, m]) => [j, m.label]), [[0, 'pay'], [2, 'done']]);
-  assert.equal(pairSequence(null, SEQ).size, 0);
 });
