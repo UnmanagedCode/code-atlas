@@ -15,6 +15,7 @@ export const SHOP: AtlasReply = {
   elements: [{ id: 'api', kind: 'service', name: 'Order API' }, { id: 'db', kind: 'store', name: 'Orders DB' }],
   views: [{ id: 'map', title: 'System map', tier: 'schema', type: 'map' }, { id: 'flow', title: 'Checkout', tier: 'schema', type: 'flow' }],
   problems: [{ severity: 'warning', code: 'FILE_UNEXPECTED', file: 'views/old.mmd', path: '$', message: 'ignored' }],
+  transitions: [],
 };
 
 /** An anchor whose code changed since the stamp: it resolves (so it has an editor link) and carries the size of the change. */
@@ -60,7 +61,7 @@ export const SHOP_CANVAS_VIEW: ViewReply = {
   status: { id: 'board', status: 'ok', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], anchors: [], problems: [] },
 };
 
-export const BILLING: AtlasReply = { atlas: info('billing', 'absent'), elements: [], views: [], problems: [] };
+export const BILLING: AtlasReply = { atlas: info('billing', 'absent'), elements: [], views: [], problems: [], transitions: [] };
 
 /** The shop's `map` view: api → db, plus an unconnected queue. */
 export const SHOP_MAP_VIEW: ViewReply = {

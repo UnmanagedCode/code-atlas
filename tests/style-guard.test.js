@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { VIEW_STATUSES } from '../src/anchors/drift.js';
-import { KINDS } from '../src/model/schema.js';
+import { CHANGE_KINDS, KINDS } from '../src/model/schema.js';
 
 // The viewer's palette derives from cc's theme tokens only, and its fallback copy of them is complete (docs/canvas.md →
 // CSS vocabulary). Set CC_CHECKOUT to a code-conductor checkout to also check the fallback against cc's own file.
@@ -54,6 +54,15 @@ test('every kind and status has its token and its rule', () => {
   for (const s of VIEW_STATUSES) {
     assert.match(css, new RegExp(`--atlas-status-${s}:`), `--atlas-status-${s}`);
     assert.match(css, new RegExp(`\\[data-status='${s}'\\]`), `badge rule for ${s}`);
+  }
+});
+
+// Invariant: every change a transition marks has its token and its rule, so a mark never renders unstyled.
+test('every change kind has its token and its rule', () => {
+  const css = read('theme/atlas.css');
+  for (const c of CHANGE_KINDS) {
+    assert.match(css, new RegExp(`--atlas-change-${c}:`), `--atlas-change-${c}`);
+    assert.match(css, new RegExp(`\\[data-change='${c}'\\]`), `[data-change='${c}']`);
   }
 });
 

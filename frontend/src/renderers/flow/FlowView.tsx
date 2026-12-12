@@ -1,6 +1,7 @@
 // Flow views: a sequence diagram (lifelines and numbered arrows) or swimlanes (one lane per participant, one card per
 // step). Lines are SVG; nodes, labels and links are HTML in the shared look.
 import { useEffect, useMemo, useState } from 'react';
+import { ChangeTag } from '@/components/ChangeChip';
 import { NodeBox } from '@/components/NodeBox';
 import { ZoomStage } from '@/components/ZoomStage';
 import { loadFonts, textMeasurer } from '@/lib/measureText';
@@ -103,8 +104,13 @@ function StepLabel({ step, anchor }: { step: Step; anchor: AnchorStatus | null }
   );
 }
 
-function useStepAnchors(doc: FlowDoc, anchors: AnchorStatus[]) {
-  return useMemo(() => (Array.isArray(doc.steps) ? doc.steps : []).map((s, i) => (s?.anchor ? anchors.find((a) => a.owner.step === i) ?? anchors.find((a) => a.ref === formatAnchor(s.anchor!)) ?? null : null)), [doc, anchors]);
+/** Each step's anchor status. `afterIndex` (transition mode) maps a merged step to the after step the statuses name; a removed step has none. */
+function useStepAnchors(doc: FlowDoc, anchors: AnchorStatus[], afterIndex: (number | null)[] | undefined) {
+  return useMemo(() => (Array.isArray(doc.steps) ? doc.steps : []).map((s, i) => {
+    const at = afterIndex ? afterIndex[i] : i;
+    if (!s?.anchor || at === null || at === undefined) return null;
+    return anchors.find((a) => a.owner.step === at) ?? anchors.find((a) => a.ref === formatAnchor(s.anchor!)) ?? null;
+  }), [doc, anchors, afterIndex]);
 }
 
 /** The width of step-label text in the font labels render with, once the page's fonts (cc's Geist) have loaded; undefined until then. */
@@ -127,7 +133,7 @@ export function FlowView(props: RendererProps) {
   // Drawn once the label font has loaded and the layout was measured in it.
   useReportRender(props.onRenderState, measure ? 'ready' : 'pending');
   const layout = useMemo(() => layoutFlow(doc, measure), [doc, measure]);
-  const stepAnchors = useStepAnchors(doc, props.reply.status.anchors);
+  const stepAnchors = useStepAnchors(doc, props.reply.status.anchors, props.marks?.afterIndex);
   return (
     <ZoomStage width={layout.width} height={layout.height} label={`${doc.title}: flow`} controls={props.chrome}>
       {layout.style === 'sequence' ? <Sequence layout={layout} stepAnchors={stepAnchors} {...props} /> : <Swimlanes layout={layout} stepAnchors={stepAnchors} {...props} />}
@@ -138,7 +144,7 @@ export function FlowView(props: RendererProps) {
 function Header({ ref_, x, y, props }: { ref_: string; x: number; y: number; props: RendererProps }) {
   return (
     <div className="absolute flex justify-center" style={{ left: x - SEQ.COL / 2 + 8, top: y, width: SEQ.COL - 16 }}>
-      <NodeBox ref_={ref_} info={props.ctx.elements[ref_]} doc={props.docs.get(ref_)} size="sm" selected={props.selected === ref_} drillTitle={props.drillTitle(ref_)} onActivate={props.onActivate} className="max-w-full" />
+      <NodeBox ref_={ref_} info={props.ctx.elements[ref_]} doc={props.docs.get(ref_)} size="sm" selected={props.selected === ref_} drillTitle={props.drillTitle(ref_)} onActivate={props.onActivate} className="max-w-full" change={props.marks?.elements[ref_]} />
     </div>
   );
 }
@@ -151,12 +157,12 @@ function Sequence({ layout, stepAnchors, ...props }: { layout: SequenceLayout; s
         <Markers />
         <FragmentFrames boxes={layout.fragments} dividers={(f) => (f as SeqFragment).elses.map((e) => ({ at: e.at, x1: f.x, x2: f.x + f.w, y1: e.y, y2: e.y }))} />
         {layout.columns.map((c) => (
-          <line key={c.ref} x1={c.x} x2={c.x} y1={layout.lifeTop} y2={footers ? layout.lifeBottom + SEQ.FOOT_GAP : layout.lifeBottom} style={{ stroke: LIFE }} strokeWidth="1.25" strokeDasharray="4 4" />
+          <line key={c.ref} data-change={props.marks?.elements[c.ref] ?? undefined} x1={c.x} x2={c.x} y1={layout.lifeTop} y2={footers ? layout.lifeBottom + SEQ.FOOT_GAP : layout.lifeBottom} style={{ stroke: LIFE }} strokeWidth="1.25" strokeDasharray="4 4" />
         ))}
         {layout.steps.map((s) => {
           const dir = s.x2 >= s.x1 ? 1 : -1;
           return (
-            <g key={s.index}>
+            <g key={s.index} className="atlas-flow-arrow" data-change={props.marks?.steps?.[s.index] ?? undefined}>
               {s.self ? (
                 <path d={`M${s.x1 + 9} ${s.y} H${s.x1 + SEQ.SELF_W} V${s.y + s.selfH} H${s.x1 + 3}`} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeDasharray={dash(s.step)} markerEnd={marker(s.step)} strokeLinejoin="round" />
               ) : (
@@ -175,10 +181,11 @@ function Sequence({ layout, stepAnchors, ...props }: { layout: SequenceLayout; s
         <div
           key={s.index}
           data-step={s.index}
+          data-change={props.marks?.steps?.[s.index] ?? undefined}
           className="atlas-flow-label whitespace-normal [overflow-wrap:anywhere]"
           style={s.self ? { left: s.labelX, top: s.labelY, transform: 'translate(0, -50%)', textAlign: 'left', width: s.labelW, maxWidth: s.labelW } : { left: s.labelX, top: s.labelY, width: s.labelW, maxWidth: s.labelW }}
         >
-          <span className="block"><StepLabel step={s.step} anchor={stepAnchors[s.index]} /></span>
+          <span className="block">{props.marks?.steps?.[s.index] && <ChangeTag change={props.marks.steps[s.index]!} className="mr-1" />}<StepLabel step={s.step} anchor={stepAnchors[s.index]} /></span>
           {str(s.step.note) && <span className="atlas-flow-note">{str(s.step.note)}</span>}
         </div>
       ))}
@@ -192,9 +199,9 @@ function Swimlanes({ layout, stepAnchors, ...props }: { layout: SwimlaneLayout; 
     <>
       <div className="absolute right-0 bottom-0 left-0 rounded-xl border bg-card/30 shadow-xs" style={{ top: layout.lanesTop }} />
       {layout.lanes.map((l, i) => (
-        <div key={l.ref} className={`absolute right-0 left-0 ${i ? 'border-t border-dashed' : ''} ${i === 0 ? 'rounded-t-xl' : ''} ${i === layout.lanes.length - 1 ? 'rounded-b-xl' : ''}`} style={{ top: l.y, height: l.h, background: i % 2 === 0 ? 'color-mix(in oklab, var(--muted) 55%, transparent)' : 'transparent', borderColor: LIFE }}>
+        <div key={l.ref} data-change={props.marks?.elements[l.ref] ?? undefined} className={`atlas-flow-lane absolute right-0 left-0 ${i ? 'border-t border-dashed' : ''} ${i === 0 ? 'rounded-t-xl' : ''} ${i === layout.lanes.length - 1 ? 'rounded-b-xl' : ''}`} style={{ top: l.y, height: l.h, background: i % 2 === 0 ? 'color-mix(in oklab, var(--muted) 55%, transparent)' : 'transparent', borderColor: LIFE }}>
           <div className="absolute top-0 bottom-0 left-0 flex items-center border-r border-dashed px-3" style={{ width: LANE.LABEL_W, borderColor: LIFE }}>
-            <NodeBox ref_={l.ref} info={props.ctx.elements[l.ref]} doc={props.docs.get(l.ref)} size="sm" selected={props.selected === l.ref} drillTitle={props.drillTitle(l.ref)} onActivate={props.onActivate} className="max-w-full" />
+            <NodeBox ref_={l.ref} info={props.ctx.elements[l.ref]} doc={props.docs.get(l.ref)} size="sm" selected={props.selected === l.ref} drillTitle={props.drillTitle(l.ref)} onActivate={props.onActivate} className="max-w-full" change={props.marks?.elements[l.ref]} />
           </div>
         </div>
       ))}
@@ -202,17 +209,17 @@ function Swimlanes({ layout, stepAnchors, ...props }: { layout: SwimlaneLayout; 
         <Markers />
         <FragmentFrames boxes={layout.fragments} dividers={(f) => (f as LaneFragment).elses.map((e) => ({ at: e.at, x1: e.x, x2: e.x, y1: f.y, y2: f.y + f.h }))} />
         {layout.connectors.map((c) => (
-          <polyline key={c.from} points={c.points.map((p) => p.join(',')).join(' ')} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeLinejoin="round" markerEnd="url(#atlas-arrow-filled)" />
+          <polyline key={c.from} data-change={(props.marks?.steps?.[c.to] === 'removed' || props.marks?.steps?.[c.from] === 'removed' ? 'removed' : props.marks?.steps?.[c.to] === 'added' ? 'added' : undefined)} points={c.points.map((p) => p.join(',')).join(' ')} fill="none" style={{ stroke: LINE }} strokeWidth="1.5" strokeLinejoin="round" markerEnd="url(#atlas-arrow-filled)" />
         ))}
       </svg>
       {layout.cards.map((c) => {
         const kind = props.docs.get(c.step.from)?.kind;
         const self = c.step.from === c.step.to;
         return (
-          <div key={c.index} data-step={c.index} className="atlas-flow-card" data-step-kind={c.step.kind ?? 'sync'} title={str(c.step.note) || undefined} style={{ left: c.x, top: c.y, width: c.w, height: c.h, ['--atlas-kind' as string]: kind ? `var(--atlas-kind-${kind})` : undefined }}>
+          <div key={c.index} data-step={c.index} data-change={props.marks?.steps?.[c.index] ?? undefined} className="atlas-flow-card" data-step-kind={c.step.kind ?? 'sync'} title={str(c.step.note) || undefined} style={{ left: c.x, top: c.y, width: c.w, height: c.h, ['--atlas-kind' as string]: kind ? `var(--atlas-kind-${kind})` : undefined }}>
             <div className="flex min-w-0 items-start gap-1.5">
               <span className="mt-px flex size-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9.5px] font-bold text-primary-foreground">{c.index + 1}</span>
-              <span className="line-clamp-2 min-w-0"><StepLabel step={c.step} anchor={stepAnchors[c.index]} /></span>
+              <span className="line-clamp-2 min-w-0">{props.marks?.steps?.[c.index] && <ChangeTag change={props.marks.steps[c.index]!} className="mr-1" />}<StepLabel step={c.step} anchor={stepAnchors[c.index]} /></span>
             </div>
             {!self && <div className="truncate pl-5.5 text-[11px] leading-4 font-normal text-muted-foreground">→ {nameOf(c.step.to)}</div>}
           </div>

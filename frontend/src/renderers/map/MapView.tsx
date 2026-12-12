@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { NodeBox } from '@/components/NodeBox';
 import { StageControls, runsPast, type FocusControl } from '@/components/ZoomStage';
-import type { MapDoc } from '@/lib/types';
+import type { Change, MapDoc } from '@/lib/types';
 import { cn, hashString, str } from '@/lib/utils';
 import { useReportRender } from '../renderState';
 import type { RendererProps } from '../types';
@@ -20,14 +20,14 @@ const cache = new Map<string, MapLayout>();
 
 type ElementData = { ref: string; props: RendererProps; drillTitle: string | null };
 type GroupData = { group: LaidGroup };
-type EdgeData = { points: [number, number][]; label: string | undefined; technology: string | undefined; box: MapLayout['edges'][number]['label']; active: boolean; /** Labels always shown (a focused neighbourhood is small). */ labelsAlways: boolean; /** The label's measured lines, drawn one per row. */ lines: string[] };
+type EdgeData = { change: Change | null; points: [number, number][]; label: string | undefined; technology: string | undefined; box: MapLayout['edges'][number]['label']; active: boolean; /** Labels always shown (a focused neighbourhood is small). */ labelsAlways: boolean; /** The label's measured lines, drawn one per row. */ lines: string[] };
 
 function ElementNode({ data }: NodeProps<Node<ElementData>>) {
   const { ref, props, drillTitle } = data;
   return (
     <>
       <Handle type="target" position={Position.Top} isConnectable={false} />
-      <NodeBox ref_={ref} info={props.ctx.elements[ref]} doc={props.docs.get(ref)} fixed selected={props.selected === ref} drillTitle={drillTitle} onActivate={props.onActivate} />
+      <NodeBox ref_={ref} info={props.ctx.elements[ref]} doc={props.docs.get(ref)} fixed selected={props.selected === ref} drillTitle={drillTitle} onActivate={props.onActivate} change={props.marks?.elements[ref]} />
       <Handle type="source" position={Position.Bottom} isConnectable={false} />
     </>
   );
@@ -56,10 +56,10 @@ function AtlasEdge({ id, data }: EdgeProps<Edge<EdgeData>>) {
   const box = shown || data.labelsAlways ? data.box : null;
   return (
     <>
-      <BaseEdge id={id} path={roundedPath(data.points)} markerEnd={`url(#atlas-map-arrow${data.active ? '-active' : ''})`} />
+      <BaseEdge id={id} path={roundedPath(data.points)} markerEnd={`url(#atlas-map-arrow${data.active ? '-active' : data.change ? `-${data.change}` : ''})`} {...{ 'data-change': data.change ?? undefined }} />
       {box && (
         <EdgeLabelRenderer>
-          <div className={cn('atlas-edge nodrag nopan absolute', data.active && 'is-active')} title={[data.label, data.technology && `[${data.technology}]`].filter(Boolean).join(' ')} style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, minHeight: box.height, zIndex: 3 }}>
+          <div data-change={data.change ?? undefined} className={cn('atlas-edge nodrag nopan absolute', data.active && 'is-active')} title={[data.label, data.technology && `[${data.technology}]`].filter(Boolean).join(' ')} style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width, minHeight: box.height, zIndex: 3 }}>
             {data.lines.map((l, i) => <span key={i} className="block truncate">{l}</span>)}
             {data.technology && <span className="atlas-edge-tech truncate">[{data.technology}]</span>}
           </div>
@@ -200,9 +200,10 @@ function MapCanvas(props: RendererProps) {
     return layout.edges.map((e): Edge<EdgeData> => {
       const { from, to, label, technology } = e.edge;
       const active = focus.has(from) || focus.has(to);
-      return { id: e.id, source: from, target: to, type: 'atlas', className: active ? 'is-active' : undefined, zIndex: active ? 15 : 10, data: { points: e.points, label: str(label) || undefined, technology: str(technology) || undefined, box: e.label, active, labelsAlways: focusRef !== null, lines: e.label?.lines ?? [] }, selectable: false, focusable: false };
+      const change = props.marks?.edge?.(e.edge) ?? null;
+      return { id: e.id, source: from, target: to, type: 'atlas', className: active ? 'is-active' : undefined, zIndex: active ? 15 : 10, data: { change, points: e.points, label: str(label) || undefined, technology: str(technology) || undefined, box: e.label, active, labelsAlways: focusRef !== null, lines: e.label?.lines ?? [] }, selectable: false, focusable: false };
     });
-  }, [layout, hovered, props.selected, focusRef]);
+  }, [layout, hovered, props.selected, focusRef, props.marks]);
 
   if (error) return <EmptyState icon={TriangleAlert} title="This map could not be laid out">{error}</EmptyState>;
   if (!layout) return <div className="atlas-stage flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Laying out…</div>;
@@ -214,6 +215,9 @@ function MapCanvas(props: RendererProps) {
           <defs>
             <marker id="atlas-map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0.5 L10 5 L0 9.5 Z" style={{ fill: 'var(--atlas-edge)' }} /></marker>
             <marker id="atlas-map-arrow-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0.5 L10 5 L0 9.5 Z" style={{ fill: 'var(--primary)' }} /></marker>
+            {props.marks && (['added', 'changed', 'removed'] as const).map((c) => (
+              <marker key={c} id={`atlas-map-arrow-${c}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0.5 L10 5 L0 9.5 Z" style={{ fill: `var(--atlas-change-${c})` }} /></marker>
+            ))}
           </defs>
         </svg>
         {focusRef && (

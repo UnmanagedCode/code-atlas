@@ -1,19 +1,21 @@
-// The selected atlas's lists: its views by tier, its elements by kind, its problems, and its drift.
-import { ExternalLink, OctagonAlert, Search, TriangleAlert } from 'lucide-react';
+// The selected atlas's lists: its views by tier, its elements by kind, its problems, its drift, and its transitions.
+// In transition mode the lists are the after picture's, views carry their change, and Drift becomes Conformance.
+import { ExternalLink, GitPullRequestDraft, OctagonAlert, Search, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { driftedViews, elementStatusIn, groupViews, statusById, TIER_LABEL } from '@/lib/derive';
-import { routeOf } from '@/lib/route';
-import type { AtlasReply, CheckReply, Problem, Target } from '@/lib/types';
+import { atlasRoute, routeOf } from '@/lib/route';
+import type { AtlasReply, Change, CheckReply, Conformance, Problem, Target, ViewSummary } from '@/lib/types';
 import { cn, relativeTime } from '@/lib/utils';
 import { useApp } from '@/state/appContext';
 import { KIND_INFO, KIND_LIST } from '@/theme/kinds';
 import { isStale, STATUS_INFO } from '@/theme/status';
+import { ChangeCounts, ChangeTag } from './ChangeChip';
 import { KindGlyph, StatusBadge, StatusDot } from './StatusBadge';
 import { TierIcon } from './TierIcon';
 
-export type TabName = 'views' | 'elements' | 'problems' | 'drift';
+export type TabName = 'views' | 'elements' | 'problems' | 'drift' | 'transitions';
 
 const sectionLabel = 'flex items-center gap-1.5 px-2 pt-3 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase';
 const rowBase = 'flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-sm outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring';
@@ -26,51 +28,69 @@ function Count({ n, tone }: { n: number; tone?: 'warning' | 'destructive' }) {
   return <span className={cn('min-w-4 shrink-0 rounded-full px-1 text-center text-[10px] leading-4 font-semibold tabular-nums', tone === 'destructive' ? 'bg-destructive/15 text-destructive' : tone === 'warning' ? 'bg-warning/20 text-foreground' : 'bg-muted-foreground/15')}>{n}</span>;
 }
 
-export function AtlasTabs({ target, read, check, tab, onTab }: { target: Target; read: AtlasReply; check: CheckReply | undefined; tab: TabName; onTab: (t: TabName) => void }) {
+/**
+ * `read` is what the page shows (a transition's after picture in transition mode); `base` is the atlas's own read, when
+ * loaded (the titles of the views a transition removes).
+ */
+export function AtlasTabs({ target, read, base, check, tab, onTab }: { target: Target; read: AtlasReply; base?: AtlasReply; check: CheckReply | undefined; tab: TabName; onTab: (t: TabName) => void }) {
   const problems = check?.problems ?? read.problems;
   const drifted = driftedViews(check);
   const errors = problems.filter((p) => p.severity === 'error').length;
+  const conformance = read.transition ? check?.transition : undefined;
+  const open = conformance ? conformance.counts.pending + conformance.counts.diverged + conformance.conflicts.length : 0;
+  const transitions = read.transitions ?? [];
+  const shown: TabName = tab === 'transitions' && !transitions.length ? 'views' : tab;
   return (
-    <Tabs value={tab} onValueChange={(v) => onTab(v as TabName)} className="flex min-h-0 flex-1 flex-col gap-0">
+    <Tabs value={shown} onValueChange={(v) => onTab(v as TabName)} className="flex min-h-0 flex-1 flex-col gap-0">
       <div className="px-2 pt-3 pb-2">
         <TabsList className="flex h-8 w-full overflow-hidden" aria-label="Atlas contents">
           <TabsTrigger value="views" className={TRIGGER}><span className="truncate">Views</span></TabsTrigger>
           <TabsTrigger value="elements" className={TRIGGER}><span className="truncate">Elements</span></TabsTrigger>
           <TabsTrigger value="problems" className={TRIGGER}><span className="truncate">Problems</span><Count n={problems.length} tone={errors ? 'destructive' : undefined} /></TabsTrigger>
-          <TabsTrigger value="drift" className={TRIGGER}><span className="truncate">Drift</span><Count n={drifted.length} tone="warning" /></TabsTrigger>
+          {read.transition
+            ? <TabsTrigger value="drift" className={TRIGGER}><span className="truncate">Conformance</span><Count n={open} tone={conformance?.counts.diverged || conformance?.conflicts.length ? 'warning' : undefined} /></TabsTrigger>
+            : <TabsTrigger value="drift" className={TRIGGER}><span className="truncate">Drift</span><Count n={drifted.length} tone="warning" /></TabsTrigger>}
+          {transitions.length > 0 && <TabsTrigger value="transitions" className={TRIGGER} aria-label={`Transitions (${transitions.length})`}><span className="truncate">Transitions</span><Count n={transitions.length} /></TabsTrigger>}
         </TabsList>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-        <TabsContent value="views"><ViewsList target={target} read={read} check={check} /></TabsContent>
+        <TabsContent value="views"><ViewsList target={target} read={read} base={base} check={check} /></TabsContent>
         <TabsContent value="elements"><ElementsList target={target} read={read} check={check} /></TabsContent>
         <TabsContent value="problems"><ProblemsList target={target} problems={problems} read={read} /></TabsContent>
-        <TabsContent value="drift"><DriftList target={target} check={check} read={read} /></TabsContent>
+        <TabsContent value="drift">{read.transition ? <ConformanceList conformance={conformance} /> : <DriftList target={target} check={check} read={read} />}</TabsContent>
+        {transitions.length > 0 && <TabsContent value="transitions"><TransitionsList target={target} read={read} /></TabsContent>}
       </div>
     </Tabs>
   );
 }
 
-function ViewsList({ target, read, check }: { target: Target; read: AtlasReply; check: CheckReply | undefined }) {
+function ViewsList({ target, read, base, check }: { target: Target; read: AtlasReply; base?: AtlasReply; check: CheckReply | undefined }) {
   const { route, nav } = useApp();
   const status = statusById(check);
-  if (!read.views.length) return <p className="px-2 py-3 text-sm text-muted-foreground">No views yet.</p>;
+  // In transition mode: each view's change, and the views it removes (absent from the after picture), from the base read.
+  const changes = new Map<string, Change>((read.transition?.entries.views ?? []).map((v) => [v.id, v.change]));
+  const removed: ViewSummary[] = [...changes].filter(([, c]) => c === 'removed').map(([id]) => base?.views.find((v) => v.id === id) ?? { id, title: null, tier: null });
+  const all = [...read.views, ...removed];
+  if (!all.length) return <p className="px-2 py-3 text-sm text-muted-foreground">No views yet.</p>;
   return (
     <nav aria-label="Views">
-      {groupViews(read.views).map(([tier, views]) => (
+      {groupViews(all).map(([tier, views]) => (
         <section key={tier}>
           <h3 className={sectionLabel}><TierIcon tier={tier} className="size-3.5" />{TIER_LABEL[tier].many}</h3>
           <ul>
             {views.map((v) => {
               const s = status.get(v.id);
               const selected = route.view === v.id;
+              const change = changes.get(v.id);
               return (
                 <li key={v.id}>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => nav.go({ ...routeOf(target), view: v.id })} className={cn(rowBase, selected && 'bg-sidebar-accent font-medium')}>
-                        <StatusDot status={s?.status ?? (check ? 'invalid' : null)} />
-                        <span className="min-w-0 flex-1 truncate">{v.title ?? v.id}</span>
+                      <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => nav.go({ ...atlasRoute(route), view: v.id })} className={cn(rowBase, selected && 'bg-sidebar-accent font-medium')}>
+                        <StatusDot status={change === 'removed' ? null : s?.status ?? (check ? 'invalid' : null)} />
+                        <span className={cn('min-w-0 flex-1 truncate', change === 'removed' && 'line-through opacity-70')}>{v.title ?? v.id}</span>
                         {s && isStale(s.status) && <span className="text-[10px] font-medium text-muted-foreground">{STATUS_INFO[s.status].label}</span>}
+                        {change && <ChangeTag change={change} />}
                       </button>
                     </TooltipTrigger>
                     <TooltipContent side="right">{v.verifiedAt ? `Verified ${relativeTime(v.verifiedAt.at)}` : 'Never verified'}</TooltipContent>
@@ -110,7 +130,7 @@ function ElementsList({ target, read, check }: { target: Target; read: AtlasRepl
               const selected = route.el === e.id;
               return (
                 <li key={e.id}>
-                  <button type="button" aria-current={selected ? 'true' : undefined} onClick={() => nav.go(inView(e.id) ? { ...route, el: e.id } : { ...routeOf(target), el: e.id })} className={cn(rowBase, selected && 'bg-sidebar-accent font-medium')}>
+                  <button type="button" aria-current={selected ? 'true' : undefined} onClick={() => nav.go(inView(e.id) ? { ...route, el: e.id } : { ...atlasRoute(route), el: e.id })} className={cn(rowBase, selected && 'bg-sidebar-accent font-medium')}>
                     <span className="min-w-0 flex-1 truncate">{e.name}</span>
                     <StatusDot status={check ? elementStatusIn(check, e.id) ?? 'ok' : null} />
                   </button>
@@ -130,7 +150,7 @@ function viewOfFile(file: string, read: AtlasReply): string | null {
 }
 
 function ProblemsList({ target, problems, read }: { target: Target; problems: Problem[]; read: AtlasReply }) {
-  const { nav } = useApp();
+  const { route, nav } = useApp();
   if (!problems.length) return <p className="px-2 py-3 text-sm text-muted-foreground">No problems: every file follows the atlas schema.</p>;
   const sorted = [...problems].sort((a, b) => (a.severity === b.severity ? a.file.localeCompare(b.file) : a.severity === 'error' ? -1 : 1));
   return (
@@ -145,7 +165,7 @@ function ProblemsList({ target, problems, read }: { target: Target; problems: Pr
               <code className="rounded bg-muted px-1 font-mono text-[11px]">{p.code}</code>
             </div>
             <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground" title={`${p.file} ${p.path}`}>
-              {view ? <button type="button" className="text-atlas-link hover:underline" onClick={() => nav.go({ ...routeOf(target), view })}>{p.file}</button> : p.file}
+              {view ? <button type="button" className="text-atlas-link hover:underline" onClick={() => nav.go({ ...atlasRoute(route), view })}>{p.file}</button> : p.file}
               {p.path !== '$' && <span> · {p.path}</span>}
             </div>
             <p className="mt-0.5 text-xs leading-snug text-foreground/90">{p.message}</p>
@@ -209,5 +229,87 @@ function DriftList({ target, check, read }: { target: Target; check: CheckReply 
         );
       })}
     </ul>
+  );
+}
+
+const VERDICT_LABEL = { pending: 'To build', diverged: 'Diverged', unknown: 'Unknown' } as const;
+
+/** Transition mode's Drift tab: what of the transition is still to build, what the code contradicts, its conflicts and notices. */
+function ConformanceList({ conformance }: { conformance: Conformance | undefined }) {
+  if (!conformance) return <p className="px-2 py-3 text-sm text-muted-foreground">Checking the code…</p>;
+  const { counts, anchors, conflicts, notices } = conformance;
+  const open = anchors.filter((a) => a.verdict !== 'resolved');
+  return (
+    <div className="space-y-3 pt-1">
+      <p className="px-2 text-xs text-muted-foreground">
+        {counts.resolved} of {anchors.length} anchor{anchors.length === 1 ? '' : 's'} built as the transition shows them
+        {counts.pending ? `, ${counts.pending} to build` : ''}{counts.diverged ? `, ${counts.diverged} diverged` : ''}{counts.unknown ? `, ${counts.unknown} unknown` : ''}.
+      </p>
+      {notices.map((n, i) => <p key={i} className="rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-xs">{n}</p>)}
+      {conflicts.length > 0 && (
+        <section>
+          <h3 className={sectionLabel}><TriangleAlert className="size-3.5 text-warning" />Conflicts</h3>
+          <ul className="space-y-1">
+            {conflicts.map((c) => (
+              <li key={`${c.kind}:${c.id}`} className="px-2 text-xs">
+                <code className="font-mono text-[11px]">{c.kind} {c.id}</code> <span className="text-muted-foreground">({c.change})</span>
+                <div className="text-[11px] text-muted-foreground">{c.reason}</div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {(['diverged', 'pending', 'unknown'] as const).map((verdict) => {
+        const list = open.filter((a) => a.verdict === verdict);
+        if (!list.length) return null;
+        return (
+          <section key={verdict}>
+            <h3 className={sectionLabel}>{VERDICT_LABEL[verdict]}</h3>
+            <ul className="space-y-1">
+              {list.map((a, i) => (
+                <li key={i} className="px-2 text-xs" data-verdict={a.verdict}>
+                  <div className="flex items-center gap-1.5"><span className="atlas-dot" data-status={a.status} /><code className="min-w-0 flex-1 truncate font-mono text-[11px]" title={a.ref}>{a.ref}</code></div>
+                  <div className="mt-0.5 pl-3.5 text-[11px] text-muted-foreground">
+                    {STATUS_INFO[a.status].label}{a.owner.element ? ` · ${a.owner.element}` : a.owner.step !== undefined ? ` · step ${a.owner.step + 1}` : a.owner.edge !== undefined ? ` · edge ${a.owner.edge + 1}` : a.owner.node ? ` · node ${a.owner.node}` : ''}{a.reason ? ` · ${a.reason}` : ''}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+      {!open.length && !conflicts.length && <p className="px-2 text-sm text-muted-foreground">Everything the transition anchors is built as it shows it.</p>}
+    </div>
+  );
+}
+
+/** The atlas's transitions: picking one shows its after picture (transition mode). */
+function TransitionsList({ target, read }: { target: Target; read: AtlasReply }) {
+  const { route, nav } = useApp();
+  return (
+    <nav aria-label="Transitions">
+      <ul className="pt-1">
+        {(read.transitions ?? []).map((t) => {
+          const selected = route.transition === t.id;
+          return (
+            <li key={t.id}>
+              <button type="button" aria-current={selected ? 'true' : undefined} onClick={() => nav.go({ ...routeOf(target), transition: t.id, ...(route.view ? { view: route.view } : {}) })} className={cn(rowBase, 'items-start py-1.5', selected && 'bg-sidebar-accent font-medium')}>
+                <GitPullRequestDraft aria-hidden className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className="min-w-0 truncate">{t.title ?? t.id}</span>
+                    {(t.conflicts > 0 || !t.valid) && <span className="atlas-dot shrink-0" data-status={t.valid ? 'changed' : 'missing'} role="img" aria-label={t.valid ? `${t.conflicts} conflict${t.conflicts === 1 ? '' : 's'}` : 'invalid'} />}
+                  </span>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-normal text-muted-foreground">
+                    <code className="font-mono">{t.id}</code>
+                    {t.changes ? <><ChangeCounts counts={t.changes.elements} what="elements" /><ChangeCounts counts={t.changes.views} what="views" /></> : <span>does not parse</span>}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }

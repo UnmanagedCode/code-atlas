@@ -1,4 +1,4 @@
-import { ChevronDown, FileQuestion, Loader2, OctagonAlert, Shapes } from 'lucide-react';
+import { ChevronDown, FileQuestion, Loader2, OctagonAlert, Shapes, SquareDashed, SquarePlus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState } from '@/components/EmptyState';
 import { Inspector, anchorRows, type InspectorData } from '@/components/Inspector';
@@ -9,28 +9,30 @@ import { ViewProblems } from '@/components/ViewProblems';
 import { activateElement, drill, select, setFocus } from '@/lib/activate';
 import { viewContext } from '@/lib/context';
 import { TIER_LABEL, tierKey, viewsShowing } from '@/lib/derive';
-import { replaceRoute, routeOf, targetKey } from '@/lib/route';
+import { atlasRoute, replaceRoute, type Route } from '@/lib/route';
 import { useTheme } from '@/lib/theme';
-import type { AtlasReply, CheckReply, Target, ViewReply } from '@/lib/types';
+import type { AtlasReply, Change, CheckReply, FlowDoc, MapDoc, Target, ViewReply } from '@/lib/types';
+import { diffFlow, diffMap } from '@shared/model/viewDiff.js';
+import { CHANGE_INFO } from '@/theme/change';
 import { cn, relativeTime, shortDate } from '@/lib/utils';
-import { viewKey } from '@/state/atlasStore';
+import { dataKey, viewKey } from '@/state/atlasStore';
 import { useApp } from '@/state/appContext';
 import { CanvasView } from '@/renderers/canvas/CanvasView';
 import { FlowView } from '@/renderers/flow/FlowView';
 import { SketchView } from '@/renderers/sketch/SketchView';
 import { focusFits } from '@/renderers/map/focus';
 import { drawKeyOf, type RenderState } from '@/renderers/renderState';
-import type { RendererProps } from '@/renderers/types';
+import type { RendererProps, ViewMarks } from '@/renderers/types';
 
 const MapView = lazy(() => import('@/renderers/map/MapView'));
 
-function DockedLegend({ tier }: { tier: 'map' | 'flow' | null }) {
+function DockedLegend({ tier, transition }: { tier: 'map' | 'flow' | null; transition: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-5rem)]">
       {open && (
         <div id="atlas-docked-legend" className="mb-2 max-h-[60vh] w-[21rem] max-w-full overflow-y-auto rounded-xl border bg-card p-4 shadow-lg animate-in fade-in-0 slide-in-from-bottom-2">
-          <LegendContent tier={tier} />
+          <LegendContent tier={tier} transition={transition} />
         </div>
       )}
       <button type="button" aria-expanded={open} aria-controls="atlas-docked-legend" onClick={() => setOpen(!open)} className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-xs font-medium text-muted-foreground shadow-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
@@ -60,9 +62,44 @@ function useSize(ref: React.RefObject<HTMLElement | null>) {
   return size;
 }
 
+/** What transition mode draws of a view: the reply of the chosen side, its marks, its change, or which side lacks it. */
+interface Side { reply: ViewReply; marks: ViewMarks | null; change: Change | null; absent: 'added' | 'removed' | null }
+
+/**
+ * The side of `reply` (a transition-mode `get_view` reply) that `side` names. After: the reply, a map or flow as its
+ * diff's union document with marks; before: the base reply (`transition.before`), plain. A view the transition adds has
+ * no before; one it removes has no after (its reply is the base one).
+ */
+export function sideOf(reply: ViewReply, side: 'before' | undefined): Side {
+  const t = reply.transition;
+  if (!t) return { reply, marks: null, change: null, absent: null };
+  if (side === 'before') {
+    if (t.change === 'added') return { reply, marks: null, change: t.change, absent: 'added' };
+    if (t.change === 'removed' || !t.before) return { reply, marks: null, change: t.change, absent: null };
+    return { reply: { ...reply, ...t.before }, marks: null, change: t.change, absent: null };
+  }
+  if (t.change === 'removed') return { reply, marks: null, change: t.change, absent: 'removed' };
+  const doc = reply.view;
+  const before = t.before?.view ?? null;
+  if (doc?.tier !== 'schema' || (doc.type !== 'map' && doc.type !== 'flow') || (before && (before.tier !== 'schema' || before.type !== doc.type))) {
+    return { reply, marks: null, change: t.change, absent: null };
+  }
+  // Removed nodes and participants are drawn from their before documents.
+  const have = new Set(reply.elements.map((e) => e.id));
+  const elements = [...reply.elements, ...(t.before?.elements ?? []).filter((e) => !have.has(e.id))];
+  if (doc.type === 'map') {
+    const d = diffMap(before as MapDoc | null, doc, t.elements);
+    const byKey = new Map<string, Change | null>();
+    (d.doc.edges as MapDoc['edges'] ?? []).forEach((e, i) => { const k = `${e.from}|${e.to}|${e.label ?? ''}`; if (!byKey.has(k)) byKey.set(k, d.edges[i] as Change | null); });
+    return { reply: { ...reply, view: d.doc as MapDoc, elements }, marks: { elements: d.nodes as Record<string, Change | null>, edge: (e) => byKey.get(`${e.from}|${e.to}|${e.label ?? ''}`) ?? null }, change: t.change, absent: null };
+  }
+  const d = diffFlow(before as FlowDoc | null, doc, t.elements);
+  return { reply: { ...reply, view: d.doc as FlowDoc, elements }, marks: { elements: d.participants as Record<string, Change | null>, steps: d.steps as (Change | null)[], afterIndex: d.afterIndex }, change: t.change, absent: null };
+}
+
 export function ViewPage({ target, read, viewId }: { target: Target; read: AtlasReply; viewId: string }) {
   const { state, route, nav } = useApp();
-  const load = state.views[viewKey(target, viewId)];
+  const load = state.views[viewKey(target, viewId, route.transition)];
   const reply = load?.data;
   if (!reply) {
     if (load?.status === 'error') {
@@ -72,11 +109,27 @@ export function ViewPage({ target, read, viewId }: { target: Target; read: Atlas
     }
     return <div className="flex h-full items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 size-4 animate-spin" />Loading view…</div>;
   }
-  return <LoadedView target={target} read={read} check={state.checks[targetKey(target)]?.data} reply={reply} selected={route.el} focus={route.focus === true} render={route.render === true} nav={nav} />;
+  const side = route.transition ? sideOf(reply, route.side) : null;
+  if (side?.absent) return <AbsentSide absent={side.absent} route={route} go={nav.go} />;
+  return <LoadedView target={target} read={read} check={state.checks[dataKey(target, route.transition)]?.data} reply={side?.reply ?? reply} marks={side?.marks ?? undefined} change={route.side === 'before' ? null : side?.change ?? null} selected={route.el} focus={route.focus === true} render={route.render === true} nav={nav} />;
+}
+
+/** A view the chosen side lacks: a transition adds it (no before) or removes it (no after), with a link to the other side. */
+function AbsentSide({ absent, route, go }: { absent: 'added' | 'removed'; route: Route; go: (r: Route) => void }) {
+  const other: Route = { ...route, side: absent === 'added' ? undefined : 'before' };
+  return (
+    <EmptyState
+      icon={absent === 'added' ? SquarePlus : SquareDashed}
+      title={absent === 'added' ? 'Added in this transition' : 'Removed in this transition'}
+      action={<button type="button" className="text-sm text-atlas-link hover:underline" onClick={() => go(other)}>{absent === 'added' ? 'Show it after the transition' : 'Show it before the transition'}</button>}
+    >
+      {absent === 'added' ? 'The atlas has no such view before this transition.' : 'The atlas has no such view after this transition.'}
+    </EmptyState>
+  );
 }
 
 /** `render`: render mode (`render=1`): the stage alone, filling the page, and renderers draw no chrome. */
-function LoadedView({ target, read, check, reply, selected, focus, render, nav }: { target: Target; read: AtlasReply; check: CheckReply | undefined; reply: ViewReply; selected: string | undefined; focus: boolean; render: boolean; nav: ReturnType<typeof useApp>['nav'] }) {
+function LoadedView({ target, read, check, reply, marks, change, selected, focus, render, nav }: { target: Target; read: AtlasReply; check: CheckReply | undefined; reply: ViewReply; marks?: ViewMarks; change: Change | null; selected: string | undefined; focus: boolean; render: boolean; nav: ReturnType<typeof useApp>['nav'] }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const stage = useSize(stageRef);
   const focusAvailable = !!stage && focusFits(stage);
@@ -101,7 +154,7 @@ function LoadedView({ target, read, check, reply, selected, focus, render, nav }
   const onRenderState = useCallback((state: RenderState) => setReported((p) => (p.key === drawKey && p.state === state ? p : { key: drawKey, state })), [drawKey]);
   const renderState: RenderState = !reply.view ? 'error' : reported.key === drawKey ? reported.state : 'pending';
 
-  const props: RendererProps = { reply, onRenderState, ctx, docs, selected, focus: focus && focusAvailable, focusAvailable, onFocusChange: (on) => setFocus(on, nav), onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle, chrome: !render };
+  const props: RendererProps = { reply, onRenderState, ctx, docs, selected, focus: focus && focusAvailable, focusAvailable, onFocusChange: (on) => setFocus(on, nav), onActivate: (ref) => activateElement(ref, ctx, nav), drillTitle, chrome: !render, marks };
 
   let inspector: InspectorData | null = null;
   if (!render && selected && selected in ctx.elements) {
@@ -132,15 +185,15 @@ function LoadedView({ target, read, check, reply, selected, focus, render, nav }
       ) : doc.tier === 'sketch' ? (
         <SketchView {...props} />
       ) : (
-        <CanvasView {...props} target={target} />
+        <CanvasView {...props} target={target} transition={nav.route().transition} side={nav.route().side} />
       )}
-      {!render && doc && doc.tier !== 'canvas' && <DockedLegend tier={tier === 'map' || tier === 'flow' ? tier : null} />}
+      {!render && doc && doc.tier !== 'canvas' && <DockedLegend tier={tier === 'map' || tier === 'flow' ? tier : null} transition={!!marks} />}
       {inspector && (
         <Inspector
           data={inspector}
           onClose={() => select(undefined, nav)}
           onDrill={() => drill(inspector!.ref, ctx, nav)}
-          onView={(id) => nav.go({ ...routeOf(target), view: id })}
+          onView={(id) => nav.go({ ...atlasRoute(nav.route()), view: id })}
         />
       )}
     </div>
@@ -155,6 +208,7 @@ function LoadedView({ target, read, check, reply, selected, focus, render, nav }
           <h2 className="min-w-0 truncate text-base font-semibold">{doc?.title ?? summary?.title ?? reply.status.id}</h2>
           <span className="inline-flex items-center gap-1 rounded-md border bg-card px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground"><TierIcon tier={tier} className="size-3" />{TIER_LABEL[tier].one}{doc && 'style' in doc && doc.style === 'swimlane' ? ' · swimlane' : ''}</span>
           <StatusBadge status={reply.status.status} />
+          {change && <span className="atlas-change-chip" data-change={change}>{CHANGE_INFO[change].view}</span>}
           <span className="flex-1" />
           <span className="text-xs text-muted-foreground" title={verified ? `${verified.at}${verified.commit ? ` at ${verified.commit}` : ''}${verified.worktree ? `, stamped in worktree ${verified.worktree}` : ''}${verified.dirty ? ', with uncommitted changes in a stamped file' : ''}${reply.status.commitReachable === false ? '. The stamped commit is not reachable from HEAD' : ''}` : undefined}>
             {verified ? <>{reply.status.rearranged ? 'Rearranged since verified' : 'Verified'} {shortDate(verified.at)} <span className="opacity-70">({relativeTime(verified.at)})</span>{verified.commit && <> · <code className={cn('font-mono', reply.status.commitReachable === false && 'opacity-60')}>{verified.commit.slice(0, 7)}</code></>}{verified.worktree && <> · in worktree <code className="font-mono">{verified.worktree}</code></>}{verified.commit && <>{verified.dirty && ' + uncommitted'}{reply.status.commitReachable === false && <span className="opacity-70"> (not on this branch)</span>}</>}</> : 'Never verified'}

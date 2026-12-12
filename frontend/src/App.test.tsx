@@ -80,7 +80,7 @@ describe('App', () => {
       history.replaceState(null, '', '/?project=shop&view=map');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    await waitFor(() => expect(recheck).toHaveBeenCalledWith({ scope: 'project', project: 'shop', worktree: null }, 'map'));
+    await waitFor(() => expect(recheck).toHaveBeenCalledWith({ scope: 'project', project: 'shop', worktree: null }, 'map', undefined));
   });
 
   it('a deep link renders its view while api/atlases is still pending', async () => {

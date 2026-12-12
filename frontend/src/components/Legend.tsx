@@ -1,5 +1,6 @@
 // What the shapes, badges and arrows mean: in the header's popover and docked on the stage.
 import { KIND_INFO, KIND_LIST } from '@/theme/kinds';
+import { CHANGE_INFO, CHANGES } from '@/theme/change';
 import { STATUS_INFO } from '@/theme/status';
 import type { ViewStatusName } from '@/lib/types';
 import { StatusBadge } from './StatusBadge';
@@ -17,9 +18,20 @@ function Arrow({ kind }: { kind: 'sync' | 'async' | 'reply' }) {
   );
 }
 
-export function LegendContent({ tier }: { tier?: 'map' | 'flow' | null }) {
+/** `transition`: transition mode, which adds what its marks mean. */
+export function LegendContent({ tier, transition = false }: { tier?: 'map' | 'flow' | null; transition?: boolean }) {
   return (
     <div className="space-y-4 text-xs">
+      {transition && (
+        <section>
+          <h3 className={h}>Transition</h3>
+          <dl className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5">
+            {CHANGES.map((c) => (
+              <div key={c} className="contents"><dt><span className="atlas-change-tag" data-change={c}>{CHANGE_INFO[c].tag}</span></dt><dd className="text-muted-foreground">{CHANGE_INFO[c].meaning}</dd></div>
+            ))}
+          </dl>
+        </section>
+      )}
       <section>
         <h3 className={h}>Elements</h3>
         <ul className="grid grid-cols-2 gap-x-3 gap-y-2.5">

@@ -25,6 +25,11 @@
     --atlas-status-unverified: var(--muted-foreground);
     --atlas-status-ok: var(--success);
 
+    /* Per change a transition makes (CHANGE_KINDS, src/model/schema.js). */
+    --atlas-change-added: color-mix(in oklab, var(--success) 88%, var(--foreground));
+    --atlas-change-changed: var(--primary);
+    --atlas-change-removed: var(--muted-foreground);
+
     --atlas-edge: color-mix(in oklab, var(--muted-foreground) 70%, var(--background));
     --atlas-group-stroke: color-mix(in oklab, var(--muted-foreground) 38%, transparent);
     --atlas-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 8%, transparent), 0 2px 8px -2px color-mix(in oklab, var(--foreground) 8%, transparent);
@@ -320,6 +325,37 @@
   .atlas-link:not(.atlas-node):hover { text-decoration-style: solid; }
   .atlas-link:not(.atlas-node):focus-visible { border-radius: 3px; box-shadow: 0 0 0 2px var(--ring); }
   .atlas-link:not(.atlas-node) > .atlas-badge { margin-left: 5px; }
+
+  /* ── Transition marks: what a transition adds, changes or removes (its after picture). ─────────────────────────── */
+  [data-change='added'] { --atlas-change: var(--atlas-change-added); }
+  [data-change='changed'] { --atlas-change: var(--atlas-change-changed); }
+  [data-change='removed'] { --atlas-change: var(--atlas-change-removed); }
+  .atlas-change-tag, .atlas-change-chip {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    border: 1px solid color-mix(in oklab, var(--atlas-change) 55%, transparent);
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--atlas-change) 14%, var(--card));
+    color: color-mix(in oklab, var(--atlas-change) 70%, var(--foreground));
+    font: 600 10px/1 var(--atlas-font);
+    white-space: nowrap;
+  }
+  .atlas-change-tag { height: 16px; padding: 0 6px; letter-spacing: 0.02em; vertical-align: 1px; }
+  .atlas-change-chip { height: 20px; padding: 0 7px; font-size: 11px; font-variant-numeric: tabular-nums; }
+  /* On a node: top-left (the stale badge keeps top-right). */
+  .atlas-node > .atlas-change-tag { position: absolute; top: -9px; left: -6px; z-index: 1; box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent); }
+  .atlas-node[data-change='added'], .atlas-node[data-change='changed'] { outline: 2px solid var(--atlas-change); outline-offset: 2px; }
+  .atlas-node[data-change='removed'] {
+    border-style: dashed;
+    border-color: var(--atlas-change-removed);
+    box-shadow: none;
+    opacity: 0.45;
+  }
+  .atlas-node[data-change='removed'] .atlas-node-name { text-decoration: line-through; }
+  .atlas-edge[data-change='added'], .atlas-edge[data-change='changed'] { border-color: var(--atlas-change); }
+  .atlas-edge[data-change='removed'] { border-style: dashed; opacity: 0.45; text-decoration: line-through; }
 
   /* ── Edge label and group container. ───────────────────────────────────────────────────────────────────────────── */
   .atlas-edge {

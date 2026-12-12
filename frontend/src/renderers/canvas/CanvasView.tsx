@@ -7,9 +7,10 @@ import { useState } from 'react';
 import { useReportRender } from '../renderState';
 import type { RendererProps } from '../types';
 
-export function CanvasView({ reply, target, onRenderState }: RendererProps & { target: Target }) {
+/** `transition` and `side`: transition mode's chosen side of the canvas, served by the backend. */
+export function CanvasView({ reply, target, transition, side, onRenderState }: RendererProps & { target: Target; transition?: string; side?: 'before' }) {
   const id = reply.status.id;
-  const frameKey = `${id}:${hashString(reply.source ?? '')}`;
+  const frameKey = `${id}:${transition ?? ''}:${side ?? ''}:${hashString(reply.source ?? '')}`;
   // The toolkit decorates the document synchronously at DOMContentLoaded, so the frame's load is when it has drawn.
   const [loadedKey, setLoadedKey] = useState('');
   useReportRender(onRenderState, loadedKey === frameKey ? 'ready' : 'pending');
@@ -17,7 +18,7 @@ export function CanvasView({ reply, target, onRenderState }: RendererProps & { t
     <iframe
       key={frameKey}
       onLoad={() => setLoadedKey(frameKey)}
-      src={canvasUrl(target, id)}
+      src={canvasUrl(target, id, transition, side)}
       title={reply.view?.title ?? id}
       className="block h-full w-full border-0 bg-background"
     />

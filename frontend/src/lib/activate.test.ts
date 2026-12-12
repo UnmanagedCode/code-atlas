@@ -40,6 +40,19 @@ describe('activateElement', () => {
     expect(go).toHaveBeenCalledWith({ project: 'shop', view: 'deep', trail: [{ atlas: 'cross', view: 'land' }] });
   });
 
+  // Invariant: a drill within the atlas keeps its transition mode; one into another atlas leaves it; select keeps it.
+  it('a drill keeps transition and side within the atlas and drops them across atlases; select keeps them', () => {
+    const inside = nav({ project: 'shop', view: 'top', transition: 't', side: 'before' });
+    activateElement('inner', ctx, inside.nav);
+    expect(inside.go).toHaveBeenCalledWith({ project: 'shop', transition: 't', side: 'before', view: 'deep', trail: [{ atlas: 'p:shop', view: 'top' }] });
+    const across = nav({ atlas: 'cross', view: 'land', transition: 't' });
+    activateElement('far', ctx, across.nav);
+    expect(across.go).toHaveBeenCalledWith({ project: 'shop', view: 'deep', trail: [{ atlas: 'cross', view: 'land' }] });
+    const sel = nav({ project: 'shop', view: 'top', transition: 't', side: 'before' });
+    select('bare', sel.nav);
+    expect(sel.go).toHaveBeenCalledWith({ project: 'shop', view: 'top', transition: 't', side: 'before', el: 'bare', focus: undefined });
+  });
+
   it('opens the primary anchor through a transient link, then selects the element', () => {
     const clicked: string[] = [];
     document.addEventListener('click', (e) => {
