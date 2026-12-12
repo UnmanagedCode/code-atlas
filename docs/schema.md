@@ -177,6 +177,21 @@ Keys, in canonical order (`CANONICAL_KEYS.transition`); maps are written sorted 
 - `atlas.json` and `FORMAT_VERSION` are unchanged: an atlas without `transitions/` simply has none.
 - Base replies never carry a transition's problems: a broken transition never makes the base invalid.
 
+## View diff
+
+What a transition does to a schema view, as the viewer draws it (`src/model/viewDiff.js`, pure, shared with the viewer through `@shared`). A change is one of `CHANGE_KINDS` or null (unchanged). `elementChanges` is `get_view`'s `transition.elements`, so element changes are computed once, by the backend.
+
+- **`diffMap(before, after, elementChanges)`** → `{doc, nodes: {ref: change}, edges: change[]}`.
+  - `doc` is after's document plus what only before has: the removed nodes after after's (each in its before group when after has a group with that id), the removed edges after after's. `edges` follows `doc.edges`.
+  - A node is `added` or `removed` by membership; one on both sides is `changed` when `elementChanges` says so.
+  - Edge identity is `from|to|label`: a new label is a new edge. Same identity with another `technology` is `changed`.
+- **`diffFlow(before, after, elementChanges)`** → `{doc, steps: change[], afterIndex: (number|null)[], participants: {ref: change}}`.
+  - Steps merge by a longest common subsequence on `from|to|label`. A matched step whose `kind`, `note` or anchor (`project`, `path`, `symbol`; stamps ignored) differs is `changed`. A removed step stays at its before place, ahead of the added steps of the same gap.
+  - `afterIndex` maps each merged step to its after index (null for a removed one): what step-anchor lookups use.
+  - Participants are after's, each removed one at its before place.
+  - `doc.fragments` are after's, their `first`, `last` and `else[].at` remapped onto the merged steps, so a fragment encloses the removed steps inside its range.
+- Either side may be null: a view the transition adds or removes reads all `added` or all `removed`.
+
 ## Problems
 
 `{severity: "error"|"warning", code, file, path, message}`. `file` is atlas-relative; `path` is a JSON path in it (`$.nodes[2]`), a source position (`line 3`) or a canvas attribute (`data-atlas-el[0]`). Codes and severities are owned by `PROBLEM_CODES` (`src/model/validate.js`).
