@@ -210,7 +210,9 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     }
     const linkOf = (project) => {
       const l = isObj(links) && Object.hasOwn(links, project) ? links[project] : null;
-      return isObj(l) ? { worktree: isId(l.worktree) ? l.worktree : null, transition: isId(l.transition) ? l.transition : null } : null;
+      // Any worktree name validateTransition accepts goes to cc, which answers WORKTREE_UNKNOWN for one it does not know.
+      const worktree = typeof l?.worktree === 'string' && l.worktree !== '' && l.worktree !== MAIN_CHECKOUT ? l.worktree : null;
+      return isObj(l) ? { worktree, transition: isId(l.transition) ? l.transition : null } : null;
     };
     const external = new Map();
     const unreachable = new Map();

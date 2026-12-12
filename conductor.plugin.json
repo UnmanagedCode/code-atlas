@@ -3006,7 +3006,7 @@
       },
       {
         "name": "put_transition",
-        "description": "Create a transition, or replace its title, description and links (its entries are kept). A transition is a named change set on an atlas: elements and views to add, replace or delete, kept beside the atlas until the code is built. Write into it with put_elements, put_view and delete passing `transition`; read its after picture with read_atlas, get_view, check and render_view passing `transition`; fold it into the atlas with apply_transition once the code is built.",
+        "description": "Create a transition, or replace its title and description (its entries are kept, and so are its links unless `links` is given). A transition is a named change set on an atlas: elements and views to add, replace or delete, kept beside the atlas until the code is built. Write into it with put_elements, put_view and delete passing `transition`; read its after picture with read_atlas, get_view, check and render_view passing `transition`; fold it into the atlas with apply_transition once the code is built.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3029,21 +3029,7 @@
             },
             "links": {
               "type": "object",
-              "description": "Cross atlas only: {<project>: {worktree?, transition?}}: per project the feature builds in, the worktree it is built in and that project's transition, so its anchors resolve there and `<project>:<id>` refs can name elements that transition adds."
-            },
-            "elements": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "Element ids."
-            },
-            "views": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "View ids."
+              "description": "Cross atlas only: {<project>: {worktree?, transition?}}: per project the feature builds in, the worktree it is built in and that project's transition, so its anchors resolve there and `<project>:<id>` refs can name elements that transition adds. Omitted: the transition keeps its links; `links: {}` removes them."
             },
             "atlas": {
               "type": "string",
@@ -3511,20 +3497,6 @@
               "maxLength": 64,
               "description": "The transition to apply."
             },
-            "elements": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "Element ids."
-            },
-            "views": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "View ids."
-            },
             "atlas": {
               "type": "string",
               "enum": [
@@ -3713,20 +3685,6 @@
               "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
               "maxLength": 64,
               "description": "The transition to discard."
-            },
-            "elements": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "Element ids."
-            },
-            "views": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "description": "View ids."
             },
             "atlas": {
               "type": "string",

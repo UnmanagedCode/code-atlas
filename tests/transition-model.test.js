@@ -129,8 +129,9 @@ test('putEntry drops an entry equal to the base and re-records the base on every
   assert.equal(doc.elements.api.base, itemHash('element', { doc: { ...API, name: 'Moved' } }));
 });
 
-// Invariant: deleting an item the transition added drops the add; a base item records a delete; anything else is unknown.
-test('deleteEntry: a base item is recorded, an added one dropped, an absent one unknown', () => {
+// Invariant: deleting an item the transition added drops the add; a base item records a delete, and deleting it again
+// re-records the base it was written against (acknowledging a conflict); only an item neither side has is unknown.
+test('deleteEntry: a base item is recorded and re-recorded, an added one dropped, an absent one unknown', () => {
   const { model } = baseOf([API]);
   const doc = tdoc();
   putEntry(doc, 'element', 'new', { id: 'new', kind: 'module', name: 'N' }, undefined, undefined);
@@ -138,8 +139,12 @@ test('deleteEntry: a base item is recorded, an added one dropped, an absent one 
   assert.deepEqual(doc.elements, {});
   assert.equal(deleteEntry(doc, 'element', 'api', model.elements.get('api')), 'deleted');
   assert.deepEqual(doc.elements.api, { base: itemHash('element', model.elements.get('api')), delete: true });
-  assert.equal(deleteEntry(doc, 'element', 'api', model.elements.get('api')), 'unknown', 'already deleted');
+  const moved = { doc: { ...API, name: 'Moved' } };
+  assert.equal(deleteEntry(doc, 'element', 'api', moved), 'deleted', 'a re-delete of a base item');
+  assert.deepEqual(doc.elements.api, { base: itemHash('element', moved), delete: true }, 'the base is re-recorded');
   assert.equal(deleteEntry(doc, 'element', 'ghost', undefined), 'unknown');
+  doc.elements.gone = { base: itemHash('element', model.elements.get('api')), delete: true };
+  assert.equal(deleteEntry(doc, 'element', 'gone', undefined), 'unknown', 'a delete entry whose base item is gone');
 });
 
 // Invariant: the transition document's own rules (keys, id, title, links per scope, entry shapes).

@@ -110,3 +110,26 @@ test('apply waits for the linked transition to land on main, then succeeds', asy
   assert.deepEqual(after.views[0].elements.map((e) => [e.ref, e.status]), [['shop:api', 'unverified'], ['shop:retry-queue', 'unverified']]);
   assert.deepEqual((await call('read_atlas', CROSS)).transitions, []);
 });
+
+// Invariant: put_transition without `links` keeps the transition's links; an explicit `links: {}` clears them.
+test('put_transition keeps links it is not given, and links: {} clears them', async (t) => {
+  const { call } = await setup(t);
+  const linksOf = async () => (await call('read_atlas', { ...CROSS, transition: 'landscape' })).transition.links;
+  assert.deepEqual(await linksOf(), LINKED);
+  assert.equal((await call('put_transition', { ...CROSS, id: 'landscape', title: 'Renamed' })).created, false);
+  assert.deepEqual(await linksOf(), LINKED, 'kept');
+  await call('put_transition', { ...CROSS, id: 'landscape', title: 'Renamed', links: {} });
+  assert.equal(await linksOf(), null, 'cleared');
+});
+
+// Invariant: any non-empty linked worktree name is resolved through cc, not only id-shaped ones, so one cc does not know
+// (here a name with capitals, a dot and an underscore) gets the documented fallback notice instead of a silent main read.
+test('a non-id-shaped linked worktree name is resolved, and an unknown one gets the fallback notice', async (t) => {
+  const { call } = await setup(t);
+  await call('put_view', { ...CROSS, transition: 'landscape', view: LAND_AFTER });
+  const put = await call('put_transition', { ...CROSS, id: 'landscape', title: 'Retry landscape', links: { shop: { worktree: 'Gone.Branch_2', transition: 'retry' } } });
+  assert.equal(put.transition, 'landscape', JSON.stringify(put));
+  const checked = await call('check', { ...CROSS, transition: 'landscape' });
+  assert.deepEqual(checked.transition.notices.map((n) => n.replace(/ \(.*$/, '')), ["shop: cc does not know worktree 'Gone.Branch_2'"]);
+});
+

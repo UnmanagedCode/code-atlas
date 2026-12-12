@@ -333,3 +333,15 @@ test('output schemas declare transitions, transition detail, the view transition
   assert.deepEqual(conf.properties.anchors.items.properties.verdict.enum, VERDICTS);
   for (const name of ['put_elements', 'put_view', 'delete']) assert.equal(tool(name).outputSchema.properties.transition.type, 'string', name);
 });
+
+// Invariant: each transition tool declares exactly the inputs its operation reads, so no stray property is advertised.
+test('the transition tools declare exactly their input properties', () => {
+  const COMMON = ['atlas', 'project', 'worktree'];
+  const expected = {
+    put_transition: ['id', 'title', 'description', 'links', ...COMMON],
+    import_transition: ['text', 'id', ...COMMON],
+    apply_transition: ['transition', ...COMMON],
+    discard_transition: ['transition', ...COMMON],
+  };
+  for (const [name, props] of Object.entries(expected)) assert.deepEqual(Object.keys(tool(name).inputSchema.properties).sort(), [...props].sort(), name);
+});

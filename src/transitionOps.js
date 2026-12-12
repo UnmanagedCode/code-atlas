@@ -472,7 +472,10 @@ export function createTransitionOps(core) {
     if (existing && !isObj(existing.doc)) throw new Refusal('ATLAS_INVALID', `transition '${meta.id}' does not parse, so its entries cannot be kept: discard it, or import it again`, { problems: existing.problems });
     refuseTooMany(ctx.model, meta.id);
     const kept = existing ? existing.doc : {};
-    const doc = { ...meta, elements: isObj(kept.elements) ? kept.elements : {}, views: isObj(kept.views) ? kept.views : {} };
+    // Links not given are kept; `links: {}` clears them (stored as none).
+    const { links: given, ...rest } = meta;
+    const links = given !== undefined ? given : kept.links;
+    const doc = { ...rest, ...(isObj(links) && Object.keys(links).length ? { links } : {}), elements: isObj(kept.elements) ? kept.elements : {}, views: isObj(kept.views) ? kept.views : {} };
     await core.ensureMeta(ctx.store, ctx.model);
     await ctx.store.write(transitionFile(meta.id), transitionText(meta.id, doc));
     return { atlas: core.written(ctx.info), transition: meta.id, created: !existing };

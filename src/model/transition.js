@@ -215,15 +215,15 @@ export function putEntry(doc, kind, id, put, source, baseItem) {
 }
 
 /**
- * Deletes item `id` in `doc`, against `baseItem`. Returns 'deleted' (a base item: `{base, delete: true}` is recorded),
- * 'dropped' (an item only the transition added: its entry is removed) or 'unknown' (not in the after picture). Mutates `doc`.
+ * Deletes item `id` in `doc`, against `baseItem`. Returns 'deleted' (a base item: `{base, delete: true}` is recorded, or
+ * re-recorded when the entry already deletes it, which acknowledges a conflict), 'dropped' (an item only the transition
+ * added: its entry is removed) or 'unknown' (neither the entry nor the base has it). Mutates `doc`.
  */
 export function deleteEntry(doc, kind, id, baseItem) {
   const map = (doc[ITEM_KINDS[kind]] ??= {});
-  const existing = map[id];
-  const inAfter = existing !== undefined && wellFormed(existing) ? !existing.delete : !!baseItem;
-  if (!inAfter) return 'unknown';
   if (baseItem) { map[id] = { base: itemHash(kind, baseItem), delete: true }; return 'deleted'; }
+  const existing = map[id];
+  if (existing === undefined || !wellFormed(existing) || existing.delete) return 'unknown';
   delete map[id];
   return 'dropped';
 }
