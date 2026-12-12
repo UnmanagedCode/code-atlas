@@ -60,6 +60,39 @@ describe('AtlasStore', () => {
   beforeEach(() => vi.useRealTimers());
   afterEach(() => vi.unstubAllGlobals());
 
+  // Invariant: Reload atlases drops every cache and loads again what the page shows: the shown read (a transition's
+  // after picture included, which no probe fetches), its check and its view, so the page never waits on a dropped load.
+  it("reload re-fetches the shown transition's read, check and view, not only the probes", async () => {
+    const api = fakeApi({ shared: false });
+    vi.stubGlobal('fetch', api.fetchFn);
+    const store = new AtlasStore();
+    await store.loadAtlases();
+    store.select(main, { transition: 'retry' });
+    store.ensureView(main, 'v0', 'retry');
+    const ready = () => {
+      const s = store.getState();
+      return [s.reads[dataKey(main, 'retry')]?.status, s.checks[dataKey(main, 'retry')]?.status, s.views[viewKey(main, 'v0', 'retry')]?.status];
+    };
+    await vi.waitFor(() => expect(ready()).toEqual(['ready', 'ready', 'ready']));
+    const before = api.calls.length;
+    await store.reload();
+    await vi.waitFor(() => expect(ready()).toEqual(['ready', 'ready', 'ready']));
+    const again = api.calls.slice(before);
+    expect(again.filter((c) => c.includes('transition=retry')).map((c) => c.split('?')[0]).sort()).toEqual(['api/atlas', 'api/check', 'api/view']);
+  });
+
+  // Invariant: a reload in a snapshot (no check requested) does not start a check.
+  it('reload keeps a snapshot without a check', async () => {
+    const api = fakeApi({ shared: false });
+    vi.stubGlobal('fetch', api.fetchFn);
+    const store = new AtlasStore();
+    store.select(main, { check: false });
+    await vi.waitFor(() => expect(store.getState().reads[dataKey(main)]?.status).toBe('ready'));
+    await store.reload();
+    await vi.waitFor(() => expect(store.getState().reads[dataKey(main)]?.status).toBe('ready'));
+    expect(api.calls.some((c) => c.startsWith('api/check?'))).toBe(false);
+  });
+
   it("background probes wait until the shown atlas's read and view settle", async () => {
     const api = fakeApi({ shared: false, hold: ['api/atlas?project=shop', 'api/view?'] });
     vi.stubGlobal('fetch', api.fetchFn);

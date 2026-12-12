@@ -37,7 +37,7 @@ export class AtlasStore {
   /** Loads of what the page shows (a read, a view) under way: background probes wait for them. */
   private foreground = 0;
   /** The atlas and view the route names, set by `select` and `ensureView`: a refresh reloads these rather than dropping them. */
-  private shown: { t: Target; view?: string; transition?: string } | null = null;
+  private shown: { t: Target; view?: string; transition?: string; check: boolean } | null = null;
   /** atlas key → how many times its cached data was dropped: a load that began before a drop must not write back what it fetched. */
   private epochs = new Map<string, number>();
   private generation = 0;
@@ -82,11 +82,22 @@ export class AtlasStore {
     }
   }
 
-  /** Forgets every probe, check and view and reloads the list (the header's Reload atlases). */
+  /**
+   * Forgets every probe, check and view and reloads the list (the header's Reload atlases), and what the page shows: its
+   * read (a transition's after picture is never probed), its check when it asked for one, and its view.
+   */
   reload(): Promise<void> {
     this.queue = [];
     this.set({ reads: {}, checks: {}, views: {} });
-    return this.loadAtlases();
+    // The list first: it starts a new generation, which the loads below must belong to.
+    const list = this.loadAtlases();
+    const shown = this.shown;
+    if (shown) {
+      void this.loadRead(shown.t, shown.transition);
+      if (shown.check) void this.loadCheck(shown.t, shown.transition);
+      if (shown.view) void this.loadView(shown.t, shown.view, shown.transition);
+    }
+    return list;
   }
 
   /** Queues a read of `t` unless one is cached or under way (`force`: even then, keeping the cached data until the new read lands). */
@@ -141,7 +152,7 @@ export class AtlasStore {
    * check. With `transition`, those of its after picture, and the base read is probed too (the titles of removed views).
    */
   select(t: Target, { check = true, transition }: { check?: boolean; transition?: string } = {}): void {
-    this.shown = { t, transition };
+    this.shown = { t, transition, check };
     const k = dataKey(t, transition);
     if (!this.state.reads[k] || this.state.reads[k].status === 'error') this.loadRead(t, transition);
     if (check && !this.state.checks[k]) this.loadCheck(t, transition);
@@ -217,7 +228,7 @@ export class AtlasStore {
 
   /** Loads view `view` of `t` (of its transition's after picture, with `transition`) unless it is cached. */
   ensureView(t: Target, view: string, transition?: string): void {
-    this.shown = { t, view, transition };
+    this.shown = { t, view, transition, check: this.shown?.check ?? true };
     if (!this.state.views[viewKey(t, view, transition)]) void this.loadView(t, view, transition);
   }
 
