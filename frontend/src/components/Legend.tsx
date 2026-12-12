@@ -2,6 +2,7 @@
 import { KIND_INFO, KIND_LIST } from '@/theme/kinds';
 import { CHANGE_INFO, CHANGES } from '@/theme/change';
 import { STATUS_INFO } from '@/theme/status';
+import type { TierKey } from '@/lib/derive';
 import type { ViewStatusName } from '@/lib/types';
 import { APPROXIMATE_MEANING, ApproximateMark } from './ApproximateMark';
 import { StatusBadge } from './StatusBadge';
@@ -34,8 +35,12 @@ function RelationSwatch({ kind }: { kind: (typeof RELATIONS)[number] }) {
   );
 }
 
+/** The tiers with a legend of their own; any other view shows the whole legend. */
+export type LegendTier = 'map' | 'flow' | 'class' | 'sequence' | null;
+export const legendTier = (tier: TierKey | null): LegendTier => (tier === 'map' || tier === 'flow' || tier === 'class' || tier === 'sequence' ? tier : null);
+
 /** `transition`: transition mode, which adds what its marks mean. */
-export function LegendContent({ tier, transition = false }: { tier?: 'map' | 'flow' | 'class' | null; transition?: boolean }) {
+export function LegendContent({ tier, transition = false }: { tier?: LegendTier; transition?: boolean }) {
   return (
     <div className="space-y-4 text-xs">
       {transition && (
@@ -89,7 +94,17 @@ export function LegendContent({ tier, transition = false }: { tier?: 'map' | 'fl
           <div className="contents"><dt><span className="atlas-badge w-full justify-start"><ApproximateMark className="text-inherit" />approximate</span></dt><dd className="text-muted-foreground">{APPROXIMATE_MEANING}</dd></div>
         </dl>
       </section>
-      {tier !== 'map' && tier !== 'class' && (
+      {tier === 'sequence' && (
+        <section>
+          <h3 className={h}>Messages</h3>
+          <ul className="space-y-1.5">
+            <li className="flex items-center gap-2"><Arrow kind="sync" /><span className="text-muted-foreground">sync: a call that waits</span></li>
+            <li className="flex items-center gap-2"><Arrow kind="async" /><span className="text-muted-foreground">async: fire and forget</span></li>
+            <li className="flex items-center gap-2"><Arrow kind="reply" /><span className="text-muted-foreground">return: the answer back</span></li>
+          </ul>
+        </section>
+      )}
+      {tier !== 'map' && tier !== 'class' && tier !== 'sequence' && (
         <section>
           <h3 className={h}>Flow steps</h3>
           <ul className="space-y-1.5">
@@ -99,7 +114,7 @@ export function LegendContent({ tier, transition = false }: { tier?: 'map' | 'fl
           </ul>
         </section>
       )}
-      {tier !== 'flow' && tier !== 'class' && (
+      {tier !== 'flow' && tier !== 'class' && tier !== 'sequence' && (
         <section>
           <h3 className={h}>Map groups</h3>
           <div className="grid grid-cols-2 gap-2">

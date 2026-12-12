@@ -11,7 +11,7 @@ import { cn, relativeTime } from '@/lib/utils';
 import { useApp } from '@/state/appContext';
 import { KIND_INFO, KIND_LIST } from '@/theme/kinds';
 import { isStale, STATUS_INFO } from '@/theme/status';
-import { ownerLabel } from '@shared/model/refs.js';
+import { isStructuralOwner, ownerLabel } from '@shared/model/refs.js';
 import { ApproximateMark } from './ApproximateMark';
 import { ChangeCounts, ChangeTag } from './ChangeChip';
 import { KindGlyph, StatusBadge, StatusDot } from './StatusBadge';
@@ -178,10 +178,10 @@ function ProblemsList({ target, problems, read }: { target: Target; problems: Pr
   );
 }
 
-/** An anchor owner in words after the status: an element, a flow step, a sketch node or edge, or a class-view type, member or relation. */
+/** An anchor owner in words after the status: an element, a flow step, a sketch node or edge, a class-view type, member or relation, or a sequence message or participant. */
 function ownerText(o: AnchorOwner, fallback: string): string {
   if (o.element) return ` · ${o.element}`;
-  if (o.type !== undefined || o.relation !== undefined) return ` · ${ownerLabel(o)}`;
+  if (isStructuralOwner(o)) return ` · ${ownerLabel(o)}`;
   if (o.step !== undefined) return ` · step ${o.step + 1}`;
   if (o.edge !== undefined) return ` · edge ${o.edge + 1}`;
   return o.node ? ` · node ${o.node}` : fallback;

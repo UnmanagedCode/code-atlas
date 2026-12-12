@@ -5,8 +5,9 @@ import type { AnchorOwner, AtlasReply, CheckReply, Conformance, Verdict, Status,
 export const atlasName = (t: Target) => (t.scope === 'cross' ? 'Cross-project' : t.worktree ?? t.project);
 
 /**
- * A class concept (a type, a member or a relation) is listed by its anchor and by its item; this keeps one entry per concept, the
- * worse status winning (on a tie, the entry with a `label`, which only an item of a relation has), in the place of the first. Entries of any other owner (an element, a node, a step) pass through as they are.
+ * A class concept (a type, a member or a relation) or a sequence concept (a message or a participant) is listed by its anchor and by
+ * its item; this keeps one entry per concept, the worse status winning (on a tie, the entry with a `label`, which only an item of a
+ * relation or a message has), in the place of the first. Entries of any other owner (an element, a node, a step) pass through as they are.
  */
 const labelOf = (x: object) => (x as { label?: string }).label;
 
@@ -15,8 +16,8 @@ export function onePerConcept<T extends { owner: AnchorOwner; status: Status }>(
   const out: T[] = [];
   for (const a of list) {
     const o = a.owner;
-    if (o.type === undefined && o.relation === undefined) { out.push(a); continue; }
-    const key = JSON.stringify([o.view, o.type, o.member, o.relation]);
+    if (o.type === undefined && o.relation === undefined && o.message === undefined && o.participant === undefined) { out.push(a); continue; }
+    const key = JSON.stringify([o.view, o.type, o.member, o.relation, o.message, o.participant]);
     const i = at.get(key);
     if (i === undefined) { at.set(key, out.length); out.push(a); } else if (statusRank(a.status) < statusRank(out[i].status) || (statusRank(a.status) === statusRank(out[i].status) && !labelOf(out[i]) && labelOf(a))) out[i] = a;
   }
@@ -35,12 +36,12 @@ export function buildState(c: Conformance) {
   return { entries, counts, open: counts.pending + counts.diverged + c.conflicts.length };
 }
 
-export const TIER_ORDER = ['map', 'flow', 'class', 'sketch', 'canvas'] as const;
+export const TIER_ORDER = ['map', 'flow', 'class', 'sequence', 'sketch', 'canvas'] as const;
 export type TierKey = (typeof TIER_ORDER)[number] | 'unreadable';
 
-/** A view summary's tier group: map/flow for schema views, else the tier. */
+/** A view summary's tier group: its type for schema views, else the tier. */
 export function tierKey(v: { tier: string | null; type?: string }): TierKey {
-  if (v.tier === 'schema') return v.type === 'flow' ? 'flow' : v.type === 'map' ? 'map' : v.type === 'class' ? 'class' : 'unreadable';
+  if (v.tier === 'schema') return v.type === 'flow' ? 'flow' : v.type === 'map' ? 'map' : v.type === 'class' ? 'class' : v.type === 'sequence' ? 'sequence' : 'unreadable';
   if (v.tier === 'sketch' || v.tier === 'canvas') return v.tier;
   return 'unreadable';
 }
@@ -49,6 +50,7 @@ export const TIER_LABEL: Record<TierKey, { one: string; many: string }> = {
   map: { one: 'Map', many: 'Maps' },
   flow: { one: 'Flow', many: 'Flows' },
   class: { one: 'Classes', many: 'Classes' },
+  sequence: { one: 'Sequence', many: 'Sequences' },
   sketch: { one: 'Sketch', many: 'Sketches' },
   canvas: { one: 'Canvas', many: 'Canvases' },
   unreadable: { one: 'Unreadable', many: 'Unreadable' },

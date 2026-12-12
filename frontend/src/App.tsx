@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell';
 import { AtlasTabs, type TabName } from '@/components/AtlasTabs';
 import { AtlasTree } from '@/components/AtlasTree';
 import { EmptyState } from '@/components/EmptyState';
+import { legendTier } from '@/components/Legend';
 import { Header, type Crumb } from '@/components/Header';
 import { TransitionBar } from '@/components/TransitionBar';
 import { Button } from '@/components/ui/button';
@@ -150,7 +151,7 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
               onRecheck={recheck}
               onReload={() => void store.reload()}
               onMenu={() => setDrawer(true)}
-              tier={tier === 'map' || tier === 'flow' || tier === 'class' ? tier : null}
+              tier={legendTier(tier)}
               transition={!!transition}
             />
             {transition && target && <TransitionBar id={transition} detail={read?.data?.transition} conformance={check?.transition} />}

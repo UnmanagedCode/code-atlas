@@ -1,4 +1,5 @@
-// The deterministic layout of a flow view: the same view always gives the same picture. Pure; no DOM.
+// The deterministic layout of a flow view, and of a sequence view's lifelines and messages: the same view always gives the same
+// picture. Pure; no DOM.
 import { wrapLines } from '@/lib/measureText';
 import { analyzeFragments } from '@shared/model/fragments.js';
 import type { FlowDoc, Fragment, Step } from '@/lib/types';
@@ -14,14 +15,22 @@ const GUARD_BRACKETS_W = 14;
 export type FlowTextWidth = (text: string) => number;
 const estimateFlowWidth: FlowTextWidth = (text) => text.length * 7.2;
 
+/** The font size of a step's or message's note (`.atlas-flow-note`): the smallest text a sequence draws that carries meaning. */
+export const NOTE_FONT_PX = 11;
+/** The lowest zoom a sequence view's fit goes to in the viewer: notes stay at 10 px, labels above. A larger picture is cropped and pans. */
+export const SEQ_MIN_FIT_ZOOM = 10 / NOTE_FONT_PX;
+
 /** Fragment boxes: margins and the rows a header, an else and a box's foot reserve. */
 export const FRAG = { PAD: 8, INSET: 6, KIND_W: 40, HEAD: 22, ELSE: 20, FOOT: 10, ROW: 22, LINE: 16 } as const;
 
 export const LANE = { H: 88, LABEL_W: 184, CARD_W: 152, CARD_H: 66, PITCH: 176, GAP_LEFT: 28, PAD_RIGHT: 28 } as const;
 
+/** What a sequence row draws from a flow step or a sequence message. */
+export interface SeqItem { from: string; to: string; label: string; note?: string }
+
 export interface SeqStep {
   index: number;
-  step: Step;
+  step: SeqItem;
   /** Lifeline x of `from` and `to`. */
   x1: number;
   x2: number;
@@ -59,6 +68,8 @@ export interface SeqFragment {
 
 export interface SequenceLayout {
   style: 'sequence';
+  /** What the rows are: a flow's steps or a sequence view's messages. */
+  unit: SeqUnit;
   width: number;
   height: number;
   columns: { ref: string; x: number }[];
@@ -99,13 +110,17 @@ export interface SwimlaneLayout {
 }
 
 export type FlowLayout = SequenceLayout | SwimlaneLayout;
+export type SeqUnit = 'step' | 'message';
+/** What `layoutSequence` lays out: the column refs in order, the rows (an entry that is not an object is skipped, keeping indexes), and fragments over the rows. */
+export interface SequenceInput { participants: string[]; steps: readonly unknown[]; fragments?: Fragment[]; unit?: SeqUnit }
 
 // A stored view may break the schema (missing lists, non-object steps): lay out what is usable, keep step indexes.
 const participantsOf = (doc: FlowDoc): string[] => [...new Set((Array.isArray(doc.participants) ? doc.participants : []).filter((p): p is string => typeof p === 'string'))];
-const stepsOf = (doc: FlowDoc): [Step, number][] => (Array.isArray(doc.steps) ? doc.steps : []).map((s, i) => [s, i] as [Step, number]).filter(([s]) => !!s && typeof s === 'object');
+const rowsOf = <T,>(rows: readonly unknown[] | undefined): [T, number][] => (Array.isArray(rows) ? rows : []).map((s, i) => [s, i] as [T, number]).filter(([s]) => !!s && typeof s === 'object');
+const stepsOf = (doc: FlowDoc): [Step, number][] => rowsOf<Step>(doc.steps);
 
 /** The fragments safe to draw, outer first within equal ranges, each with the count of kept fragments containing it. */
-function fragmentsOf(doc: FlowDoc): { index: number; f: Fragment; depth: number }[] {
+function fragmentsOf(doc: { steps?: readonly unknown[]; fragments?: Fragment[] }): { index: number; f: Fragment; depth: number }[] {
   const list = Array.isArray(doc.fragments) ? doc.fragments : [];
   const kept = analyzeFragments(list, Array.isArray(doc.steps) ? doc.steps.length : 0).kept as number[];
   const contains = (o: number, i: number) => list[o].first <= list[i].first && list[i].last <= list[o].last && (list[o].first !== list[i].first || list[o].last !== list[i].last || o < i);
@@ -114,16 +129,17 @@ function fragmentsOf(doc: FlowDoc): { index: number; f: Fragment; depth: number 
 
 /** `measure` sizes step labels in their rendered font; without it a safe over-estimate is used. */
 export function layoutFlow(doc: FlowDoc, measure: FlowTextWidth = estimateFlowWidth): FlowLayout {
-  return doc.style === 'swimlane' ? swimlane(doc) : sequence(doc, measure);
+  return doc.style === 'swimlane' ? swimlane(doc) : layoutSequence({ participants: participantsOf(doc), steps: doc.steps, fragments: doc.fragments }, measure);
 }
 
-function sequence(doc: FlowDoc, measure: FlowTextWidth): SequenceLayout {
-  const parts = participantsOf(doc);
+/** The lifelines and rows of a sequence: a flow's (style `sequence`) or a sequence view's. `measure` as for `layoutFlow`. */
+export function layoutSequence(doc: SequenceInput, measure: FlowTextWidth = estimateFlowWidth): SequenceLayout {
+  const parts = doc.participants;
   const col = new Map(parts.map((p, i) => [p, i]));
   const xOf = (ref: string) => (col.get(ref) ?? 0) * SEQ.COL + SEQ.COL / 2;
   const columns = parts.map((ref) => ({ ref, x: xOf(ref) }));
   // What each step's row needs, from its endpoints and text alone: the fragments' x-pass reads it before any y is known.
-  const prep = stepsOf(doc).map(([step, index]) => {
+  const prep = rowsOf<SeqItem>(doc.steps).map(([step, index]) => {
     const self = step.from === step.to;
     const x1 = xOf(step.from);
     const x2 = xOf(step.to);
@@ -192,7 +208,7 @@ function sequence(doc: FlowDoc, measure: FlowTextWidth): SequenceLayout {
   const labelRight = (s: SeqStep) => (s.self ? s.labelX + s.labelW : s.labelX + s.labelW / 2);
   const width = Math.max(Math.max(1, parts.length) * SEQ.COL, ...fragments.map((f) => f.x + f.w + FRAG.PAD), ...steps.map(labelRight));
   const height = lifeBottom + Math.max(SEQ.FOOT, footers ? SEQ.FOOT_GAP + SEQ.HEAD_BOX : 0);
-  return { style: 'sequence', width, height, columns, steps, fragments, lifeTop: SEQ.HEADER_H, lifeBottom, footers };
+  return { style: 'sequence', unit: doc.unit ?? 'step', width, height, columns, steps, fragments, lifeTop: SEQ.HEADER_H, lifeBottom, footers };
 }
 
 function swimlane(doc: FlowDoc): SwimlaneLayout {

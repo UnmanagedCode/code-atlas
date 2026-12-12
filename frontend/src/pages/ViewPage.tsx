@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { EmptyState } from '@/components/EmptyState';
 import { Inspector, anchorRows, type InspectorData } from '@/components/Inspector';
 import { TypeInspector } from '@/components/TypeInspector';
-import { LegendContent } from '@/components/Legend';
+import { LegendContent, legendTier, type LegendTier } from '@/components/Legend';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TierIcon } from '@/components/TierIcon';
 import { ViewProblems } from '@/components/ViewProblems';
@@ -28,7 +28,7 @@ import type { RendererProps, ViewMarks } from '@/renderers/types';
 const MapView = lazy(() => import('@/renderers/map/MapView'));
 const ClassView = lazy(() => import('@/renderers/class/ClassView'));
 
-function DockedLegend({ tier, transition }: { tier: 'map' | 'flow' | 'class' | null; transition: boolean }) {
+function DockedLegend({ tier, transition }: { tier: LegendTier; transition: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-5rem)]">
@@ -212,7 +212,7 @@ function LoadedView({ target, read, check, reply, marks, change, selected, focus
       ) : (
         <CanvasView {...props} target={target} transition={nav.route().transition} side={nav.route().side} />
       )}
-      {!render && doc && doc.tier !== 'canvas' && <DockedLegend tier={tier === 'map' || tier === 'flow' || tier === 'class' ? tier : null} transition={!!marks} />}
+      {!render && doc && doc.tier !== 'canvas' && <DockedLegend tier={legendTier(tier)} transition={!!marks} />}
       {classType && <TypeInspector data={{ type: classType, doc: doc as ClassDoc, items: reply.status.items ?? [], anchors: reply.status.anchors }} onClose={() => select(undefined, nav)} />}
       {inspector && (
         <Inspector
