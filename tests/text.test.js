@@ -254,6 +254,17 @@ test('the conformance block lists pending and diverged items', () => {
   assert.ok(!text.includes('#Store —'), 'a resolved item is not listed');
 });
 
+// Invariant: text replies name a sequence message or participant owner, in the check listing and in the conformance block.
+test('sequence message and participant owners are named in check text and the conformance block', () => {
+  const items = [item('src/c.ts#Checkout.pay', { view: 'seq', message: 3 }, 'differs', { reason: 'Checkout.pay does not call charge (it calls audit)', label: 'Checkout → Gateway: charge' })];
+  const anchors = [anchor('lib/gw.go#Gateway', { view: 'seq', participant: 'gw' }, 'missing', { line: null, endLine: null, reason: 'no definition named Gateway' })];
+  const text = views.check(check([view('seq', 'missing', anchors, { items })]), {});
+  assert.match(text, /differs\s+src\/c\.ts#Checkout\.pay:4-6 — message 3 of seq — Checkout\.pay does not call charge/);
+  assert.match(text, /missing\s+lib\/gw\.go#Gateway — participant gw of seq/);
+  const transition = { id: 't', counts: { resolved: 0, pending: 1, diverged: 0, unknown: 0 }, anchors: [], items: [{ ref: 'src/c.ts#Checkout.pay', owner: { view: 'seq', message: 2 }, status: 'planned', verdict: 'pending', reason: 'not built yet' }], conflicts: [], notices: [] };
+  assert.match(views.check(check([], { transition }), {}), /pending\s+planned\s+src\/c\.ts#Checkout\.pay — message 2 of seq — not built yet/);
+});
+
 test('draft_class_view text: header counts, skipped files, notes, then the document as the last line', () => {
   const doc = { id: 'cv', title: 'T', tier: 'schema', type: 'class', types: [{ id: 'a', name: 'A', kind: 'class', members: [{ name: 'f', kind: 'method' }] }], relations: [] };
   const text = views.draftClassView({ atlas: atlas(), view: doc, files: [{ path: 'a.ts', language: 'typescript', approximate: false, skipped: null }, { path: 'x.md', language: null, approximate: false, skipped: 'no grammar' }], notes: ['a note'] });
