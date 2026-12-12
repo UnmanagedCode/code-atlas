@@ -42,6 +42,7 @@ const wasm = (name) => require.resolve(`@vscode/tree-sitter-wasm/wasm/tree-sitte
  * @property {string} [signatureStrip] a regex source removed from the end of a signature (Ruby `def f; end` has no body to cut at)
  * @property {VisibilityConfig} [visibility]
  * @property {'exact' | 'normalized'} fileHash how a whole-file anchor on this family's files is hashed (docs/anchors.md → Hash)
+ * @property {boolean} [partialTypes] a type may be declared in parts across files (C# partial): the class draft joins same-symbol, same-namespace declarations (docs/class-views.md → The draft tool)
  */
 
 /** @type {Record<string, LanguageEntry>} */

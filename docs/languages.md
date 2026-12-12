@@ -24,6 +24,7 @@ How a file type gets symbols. Code: `src/anchors/languages.js` (the registry), `
 | `signatureStrip` | a regex source removed from the end of a signature (Ruby `def f; end`) |
 | `visibility` | `{words, sections, byName, defaults}`, [code-facts.md](code-facts.md#visibility) |
 | `fileHash` | `exact` (JavaScript, TypeScript, Python) or `normalized`: how a whole-file anchor is hashed ([anchors.md → Hash](anchors.md#hash)) |
+| `partialTypes` | `true` when a type may be declared in parts across files (C# `partial`); `draft_class_view` joins same-symbol, same-namespace declarations into one type ([class-views.md → The draft tool](class-views.md#the-draft-tool)) |
 
 A query is compiled once per grammar and cached beside the parser (`queryFor`, `src/anchors/parser.js`). A query that does not compile throws an error naming the family; `tests/languages.test.js` compiles every query for every grammar of its family, checks every capture name against the vocabulary and every node type in `comments` and `strings` against the grammar, so none reaches runtime.
 

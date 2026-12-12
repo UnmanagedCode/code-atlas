@@ -14,6 +14,7 @@ import { validate } from './_jsonSchemaSubset.js';
 // - text-fallback (.kt) items carry approximate, overloaded Java members each meet their own overload;
 // - TS interface members and overload signatures are never anchored and still check ok;
 // - draft_class_view is read-only (byte-identical atlas, no write exec) and refuses cross, no inputs and too many types;
+// - a C# partial type drafts as one type and its anchor resolves to its own half (members of the other half carry their own anchors);
 // - every reply matches the manifest.
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -282,4 +283,35 @@ test('draft_class_view leaves a type with several definitions unanchored, notes 
   assert.ok(draft.notes.some((n) => /more than one definition/.test(n)), draft.notes.join('|'));
   const c = await call('check');
   assert.ok(!items(c, 'dup').some((i) => i.status === 'ambiguous' || i.status === 'missing'));
+});
+
+// Invariant: a C# partial type split over files drafts as one type through the tools; its type anchor resolves to its own half only (the
+// item cites those lines, no evidencePath), the other half's member is anchored in its file, and every item checks ok.
+test('a C# partial type drafts as one type through the tools; its anchor resolves to its own half and every item checks ok', async (t) => {
+  const ns = (body) => `namespace Shop\n{\n${body}}\n`;
+  const cs = {
+    'cs/Order.cs': ns('    public partial class Order : EntityBase\n    {\n        public string Id { get; }\n        public decimal Total { get; private set; }\n        public void MarkPaid() { }\n    }\n'),
+    'cs/Order.Pricing.cs': ns('    public partial class Order\n    {\n        public decimal ApplyDiscount(decimal pct) { Total = Total * (1m - pct / 100m); return Total; }\n    }\n'),
+    'cs/EntityBase.cs': ns('    public abstract class EntityBase { }\n'),
+    'cs/IOrderRepository.cs': ns('    public interface IOrderRepository\n    {\n        Order Find(string id);\n        void Save(Order order);\n    }\n'),
+    'cs/SqlOrderRepository.cs': ns('    public sealed class SqlOrderRepository : IOrderRepository\n    {\n        public Order Find(string id) { return null; }\n        public void Save(Order order) { }\n    }\n'),
+  };
+  const { call, draftPut } = await setup(t, cs);
+  const { doc } = await draftPut('cs-orders', Object.keys(cs));
+  assert.deepEqual(doc.types.map((x) => x.id), ['order', 'entitybase', 'iorderrepository', 'sqlorderrepository']);
+  assert.deepEqual(doc.types[0].members.find((m) => m.name === 'ApplyDiscount').anchor, { path: 'cs/Order.Pricing.cs', symbol: 'Order.ApplyDiscount' });
+  assert.deepEqual(doc.relations.map((r) => `${r.from}>${r.to} ${r.kind}`).sort(), [
+    'iorderrepository>order uses', 'order>entitybase inherits', 'sqlorderrepository>iorderrepository implements', 'sqlorderrepository>order uses',
+  ]);
+  const c = await call('check');
+  assert.equal(c.valid, true);
+  const its = items(c, 'cs-orders');
+  assert.deepEqual([...new Set(its.map((i) => i.status))], ['ok']);
+  const typeItem = c.views.find((v) => v.id === 'cs-orders').anchors.find((a) => a.owner.type === 'order' && a.owner.member === undefined);
+  assert.equal(typeItem.ref, 'cs/Order.cs#Order');
+  assert.equal(typeItem.line, 3);
+  assert.equal(typeItem.endLine, 8);
+  const typeCheckItem = its.find((i) => i.owner.type === 'order' && i.owner.member === undefined);
+  assert.equal(typeCheckItem.evidencePath, undefined);
+  assert.ok(its.find((i) => i.owner.member === 3).ref.startsWith('cs/Order.Pricing.cs#'));
 });
