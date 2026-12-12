@@ -63,30 +63,48 @@ export function createTransitionOps(core) {
    * Transition `doc` over the opened atlas: the after picture (composeAfter), the external elements (cross atlas), and its
    * problems: `raw` as the after model's files name them (statuses read these), `problems` remapped into the transition
    * file plus the document's own (`validateTransition`) and `fileProblems` (the stored file's parse or size problems).
+   *
+   * Cross atlas: with `linked` (default), the after picture reads its `links` (core.loadExternal): its external elements
+   * and anchors from the linked worktrees with their transitions overlaid (`checkouts`, `notices`, `linked`), while
+   * `baseExternal` (what `planned` is judged against) stays the main checkouts'. Apply passes `linked: false`.
    */
-  async function evaluate(ctx, doc, { fileProblems = [], memo = new Map(), externals = true } = {}) {
+  async function evaluate(ctx, doc, { fileProblems = [], memo = new Map(), externals = true, linked = true } = {}) {
     const scope = ctx.info.scope;
     const d = isObj(doc) ? doc : {};
     const after = composeAfter(ctx.files, ctx.model, d, ctx.tid);
-    let external;
-    let unreachable;
+    let loaded = { external: undefined, unreachable: undefined, checkouts: new Map(), notices: [], linked: new Map() };
+    let baseExternal;
     if (scope === 'cross' && externals) {
       const all = (m) => core.crossRefsOf(m, [...m.views.keys()]);
-      ({ external, unreachable } = await core.loadExternal(new Set([...all(after.model), ...all(ctx.model)])));
+      const links = linked && isObj(d.links) ? d.links : null;
+      loaded = await core.loadExternal(new Set([...all(after.model), ...all(ctx.model)]), links);
+      baseExternal = links ? (await core.loadExternal(all(ctx.model))).external : loaded.external;
     }
-    const raw = await core.atlasProblems(after.model, { scope, external, memo });
+    const raw = await core.atlasProblems(after.model, { scope, external: loaded.external, memo });
     const own = isObj(doc) ? validateTransition(doc, { tid: ctx.tid, scope }) : [];
-    return { ...after, doc: d, raw, own, problems: [...after.remap(raw), ...own, ...fileProblems], external, unreachable, baseExternal: external };
+    return { ...after, doc: d, raw, own, problems: [...after.remap(raw), ...own, ...fileProblems], ...loaded, baseExternal };
   }
 
   /** The context of the after picture: the opened one with the after model, its externals and the base anchor keys `planned` is judged against. */
   const afterContext = (ctx, ev) => ({
     ...ctx, model: ev.model, base: ctx.model, external: ev.external, unreachable: ev.unreachable, externalLoaded: ctx.info.scope === 'cross',
     problems: ev.raw, baseKeys: core.anchorKeysOf(ctx.model, ctx.info, ev.baseExternal),
+    checkouts: ev.checkouts, notices: ev.notices, linked: ev.linked,
   });
 
-  /** Registers with resolver `r` every anchor use in the put entries of `doc`, as the after picture `actx` holds them. */
+  /**
+   * Registers with resolver `r` every anchor use in the put entries of `doc`, as the after picture `actx` holds them;
+   * in a cross transition, also those of each element a linked transition puts that the after picture shows.
+   */
   function addEntryUses(r, actx, doc) {
+    if (actx.linked?.size) {
+      const shown = core.crossRefsOf(actx.model, [...actx.model.views.keys()]);
+      for (const [ref] of [...actx.linked].filter(([x, change]) => change !== 'removed' && shown.has(x)).sort()) {
+        const el = actx.external?.get(ref);
+        const project = ref.slice(0, ref.indexOf(':'));
+        if (Array.isArray(el?.anchors)) el.anchors.forEach((a) => r.addUse(a, { element: ref }, a?.hash, a?.blob, undefined, project));
+      }
+    }
     for (const { kind, id, entry } of entriesOf(doc)) {
       if (entry.delete) continue;
       if (kind === 'element') {
@@ -102,8 +120,8 @@ export function createTransitionOps(core) {
   /** `ViewStatus` with its problems pointed into the transition file. */
   const remapStatus = (ev, s) => ({ ...s, problems: ev.remap(s.problems) });
 
-  /** What the transition changes per element ref: `{ref: change}`. */
-  const elementChanges = (ctx, doc) => Object.fromEntries(changesOf(ctx.model, doc).elements.map((e) => [e.id, e.change]));
+  /** What the transition changes per element ref: `{ref: change}`, with (cross) each `<project>:<id>` a linked transition changes. */
+  const elementChanges = (ctx, ev) => Object.fromEntries([...changesOf(ctx.model, ev.doc).elements.map((e) => [e.id, e.change]), ...[...ev.linked].sort()]);
 
   /**
    * Conformance of transition `doc` (docs/protocol.md → Shapes): every anchor use in its own put entries, resolved in the
@@ -176,7 +194,7 @@ export function createTransitionOps(core) {
       const r = await core.viewReplyOf(ctx, view);
       return { view: r.view, source: r.source, elements: r.elements, status: r.status };
     };
-    const transition = { id: ctx.tid, change, elements: elementChanges(ctx, ev.doc), before: null };
+    const transition = { id: ctx.tid, change, elements: elementChanges(ctx, ev), before: null };
     if (!inAfter) return { atlas: ctx.info, ...await baseReply(), transition };
     const r = await core.viewReplyOf(actx, view);
     return { ...r, status: remapStatus(ev, r.status), transition: { ...transition, before: inBase ? await baseReply() : null } };
@@ -417,7 +435,8 @@ export function createTransitionOps(core) {
   async function applyTransition(args, caller) {
     const ctx = await openTransition(args, caller, { write: true });
     const doc = ctx.tentry.doc;
-    const ev = await evaluate(ctx, doc);
+    // Apply lands on main checkouts: the links are ignored, so it waits until the linked branches have merged.
+    const ev = await evaluate(ctx, doc, { linked: false });
     const own = ev.own.filter(isError);
     if (own.length) throw new Refusal('ATLAS_INVALID', `transition '${ctx.tid}' is invalid: ${own.slice(0, 3).map((p) => `${p.code} ${p.path}`).join('; ')}`, { problems: own });
     const conflicts = conflictsOf(ctx.model, doc);

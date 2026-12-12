@@ -11,6 +11,7 @@ import { carryElementStamps, carryViewStamps, unstampElement, unstampView } from
 import { ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
 import path from 'node:path';
 import { ATLAS_SCOPES, FORMAT_VERSION, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
+import { changesOf, composeAfter } from './model/transition.js';
 import { isError, problem, problemKey, validateAtlas, viewProblems } from './model/validate.js';
 import { Refusal } from './refusals.js';
 import { mapsEdges, parseSketch, sketchEdgeProblems, sketchProblems } from './sketch/parse.js';
@@ -190,10 +191,16 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   }
 
   /**
-   * The elements `project:id` refs name, read from their projects' main checkouts: `{external, unreachable}` where
-   * `external` maps ref → element doc or null, and `unreachable` maps project → reason for those that could not be read.
+   * The elements `project:id` refs name, read from their projects' main checkouts: `{external, unreachable, checkouts,
+   * notices, linked}` where `external` maps ref → element doc or null, and `unreachable` maps project → reason for those
+   * that could not be read.
+   *
+   * `links` (a cross transition's, docs/storage.md → Cross transitions) reads a linked project from its worktree instead,
+   * with its transition overlaid: `checkouts` maps each project read from a worktree → `{store, worktree}`, so its anchors
+   * resolve there too; `linked` maps each ref whose element that transition changes → its change (`CHANGE_KINDS`). A worktree cc does not know (merged
+   * and deleted, typically) falls back to the main checkout, and `notices` says so.
    */
-  async function loadExternal(refs) {
+  async function loadExternal(refs, links = null) {
     const byProject = new Map();
     for (const ref of refs) {
       const p = parseRef(ref, 'cross');
@@ -201,20 +208,52 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       if (!byProject.has(p.project)) byProject.set(p.project, []);
       byProject.get(p.project).push([ref, p.id]);
     }
+    const linkOf = (project) => {
+      const l = isObj(links) && Object.hasOwn(links, project) ? links[project] : null;
+      return isObj(l) ? { worktree: isId(l.worktree) ? l.worktree : null, transition: isId(l.transition) ? l.transition : null } : null;
+    };
     const external = new Map();
     const unreachable = new Map();
-    for (const [project, list] of byProject) {
+    const checkouts = new Map();
+    const notices = [];
+    const linked = new Map();
+    const projects = new Set([...byProject.keys(), ...Object.keys(isObj(links) ? links : {}).filter((p) => linkOf(p))]);
+    for (const project of projects) {
+      const link = linkOf(project);
       let model;
       try {
-        model = fromFiles((await mainStore(project).readAll()).files);
+        let read = null;
+        if (link?.worktree) {
+          const store = execStore(ccUrl, { project, worktree: link.worktree });
+          try {
+            read = await store.readAll();
+            checkouts.set(project, { store, worktree: link.worktree });
+          } catch (e) {
+            if (!(e instanceof Refusal) || e.code !== 'WORKTREE_UNKNOWN') throw e;
+            notices.push(`${project}: cc does not know worktree '${link.worktree}' (merged and deleted?), so its elements and anchors read the main checkout`);
+          }
+        }
+        const fellBack = read === null && !!link?.worktree;
+        read ??= await mainStore(project).readAll();
+        model = fromFiles(read.files);
+        if (link?.transition) {
+          const t = model.transitions.get(link.transition);
+          if (isObj(t?.doc)) {
+            for (const e of changesOf(model, t.doc).elements) linked.set(`${project}:${e.id}`, e.change);
+            model = composeAfter(read.files, model, t.doc, link.transition).model;
+          } else if (!fellBack) {
+            notices.push(`${project}: no readable transition '${link.transition}' in ${checkouts.has(project) ? `worktree '${link.worktree}'` : 'its main checkout'}, so its atlas reads without it`);
+          }
+        }
       } catch (e) {
         if (!(e instanceof Refusal)) throw e;
-        unreachable.set(project, e.message);
+        if (byProject.has(project)) unreachable.set(project, e.message);
+        else notices.push(`${project}: its linked checkout could not be read (${e.message}), so its anchors read the main checkout`);
         continue;
       }
-      for (const [ref, id] of list) external.set(ref, model.elements.get(id)?.doc ?? null);
+      for (const [ref, id] of byProject.get(project) ?? []) external.set(ref, model.elements.get(id)?.doc ?? null);
     }
-    return { external, unreachable };
+    return { external, unreachable, checkouts, notices, linked };
   }
 
   const crossRefsOf = (model, viewIds) => {

@@ -90,14 +90,14 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 
 `planned` is inferred, never written: an anchor carries no flag. It exists only in a transition's after picture (a base reply never contains it).
 
-- Inside a transition, an anchor use reads `planned` when it resolves `missing` because its file is absent or no definition has that name (not a path leading outside the checkout or to a non-file), **and** its key (the checkout it reads plus its path and symbol) appears in no anchor of the base picture: the base atlas's element and view anchors, plus, in the cross atlas, the anchors of the external elements its base views show.
+- Inside a transition, an anchor use reads `planned` when it resolves `missing` because its file is absent or no definition has that name (not a path leading outside the checkout or to a non-file), **and** its key (the checkout it reads plus its path and symbol) appears in no anchor of the base picture: the base atlas's element and view anchors, plus, in the cross atlas, the anchors of the external elements its base views show (read from main checkouts, whatever the transition's `links`).
 - Every other unresolved anchor stays `missing`: an anchor already known from the base that does not resolve is drift, not a plan.
 - The rule covers every anchor position alike: element anchors, flow step anchors, sketch node and edge anchors, canvas `data-atlas-anchor`.
 - A `planned` reason carries the same did-you-mean suggestions as `missing`, so a misspelt anchor to existing code shows its likely target.
 - An element whose worst anchor is `planned` reads `planned`.
 - Stamping never sees `planned`: `check {stamp: true}` is refused with a transition.
 
-Conformance (`check` with `transition`) gives each anchor use in the transition's own entries a verdict:
+Conformance (`check` with `transition`) gives a verdict to each anchor use in the transition's own entries and, in a cross transition, in each element a linked transition puts that its after picture shows ([storage.md → Cross transitions](storage.md#cross-transitions)):
 
 | Status | Verdict |
 |---|---|

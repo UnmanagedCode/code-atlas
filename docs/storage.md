@@ -74,6 +74,17 @@ A transition (`transitions/<id>.json`) is a named change set on its atlas: the b
 - A transition read in a checkout resolves its anchors against that checkout's code, so `planned` turns `resolved` as the code is written there.
 - At most `TRANSITIONS_MAX` per atlas; each file at most `TRANSITION_BYTES_MAX` (`src/limits.js`).
 
+## Cross transitions
+
+A feature spanning projects is one project transition per project it builds in, plus one cross transition (`cross/transitions/<id>.json`) showing the landscape. The cross transition's `links: {<project>: {worktree?, transition?}}` points at them (`loadExternal`, `src/ops.js`):
+
+- **Refs:** a `<project>:<id>` ref of the after picture reads that project's atlas in `links[p].worktree`, with `links[p].transition` overlaid, so it can show an element only that project transition adds.
+- **Anchors:** a linked project's anchors (the cross atlas's own and its elements') resolve in the linked worktree. The anchors of each element a linked transition puts that the after picture shows are part of the conformance; they read `planned` until built in the worktree.
+- **Fallback:** a worktree cc does not know (merged and deleted, the normal end of a branch) reads the main checkout; the conformance's `notices` say so. A linked transition missing from the worktree it names is read without, also with a notice.
+- **Base picture:** `planned` is judged against the main checkouts, links or not.
+- **Apply ignores `links`:** it reads main checkouts only, so it is refused (`ATLAS_INVALID`, `REF_DANGLING`; or `TRANSITION_UNBUILT`) until each project transition is applied and its branch merged. Order: apply each project transition on its branch, merge, then apply the cross transition.
+- Cross elements of the form `<project>:<id>` keep being stamped from their own project's atlas.
+
 ## Cross-project atlas — `$CONDUCTOR_PLUGIN_DATA_DIR/cross/`
 
 - One per cc install, on cc's machine, read and written with `node:fs` (`src/store/fsStore.js`).

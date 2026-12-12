@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { addWorktree, git, makeRepo, mkTmp, startApp, write } from './_fixtures.js';
+import { validate } from './_jsonSchemaSubset.js';
+
+// Cross transitions: `links` read a project's linked worktree with its transition overlaid; apply lands on main checkouts.
+
+const manifest = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'conductor.plugin.json'), 'utf8'));
+const OUTPUT = Object.fromEntries(manifest.mcp.tools.map((t) => [t.name, t.outputSchema]));
+
+const API = { id: 'api', kind: 'module', name: 'API', anchors: [{ path: 'src/api.js', symbol: 'listItems' }] };
+const QUEUE = { id: 'retry-queue', kind: 'queue', name: 'Retry queue', anchors: [{ path: 'src/retry.js', symbol: 'Retry.run' }] };
+const LAND = { id: 'land', title: 'Landscape', tier: 'schema', type: 'map', nodes: ['shop:api'], edges: [] };
+const LAND_AFTER = { ...LAND, nodes: ['shop:api', 'shop:retry-queue'], edges: [{ from: 'shop:api', to: 'shop:retry-queue', label: 'retries' }] };
+const CROSS = { atlas: 'cross' };
+const FEAT = { project: 'shop', worktree: 'feat' };
+const LINKED = { shop: { worktree: 'feat', transition: 'retry' } };
+
+/**
+ * Project `shop` with a committed in-tree atlas (api) and a worktree `feat` whose transition `retry` adds retry-queue;
+ * a cross atlas with view `land` showing shop:api, and cross transition `landscape` linked to shop/feat's `retry`.
+ */
+async function setup(t) {
+  const shop = makeRepo(t, { name: 'shop' });
+  const wt = path.join(mkTmp(t), 'feat');
+  const app = await startApp(t, { projects: { shop: { dir: shop, worktrees: { feat: wt } } }, dataDir: mkTmp(t) });
+  const call = async (tool, args = {}, format = 'json') => {
+    const body = await app.call(tool, args, { format });
+    if (body.structured) {
+      assert.deepEqual(validate(OUTPUT[tool], body.structured), [], `${tool} reply matches its outputSchema`);
+      return body.structured;
+    }
+    return format === 'text' && body.text !== undefined ? body.text : body;
+  };
+  await call('put_elements', { project: 'shop', elements: [API] });
+  git(shop, 'add', '-A');
+  git(shop, 'commit', '-q', '-m', 'atlas');
+  addWorktree(shop, wt, 'feat');
+  await call('put_transition', { ...FEAT, id: 'retry', title: 'Retry queue' });
+  assert.equal((await call('put_elements', { ...FEAT, transition: 'retry', elements: [QUEUE] })).transition, 'retry');
+  await call('put_view', { ...CROSS, view: LAND });
+  await call('put_transition', { ...CROSS, id: 'landscape', title: 'Retry landscape', links: LINKED });
+  return { shop, wt, call };
+}
+
+// Invariant: a `<project>:<id>` ref resolves in the linked worktree's atlas with its transition overlaid, and only with the link.
+test('a ref to an element only a linked transition adds validates with the link, and only with it', async (t) => {
+  const { call } = await setup(t);
+  const put = await call('put_view', { ...CROSS, transition: 'landscape', view: LAND_AFTER });
+  assert.equal(put.view, 'land', JSON.stringify(put));
+  await call('put_transition', { ...CROSS, id: 'bare', title: 'No links' });
+  const refused = await call('put_view', { ...CROSS, transition: 'bare', view: LAND_AFTER });
+  assert.equal(refused.code, 'ATLAS_INVALID');
+  assert.ok(refused.details.problems.some((p) => p.code === 'REF_DANGLING' && p.file === 'transitions/bare.json'), JSON.stringify(refused.details));
+  assert.equal((await call('put_transition', { project: 'shop', id: 'x', title: 'X', links: LINKED })).code, 'INVALID_ARGUMENT', 'links are cross only');
+});
+
+// Invariant: the linked transition's element anchors are in the conformance and resolve in the linked worktree, not on main.
+test('the anchors of a linked element read planned until built in the linked worktree, then resolved', async (t) => {
+  const { wt, call } = await setup(t);
+  await call('put_view', { ...CROSS, transition: 'landscape', view: LAND_AFTER });
+  const pending = await call('check', { ...CROSS, transition: 'landscape' });
+  assert.deepEqual(pending.transition.anchors.map((a) => [a.ref, a.owner.element, a.status, a.verdict]), [['@shop/src/retry.js#Retry.run', 'shop:retry-queue', 'planned', 'pending']]);
+  assert.deepEqual(pending.views[0].elements.find((e) => e.ref === 'shop:retry-queue').status, 'planned');
+  assert.deepEqual(pending.transition.notices, []);
+  assert.equal((await call('check', CROSS)).views[0].anchors.some((a) => a.status === 'planned'), false, 'the base never reads planned');
+
+  write(wt, 'src/retry.js', 'export class Retry {\n  run() { return 1; }\n}\n');
+  const built = await call('check', { ...CROSS, transition: 'landscape' });
+  assert.deepEqual(built.transition.counts, { resolved: 1, pending: 0, diverged: 0, unknown: 0 });
+  assert.equal(built.transition.anchors[0].reason, null);
+  const view = await call('get_view', { ...CROSS, transition: 'landscape', view: 'land' });
+  const anchor = view.status.anchors.find((a) => a.ref === '@shop/src/retry.js#Retry.run');
+  assert.deepEqual([anchor.status, anchor.line], ['unverified', 2], 'resolved in the worktree, where the code is');
+  assert.deepEqual(view.transition.elements, { 'shop:retry-queue': 'added' }, 'a linked transition\'s change is the view\'s element change');
+});
+
+// Invariant: a linked worktree cc does not know falls back to the main checkout, and the reply says so.
+test('an unknown linked worktree reads the main checkout, with a notice', async (t) => {
+  const { call } = await setup(t);
+  await call('put_view', { ...CROSS, transition: 'landscape', view: LAND_AFTER });
+  await call('put_transition', { ...CROSS, id: 'landscape', title: 'Retry landscape', links: { shop: { worktree: 'gone', transition: 'retry' } } });
+  const checked = await call('check', { ...CROSS, transition: 'landscape' });
+  assert.equal(checked.transition.notices.length, 1);
+  assert.match(checked.transition.notices[0], /^shop: cc does not know worktree 'gone'/);
+  assert.ok(checked.problems.some((p) => p.code === 'REF_DANGLING'), 'main has no retry-queue');
+  assert.match(await call('check', { ...CROSS, transition: 'landscape' }, 'text'), /\nnotice: shop: cc does not know worktree 'gone'/);
+});
+
+// Invariant: apply ignores links: refused while main lacks the linked elements, accepted once the project's transition merged.
+test('apply waits for the linked transition to land on main, then succeeds', async (t) => {
+  const { shop, wt, call } = await setup(t);
+  await call('put_view', { ...CROSS, transition: 'landscape', view: LAND_AFTER });
+  write(wt, 'src/retry.js', 'export class Retry {\n  run() { return 1; }\n}\n');
+  assert.equal((await call('check', { ...CROSS, transition: 'landscape' })).transition.counts.resolved, 1, 'built in the worktree');
+  const early = await call('apply_transition', { ...CROSS, transition: 'landscape' });
+  assert.equal(early.code, 'ATLAS_INVALID');
+  assert.ok(early.details.problems.some((p) => p.code === 'REF_DANGLING'), JSON.stringify(early.details));
+
+  assert.deepEqual((await call('apply_transition', { ...FEAT, transition: 'retry' })).applied.elements, { added: 1, changed: 0, removed: 0 });
+  git(wt, 'add', '-A');
+  git(wt, 'commit', '-q', '-m', 'retry queue');
+  git(shop, 'merge', '-q', 'feat');
+
+  const applied = await call('apply_transition', { ...CROSS, transition: 'landscape' });
+  assert.deepEqual(applied.applied.views, { added: 0, changed: 1, removed: 0 });
+  const after = await call('check', CROSS);
+  assert.deepEqual(after.views[0].elements.map((e) => [e.ref, e.status]), [['shop:api', 'unverified'], ['shop:retry-queue', 'unverified']]);
+  assert.deepEqual((await call('read_atlas', CROSS)).transitions, []);
+});
