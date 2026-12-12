@@ -1,7 +1,8 @@
 // The one implementation of every atlas operation: the MCP tools and the viewer's REST routes both call it.
 import { STAMP_CAUSE, UNSTAMPABLE, useStatus, worst } from './anchors/drift.js';
 import { checkClassView } from './anchors/classCheck.js';
-import { pairClass } from './model/viewDiff.js';
+import { checkSequenceView } from './anchors/sequenceCheck.js';
+import { pairClass, pairSequence } from './model/viewDiff.js';
 import { describeChanges } from './anchors/change.js';
 import { codeFacts } from './anchors/facts.js';
 import { draftClassView as draft } from './classDraft.js';
@@ -13,7 +14,7 @@ import { ELEMENTS_MAX, SOURCES_PER_READ_MAX, SOURCE_MAX_BYTES, VIEW_BYTES_MAX, V
 import { anchorKey, formatAnchor } from './model/anchorString.js';
 import { arrangementHash } from './model/arrangement.js';
 import { carryElementStamps, carryViewStamps, unstampElement, unstampView } from './model/stamps.js';
-import { isClassOwner, ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
+import { isStructuralOwner, ownerLabel, parseRef, participantAnchors, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
 import path from 'node:path';
 import { ATLAS_SCOPES, FORMAT_VERSION, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
 import { changesOf, composeAfter } from './model/transition.js';
@@ -105,6 +106,9 @@ export function anchorKeysOf(model, info, external = undefined) {
   return keys;
 }
 
+/** Whether view document `d` has items: a class or sequence view, checked against the code facts. */
+export const hasItems = (d) => d?.tier === 'schema' && (d.type === 'class' || d.type === 'sequence');
+
 /** The elements and view summaries of atlas `model`, as `read_atlas` lists them. */
 export function pictureOf(model) {
   const elements = [...model.elements.keys()].sort().map((id) => model.elements.get(id).doc).filter(Boolean);
@@ -119,7 +123,7 @@ export function pictureOf(model) {
   return { elements, views };
 }
 
-/** The references outside the call that still point at the `elements` and `views` it deletes, in atlas `model`. */
+/** The references outside the call that still point at the `elements` and `views` it deletes (element refs, drills, a sequence view's class views), in atlas `model`. */
 export function referencesTo(model, elements, views) {
   const references = [];
   const gone = new Set(elements);
@@ -130,6 +134,16 @@ export function referencesTo(model, elements, views) {
       if (gone.has(r.ref) && !seen.has(r.ref)) {
         seen.add(r.ref);
         references.push({ from: `view:${vid}`, file: v.file, ref: r.ref });
+      }
+    }
+    // A sequence view's type participants name class views.
+    if (v.doc.tier === 'schema' && v.doc.type === 'sequence' && Array.isArray(v.doc.participants)) {
+      for (const p of v.doc.participants) {
+        const cls = p?.type?.view;
+        if (typeof cls === 'string' && views.includes(cls) && !seen.has(cls)) {
+          seen.add(cls);
+          references.push({ from: `view:${vid}`, file: v.file, ref: cls });
+        }
       }
     }
   }
@@ -442,18 +456,26 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const source = sourceOf(info, a);
       return source ? locKey(source, a) : null;
     };
-    /** The items of class view `doc`, as AnchorStatus-shaped objects, from the locations resolved so far. */
+    /** The items of class or sequence view `doc`, as AnchorStatus-shaped objects, from the locations resolved so far. */
     const itemsOf = async (doc) => {
       const valid = (a) => isObj(a) && !anchorPathProblem(a.path) && !!sourceOf(info, a);
+      // A transition judges the view against its own base version (same tier and type), never another view's.
+      const was = ctx.base ? ctx.base.views.get(doc.id)?.doc : null;
+      const baseDoc = was?.tier === doc.tier && was?.type === doc.type ? was : null;
       const wanted = [];
-      for (const t of Array.isArray(doc.types) ? doc.types : []) {
-        if (valid(t?.anchor)) wanted.push(t.anchor);
-        for (const m of Array.isArray(t?.members) ? t.members : []) if (valid(m?.anchor)) wanted.push(m.anchor);
+      let pairing = null;
+      if (doc.type === 'sequence') {
+        for (const m of Array.isArray(doc.messages) ? doc.messages : []) if (typeof m?.call === 'string' && valid(m.anchor)) wanted.push(m.anchor);
+        pairing = ctx.base ? pairSequence(baseDoc, doc) : null;
+      } else {
+        for (const t of Array.isArray(doc.types) ? doc.types : []) {
+          if (valid(t?.anchor)) wanted.push(t.anchor);
+          for (const m of Array.isArray(t?.members) ? t.members : []) if (valid(m?.anchor)) wanted.push(m.anchor);
+        }
+        // The paired base members' anchors are read too (a moved member's old file).
+        pairing = ctx.base ? pairClass(baseDoc, doc) : null;
+        for (const old of Object.values(pairing?.members ?? {}).flat()) if (valid(old?.anchor)) wanted.push(old.anchor);
       }
-      // A transition pairs the view with its own base version; the paired base members' anchors are read too (a moved member's old file).
-      const baseDoc = ctx.base ? ctx.base.views.get(doc.id)?.doc : null;
-      const pairing = ctx.base ? pairClass(baseDoc?.tier === 'schema' && baseDoc.type === 'class' ? baseDoc : null, doc) : null;
-      for (const was of Object.values(pairing?.members ?? {}).flat()) if (valid(was?.anchor)) wanted.push(was.anchor);
       await loadFacts(wanted);
       const locationOf = (a) => {
         if (!valid(a)) return null;
@@ -461,8 +483,9 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
         const loc = resolved.get(key);
         return loc ? { state: loc.state, planned: isPlanned(loc, key), reason: loc.reason } : null;
       };
-      const deps = { locationOf, factsOf: (a) => (valid(a) ? factsOf(a) : null), linesOf, sourceOf: (a) => sourceOf(info, a), keyOf: keyOfAnchor, pairing };
-      return checkClassView(doc, deps).map((r) => {
+      const deps = { locationOf, factsOf: (a) => (valid(a) ? factsOf(a) : null), sourceOf: (a) => sourceOf(info, a), keyOf: keyOfAnchor, pairing };
+      const results = doc.type === 'sequence' ? checkSequenceView(doc, deps) : checkClassView(doc, { ...deps, linesOf });
+      return results.map((r) => {
         const has = r.line !== null;
         return {
           ref: r.ref, owner: r.owner, status: r.status,
@@ -513,15 +536,17 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const v = model.views.get(id);
       const start = uses.length;
       if (v?.doc) for (const va of viewAnchors(v.doc, v.source)) if (va.anchor) addUse(va.anchor, va.owner, va.hash, va.blob, { holder: va.anchor, viewAnchor: va });
+      // A type participant's anchor lives in its class view: resolved here for the header's link and status, never stamped through this view.
+      if (v?.doc) for (const pa of participantAnchors(v.doc, model)) addUse(pa.anchor, pa.owner);
       viewUses.set(id, [start, uses.length]);
     }
 
     const resolved = await resolve(locations);
-    // Class views: each type, member and relation against the code facts.
-    const classItems = new Map();
+    // Class views (each type, member and relation) and sequence views (each checked message) against the code facts.
+    const viewItems = new Map();
     for (const id of ids) {
       const d = model.views.get(id)?.doc;
-      if (d?.tier === 'schema' && d.type === 'class') classItems.set(id, await itemsOf(d));
+      if (hasItems(d)) viewItems.set(id, await itemsOf(d));
     }
     const slice = ([a, b]) => uses.slice(a, b).map(anchorStatusOf);
     const elementStatus = (ref) => {
@@ -538,7 +563,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const own = [...viewProblems(problems, model, id), ...problems.filter((p) => shownFiles.has(p.file))];
       const elements = refs.map((ref) => ({ ref, status: elementStatus(ref) }));
       const anchors = [...refs.flatMap((ref) => slice(elementUses.get(ref))), ...slice(viewUses.get(id))];
-      const items = classItems.get(id);
+      const items = viewItems.get(id);
       const verifiedAt = cleanVerifiedAt(v?.doc?.verifiedAt);
       // A stamp without `arrangement` predates arrangement hashes and is trusted.
       const rearranged = !!v?.doc && !!verifiedAt?.arrangement && verifiedAt.arrangement !== arrangementHash(v.doc, v.source);
@@ -577,7 +602,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   // ── tools ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
   const transitions = createTransitionOps({
-    open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf: (ctx, view) => viewReplyOf(ctx, view),
+    hasItems, open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf: (ctx, view) => viewReplyOf(ctx, view),
     commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo, pictureOf,
     checkElementsInput, checkViewInput, deleteLists, canvasOf,
   });
@@ -684,6 +709,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     await refuseNewErrors(ctx, next);
     const anchors = anchorResolver(ctx);
     for (const va of viewAnchors(doc, args.source)) if (va.anchor) anchors.addUse(va.anchor, va.owner, va.hash, va.blob);
+    for (const pa of participantAnchors(doc, next)) anchors.addUse(pa.anchor, pa.owner);
     await anchors.resolve();
     await ensureMeta(ctx.store, ctx.model);
     if (srcRel) await ctx.store.write(srcRel, args.source);
@@ -759,7 +785,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     for (const u of first.uses) {
       const loc = first.resolved.get(u.key);
       if (loc.state !== 'resolved') continue;
-      if (isClassOwner(u.owner)) continue; // structure only: a class view's conformance is its staleness check, so no hash or blob is written
+      if (isStructuralOwner(u.owner)) continue; // structure only: a class or sequence view's conformance is its staleness check, so no hash or blob is written
       anchors++;
       if (u.viewAnchor) {
         const v = ctx.model.views.get(u.viewAnchor.owner.view).doc;

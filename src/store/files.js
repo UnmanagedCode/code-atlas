@@ -122,7 +122,10 @@ const canonView = (v) => order(v, CANONICAL_KEYS.view, {
   groups: each(group),
   // A sketch's edges map anchors; a map's are plain.
   edges: each((e) => (v.tier === 'sketch' ? order(e, CANONICAL_KEYS.sketchEdge, { anchor }) : order(e, CANONICAL_KEYS.edge))),
+  // A flow's participants are element refs; a sequence view's are objects.
+  participants: each((p) => order(p, CANONICAL_KEYS.participant, { type: (t) => order(t, CANONICAL_KEYS.typeRef) })),
   steps: each((s) => order(s, CANONICAL_KEYS.step, { anchor })),
+  messages: each((m) => order(m, CANONICAL_KEYS.message, { anchor })),
   types: each((t) => order(t, CANONICAL_KEYS.classType, { anchor, members: each((m) => order(m, CANONICAL_KEYS.member, { anchor })) })),
   relations: each((r) => order(r, CANONICAL_KEYS.relation, { anchor })),
   fragments: each((f) => order(f, CANONICAL_KEYS.fragment, { else: each((e) => order(e, CANONICAL_KEYS.fragmentElse)) })),

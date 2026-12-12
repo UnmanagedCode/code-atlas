@@ -854,7 +854,7 @@
                       "owner": {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, class-view relation index, sequence message index, or sequence participant id).",
                         "properties": {
                           "element": {
                             "type": "string"
@@ -879,6 +879,12 @@
                           },
                           "relation": {
                             "type": "integer"
+                          },
+                          "message": {
+                            "type": "integer"
+                          },
+                          "participant": {
+                            "type": "string"
                           }
                         }
                       },
@@ -914,7 +920,7 @@
                       },
                       "label": {
                         "type": "string",
-                        "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                        "description": "A class relation or sequence message item only: `From — kind To` or `From → To: call`."
                       },
                       "evidencePath": {
                         "type": "string",
@@ -1043,7 +1049,7 @@
                       "owner": {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, class-view relation index, sequence message index, or sequence participant id).",
                         "properties": {
                           "element": {
                             "type": "string"
@@ -1068,6 +1074,12 @@
                           },
                           "relation": {
                             "type": "integer"
+                          },
+                          "message": {
+                            "type": "integer"
+                          },
+                          "participant": {
+                            "type": "string"
                           }
                         }
                       },
@@ -1103,7 +1115,7 @@
                       },
                       "label": {
                         "type": "string",
-                        "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                        "description": "A class relation or sequence message item only: `From — kind To` or `From → To: call`."
                       },
                       "evidencePath": {
                         "type": "string",
@@ -1164,7 +1176,7 @@
                       }
                     }
                   },
-                  "description": "Class views only: each type, member and relation checked against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
+                  "description": "Class and sequence views only: each type, member, relation or checked message against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
                 }
               }
             },
@@ -1364,7 +1376,7 @@
                               "owner": {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                                "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, class-view relation index, sequence message index, or sequence participant id).",
                                 "properties": {
                                   "element": {
                                     "type": "string"
@@ -1389,6 +1401,12 @@
                                   },
                                   "relation": {
                                     "type": "integer"
+                                  },
+                                  "message": {
+                                    "type": "integer"
+                                  },
+                                  "participant": {
+                                    "type": "string"
                                   }
                                 }
                               },
@@ -1424,7 +1442,7 @@
                               },
                               "label": {
                                 "type": "string",
-                                "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                                "description": "A class relation or sequence message item only: `From — kind To` or `From → To: call`."
                               },
                               "evidencePath": {
                                 "type": "string",
@@ -1553,7 +1571,7 @@
                               "owner": {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                                "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, class-view relation index, sequence message index, or sequence participant id).",
                                 "properties": {
                                   "element": {
                                     "type": "string"
@@ -1578,6 +1596,12 @@
                                   },
                                   "relation": {
                                     "type": "integer"
+                                  },
+                                  "message": {
+                                    "type": "integer"
+                                  },
+                                  "participant": {
+                                    "type": "string"
                                   }
                                 }
                               },
@@ -1613,7 +1637,7 @@
                               },
                               "label": {
                                 "type": "string",
-                                "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                                "description": "A class relation or sequence message item only: `From — kind To` or `From → To: call`."
                               },
                               "evidencePath": {
                                 "type": "string",
@@ -1674,7 +1698,7 @@
                               }
                             }
                           },
-                          "description": "Class views only: each type, member and relation checked against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
+                          "description": "Class and sequence views only: each type, member, relation or checked message against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
                         }
                       }
                     }
@@ -1861,7 +1885,7 @@
                   "owner": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, class-view relation index, sequence message index, or sequence participant id).",
                     "properties": {
                       "element": {
                         "type": "string"
@@ -1886,6 +1910,12 @@
                       },
                       "relation": {
                         "type": "integer"
+                      },
+                      "message": {
+                        "type": "integer"
+                      },
+                      "participant": {
+                        "type": "string"
                       }
                     }
                   },
@@ -1921,7 +1951,7 @@
                   },
                   "label": {
                     "type": "string",
-                    "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                    "description": "A class relation or sequence message item only: `From — kind To` or `From → To: call`."
                   },
                   "evidencePath": {
                     "type": "string",
@@ -1992,13 +2022,13 @@
       },
       {
         "name": "put_view",
-        "description": "Create or replace one view, a whole document (shapes under `view`, sketch and canvas markup under `source`). Tiers: `schema` with type `map` (logical structure: components and how they connect) `flow` (ordered steps across components) or `class` (the types of a module and how they relate, checked against the code); `sketch` (Mermaid); `canvas` (an HTML fragment on the viewer's toolkit). The reply resolves the view's own anchors (flow steps, class-view types, members and relations, sketch nodes and edges, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems. Stamp fields in the input (verifiedAt, anchorHashes, anchorBlobs, and an anchor's hash and blob) are ignored, so a view from get_view can be edited and put back as it is: stored hashes, blob ids and the stamp carry over, but a view whose arrangement changed (anything but its title, description or a flow's style) reads unverified until stamped again.",
+        "description": "Create or replace one view, a whole document (shapes under `view`, sketch and canvas markup under `source`). Tiers: `schema` with type `map` (logical structure: components and how they connect) `flow` (ordered steps across components), `class` (the types of a module and how they relate, checked against the code) or `sequence` (calls between participants in order, each checked by name against the calling method's code); `sketch` (Mermaid); `canvas` (an HTML fragment on the viewer's toolkit). The reply resolves the view's own anchors (flow steps, class-view types, members and relations, sequence messages and participants, sketch nodes and edges, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems. Stamp fields in the input (verifiedAt, anchorHashes, anchorBlobs, and an anchor's hash and blob) are ignored, so a view from get_view can be edited and put back as it is: stored hashes, blob ids and the stamp carry over, but a view whose arrangement changed (anything but its title, description or a flow's style) reads unverified until stamped again.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "view": {
               "type": "object",
-              "description": "The view document: {id, title, description?, tier} plus its tier's keys; ids are lowercase kebab; an element ref is an element id, or `project:id` for another project's element in the cross atlas. Map (tier `schema`, type `map`): nodes: [element ref]; groups?: [{id, label, kind, members: [node id], groups?: [group]}], group kind one of `boundary`|`layer`, each node in at most one group; edges?: [{from, to, label?, technology?}] between nodes. Flow (tier `schema`, type `flow`): style?: `sequence`|`swimlane` (default sequence); participants: [element ref], in lane order; steps: [{from, to, label, kind?, note?, anchor?}] in order, from and to participants (the same one for a self-step), step kind one of `sync`|`async`|`reply`, anchor shaped as in put_elements, at the code that performs the step; fragments?: [{kind, label, first, last, else?: [{at, label}]}] box steps first through last (indexes into steps, from 0), kind one of `alt` (alternatives: label is the first branch's condition, and each else starts another branch at step at, with its own condition), `opt` (runs only when label holds) or `loop` (repeats while label holds); fragments nest but never partly overlap, and one nested in an alt stays inside one branch. Sketch (tier `sketch`): nodes: {<Mermaid node id>: {element: ref} or {anchor: {project?, path, symbol?}}}, required, may be {}; edges?: [{from, to, label?, anchor}] anchor a flowchart's arrows or a stateDiagram's transitions at the code that performs them: from and to are Mermaid node ids (an edge from or to [*] can't be anchored), and label, the edge's text in plain words (no markup), picks one of several edges between the same two nodes. Canvas (tier `canvas`): the common keys only. Class (tier `schema`, type `class`): types: [{id, name, kind, description?, anchor?, members?}] (the types of one module or service, set as that element's `drill`; id unique in the view, kind one of `class`|`interface`|`struct`|`enum`|`trait`|`protocol`|`record`|`union`|`module`, anchor `{path, symbol}` at the type); members: [{name, kind, visibility?, signature?, anchor?}], kind one of `delegate`|`type-alias`|`function`|`method`|`constructor`|`field`|`property`|`constant`|`event`|`variable`|`macro`, visibility one of `public`|`protected`|`private`|`internal`|`package`, signature the declaration as written in code (it may leave out what precedes the name, such as modifiers or a return type written first; from the name on every token must match, whitespace and trailing commas never count); relations?: [{from, to, kind, label?, anchor?}] between type ids of this view, kind one of `inherits`|`implements`|`composes`|`aggregates`|`uses`. A member is looked up by name and signature in its type's code, so leave its anchor off, an overloaded member's included; give it an anchor only when it is declared in another file than its type (a Go method, a C# partial, a Rust impl), and never to an interface member or overload signature. A type with no anchor is external context and is not checked. A class view's items read ok, differs (the code has it but not as drawn), missing or unsupported, never changed; code-atlas__draft_class_view drafts one from code."
+              "description": "The view document: {id, title, description?, tier} plus its tier's keys; ids are lowercase kebab; an element ref is an element id, or `project:id` for another project's element in the cross atlas. Map (tier `schema`, type `map`): nodes: [element ref]; groups?: [{id, label, kind, members: [node id], groups?: [group]}], group kind one of `boundary`|`layer`, each node in at most one group; edges?: [{from, to, label?, technology?}] between nodes. Flow (tier `schema`, type `flow`): style?: `sequence`|`swimlane` (default sequence); participants: [element ref], in lane order; steps: [{from, to, label, kind?, note?, anchor?}] in order, from and to participants (the same one for a self-step), step kind one of `sync`|`async`|`reply`, anchor shaped as in put_elements, at the code that performs the step; fragments?: [{kind, label, first, last, else?: [{at, label}]}] box steps first through last (indexes into steps, from 0), kind one of `alt` (alternatives: label is the first branch's condition, and each else starts another branch at step at, with its own condition), `opt` (runs only when label holds) or `loop` (repeats while label holds); fragments nest but never partly overlap, and one nested in an alt stays inside one branch. Sketch (tier `sketch`): nodes: {<Mermaid node id>: {element: ref} or {anchor: {project?, path, symbol?}}}, required, may be {}; edges?: [{from, to, label?, anchor}] anchor a flowchart's arrows or a stateDiagram's transitions at the code that performs them: from and to are Mermaid node ids (an edge from or to [*] can't be anchored), and label, the edge's text in plain words (no markup), picks one of several edges between the same two nodes. Canvas (tier `canvas`): the common keys only. Class (tier `schema`, type `class`): types: [{id, name, kind, description?, anchor?, members?}] (the types of one module or service, set as that element's `drill`; id unique in the view, kind one of `class`|`interface`|`struct`|`enum`|`trait`|`protocol`|`record`|`union`|`module`, anchor `{path, symbol}` at the type); members: [{name, kind, visibility?, signature?, anchor?}], kind one of `delegate`|`type-alias`|`function`|`method`|`constructor`|`field`|`property`|`constant`|`event`|`variable`|`macro`, visibility one of `public`|`protected`|`private`|`internal`|`package`, signature the declaration as written in code (it may leave out what precedes the name, such as modifiers or a return type written first; from the name on every token must match, whitespace and trailing commas never count); relations?: [{from, to, kind, label?, anchor?}] between type ids of this view, kind one of `inherits`|`implements`|`composes`|`aggregates`|`uses`. A member is looked up by name and signature in its type's code, so leave its anchor off, an overloaded member's included; give it an anchor only when it is declared in another file than its type (a Go method, a C# partial, a Rust impl), and never to an interface member or overload signature. A type with no anchor is external context and is not checked. A class view's items read ok, differs (the code has it but not as drawn), missing or unsupported, never changed; code-atlas__draft_class_view drafts one from code. Sequence (tier `schema`, type `sequence`): participants: [{id, name?, element?, type?: {view, type}}] (an element ref, a class-view type, or neither for an actor, which needs name); messages: [{from, to, label, kind?, call?, note?, anchor?}] in order between participant ids, kind one of `sync`|`async`|`return`, anchor at the calling method and call the member name its body must call (not on a return); fragments? as in a flow, indexing messages. A message with anchor and call reads ok, differs (the caller does not call it) or unsupported (text-matched file), never changed."
             },
             "source": {
               "type": "string",
@@ -2139,7 +2169,7 @@
             },
             "anchors": {
               "type": "array",
-              "description": "The view's own anchors (flow steps, sketch nodes and edges, canvas attributes), resolved against the code now.",
+              "description": "The view's own anchors (flow steps, sequence messages and participants, sketch nodes and edges, canvas attributes), resolved against the code now.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -2161,7 +2191,7 @@
                   "owner": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, class-view relation index, sequence message index, or sequence participant id).",
                     "properties": {
                       "element": {
                         "type": "string"
@@ -2186,6 +2216,12 @@
                       },
                       "relation": {
                         "type": "integer"
+                      },
+                      "message": {
+                        "type": "integer"
+                      },
+                      "participant": {
+                        "type": "string"
                       }
                     }
                   },
@@ -2221,7 +2257,7 @@
                   },
                   "label": {
                     "type": "string",
-                    "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                    "description": "A class relation or sequence message item only: `From — kind To` or `From → To: call`."
                   },
                   "evidencePath": {
                     "type": "string",
@@ -2674,7 +2710,7 @@
       },
       {
         "name": "check",
-        "description": "Validate the atlas (sketch Mermaid included) and resolve every anchor the views reach against the code now: each view's status is the worst of its elements and anchors (missing, ambiguous, changed = stale), `invalid` when its files have error problems, and at best `unverified` until the view itself is stamped. A `changed` anchor's reason gives the size of the change (`+a −b of N lines, in <symbol>`); json carries the hunk in `change.diff`. Comment and blank-line edits inside a symbol are not drift (whitespace inside a string is content). Text replies list only the views and anchors that need action; verbose:true lists every anchor. With stamp:true, records that you reviewed these views against the code: writes the current body hashes, the stamped files' git blob ids and each view's verifiedAt (marked `dirty` when a stamped file has uncommitted changes); refused STAMP_REFUSED (details.causes give each anchor's reason) while a view has error problems or a missing/ambiguous anchor. Run it, and stamp, before hand-off. A class view also lists `items`: each type, member and relation checked against the code (ok, differs, missing, planned, unsupported, unreachable).",
+        "description": "Validate the atlas (sketch Mermaid included) and resolve every anchor the views reach against the code now: each view's status is the worst of its elements and anchors (missing, ambiguous, changed = stale), `invalid` when its files have error problems, and at best `unverified` until the view itself is stamped. A `changed` anchor's reason gives the size of the change (`+a −b of N lines, in <symbol>`); json carries the hunk in `change.diff`. Comment and blank-line edits inside a symbol are not drift (whitespace inside a string is content). Text replies list only the views and anchors that need action; verbose:true lists every anchor. With stamp:true, records that you reviewed these views against the code: writes the current body hashes, the stamped files' git blob ids and each view's verifiedAt (marked `dirty` when a stamped file has uncommitted changes); refused STAMP_REFUSED (details.causes give each anchor's reason) while a view has error problems or a missing/ambiguous anchor. Run it, and stamp, before hand-off. A class or sequence view also lists `items`: each type, member and relation checked against the code (ok, differs, missing, planned, unsupported, unreachable).",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2993,7 +3029,7 @@
                         "owner": {
                           "type": "object",
                           "additionalProperties": false,
-                          "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                          "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, class-view relation index, sequence message index, or sequence participant id).",
                           "properties": {
                             "element": {
                               "type": "string"
@@ -3018,6 +3054,12 @@
                             },
                             "relation": {
                               "type": "integer"
+                            },
+                            "message": {
+                              "type": "integer"
+                            },
+                            "participant": {
+                              "type": "string"
                             }
                           }
                         },
@@ -3053,7 +3095,7 @@
                         },
                         "label": {
                           "type": "string",
-                          "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                          "description": "A class relation or sequence message item only: `From — kind To` or `From → To: call`."
                         },
                         "evidencePath": {
                           "type": "string",
@@ -3182,7 +3224,7 @@
                         "owner": {
                           "type": "object",
                           "additionalProperties": false,
-                          "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                          "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, class-view relation index, sequence message index, or sequence participant id).",
                           "properties": {
                             "element": {
                               "type": "string"
@@ -3207,6 +3249,12 @@
                             },
                             "relation": {
                               "type": "integer"
+                            },
+                            "message": {
+                              "type": "integer"
+                            },
+                            "participant": {
+                              "type": "string"
                             }
                           }
                         },
@@ -3242,7 +3290,7 @@
                         },
                         "label": {
                           "type": "string",
-                          "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                          "description": "A class relation or sequence message item only: `From — kind To` or `From → To: call`."
                         },
                         "evidencePath": {
                           "type": "string",
@@ -3303,7 +3351,7 @@
                         }
                       }
                     },
-                    "description": "Class views only: each type, member and relation checked against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
+                    "description": "Class and sequence views only: each type, member, relation or checked message against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
                   }
                 }
               }
@@ -3408,7 +3456,7 @@
                       "owner": {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, class-view relation index, sequence message index, or sequence participant id).",
                         "properties": {
                           "element": {
                             "type": "string"
@@ -3433,6 +3481,12 @@
                           },
                           "relation": {
                             "type": "integer"
+                          },
+                          "message": {
+                            "type": "integer"
+                          },
+                          "participant": {
+                            "type": "string"
                           }
                         }
                       },
@@ -3456,7 +3510,7 @@
                       },
                       "label": {
                         "type": "string",
-                        "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                        "description": "A class relation or sequence message item only: `From — kind To` or `From → To: call`."
                       },
                       "verdict": {
                         "type": "string",
@@ -3539,7 +3593,7 @@
                       "owner": {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, class-view relation index, sequence message index, or sequence participant id).",
                         "properties": {
                           "element": {
                             "type": "string"
@@ -3564,6 +3618,12 @@
                           },
                           "relation": {
                             "type": "integer"
+                          },
+                          "message": {
+                            "type": "integer"
+                          },
+                          "participant": {
+                            "type": "string"
                           }
                         }
                       },
@@ -3587,7 +3647,7 @@
                       },
                       "label": {
                         "type": "string",
-                        "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                        "description": "A class relation or sequence message item only: `From — kind To` or `From → To: call`."
                       },
                       "verdict": {
                         "type": "string",
@@ -4254,7 +4314,7 @@
                   "owner": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, class-view relation index, sequence message index, or sequence participant id).",
                     "properties": {
                       "element": {
                         "type": "string"
@@ -4279,6 +4339,12 @@
                       },
                       "relation": {
                         "type": "integer"
+                      },
+                      "message": {
+                        "type": "integer"
+                      },
+                      "participant": {
+                        "type": "string"
                       }
                     }
                   },
@@ -4314,7 +4380,7 @@
                   },
                   "label": {
                     "type": "string",
-                    "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                    "description": "A class relation or sequence message item only: `From — kind To` or `From → To: call`."
                   },
                   "evidencePath": {
                     "type": "string",

@@ -7,8 +7,8 @@ import { analyzeFragments } from './fragments.js';
 import { parseRef, scanCanvas } from './refs.js';
 import { normalizeSignature } from './signature.js';
 import {
-  BLOB_RE, CANONICAL_KEYS, FLOW_STYLES, GROUP_KINDS, HASH_RE, KINDS, MEMBER_KINDS, MERMAID_ID_RE, RELATION_KINDS, STEP_KINDS, TIERS,
-  TYPE_KINDS, VIEW_COMMON_KEYS, VIEW_TIER_KEYS, VIEW_TYPES, VISIBILITIES, anchorPathProblem, cleanVerifiedAt, isId, isProjectName, isSymbol,
+  BLOB_RE, CANONICAL_KEYS, FLOW_STYLES, GROUP_KINDS, HASH_RE, KINDS, MEMBER_KINDS, MERMAID_ID_RE, MESSAGE_KINDS, RELATION_KINDS, STEP_KINDS, TIERS,
+  TYPE_KINDS, VIEW_COMMON_KEYS, VIEW_TIER_KEYS, VIEW_TYPES, VISIBILITIES, anchorPathProblem, cleanVerifiedAt, isCallName, isId, isProjectName, isSymbol,
 } from './schema.js';
 
 /** Every problem code and its severity. docs/schema.md → Problems says what each means. */
@@ -35,6 +35,7 @@ export const PROBLEM_CODES = {
   REF_DUPLICATE: 'error',
   NOT_IN_VIEW: 'error',
   CLASS_ITEM_DUPLICATE: 'error',
+  PARTICIPANT_DUPLICATE: 'error',
   GROUP_OVERLAP: 'error',
   GROUP_DUPLICATE: 'error',
   FRAGMENT_OVERLAP: 'error',
@@ -275,6 +276,57 @@ function checkClass(c, v, ctx) {
   });
 }
 
+/** A sequence participant's `type`: `{view, type}` naming a class view of this atlas and one of its type ids. */
+function checkTypeRef(c, ref, path, ctx) {
+  if (!isObj(ref)) { c.add('FIELD_INVALID', path, "'type' must be {view, type}"); return; }
+  c.keys(ref, CANONICAL_KEYS.typeRef, path);
+  for (const k of ['view', 'type']) {
+    if (ref[k] === undefined) c.add('FIELD_REQUIRED', `${path}.${k}`, `'${k}' is required`);
+    else if (!isId(ref[k])) c.add('ID_INVALID', `${path}.${k}`, `'${k}' must be lowercase kebab starting with a letter`);
+  }
+  if (!isId(ref.view)) return;
+  const types = ctx.classTypes.get(ref.view);
+  if (!types) c.add('REF_DANGLING', `${path}.view`, `no class view '${ref.view}'`);
+  else if (isId(ref.type) && !types.has(ref.type)) c.add('REF_DANGLING', `${path}.type`, `class view '${ref.view}' has no type '${ref.type}'`);
+}
+
+function checkSequence(c, v, ctx) {
+  const ids = new Set();
+  c.list(v, 'participants', '$', { required: true }).forEach((p, i) => {
+    const pp = `$.participants[${i}]`;
+    if (!isObj(p)) { c.add('FIELD_INVALID', pp, 'a participant must be an object {id, name?, element?, type?}'); return; }
+    c.keys(p, CANONICAL_KEYS.participant, pp);
+    if (p.id === undefined) c.add('FIELD_REQUIRED', `${pp}.id`, "'id' is required");
+    else if (!isId(p.id)) c.add('ID_INVALID', `${pp}.id`, "a participant 'id' must be lowercase kebab starting with a letter");
+    else if (ids.has(p.id)) c.add('PARTICIPANT_DUPLICATE', `${pp}.id`, `participant id '${p.id}' is used twice`);
+    else ids.add(p.id);
+    if (p.element !== undefined && p.type !== undefined) c.add('FIELD_INVALID', pp, 'a participant names at most one of element, type');
+    // Neither ref makes an actor, which only its name describes.
+    c.str(p, 'name', pp, { required: p.element === undefined && p.type === undefined, max: NAME_MAX });
+    if (p.element !== undefined) checkRef(c, p.element, `${pp}.element`, ctx);
+    if (p.type !== undefined) checkTypeRef(c, p.type, `${pp}.type`, ctx);
+  });
+  const messages = c.list(v, 'messages', '$', { required: true });
+  messages.forEach((m, i) => {
+    const mp = `$.messages[${i}]`;
+    if (!isObj(m)) { c.add('FIELD_INVALID', mp, 'a message must be an object'); return; }
+    c.keys(m, CANONICAL_KEYS.message, mp);
+    for (const end of ['from', 'to']) {
+      if (m[end] === undefined) c.add('FIELD_REQUIRED', `${mp}.${end}`, `'${end}' is required`);
+      else if (!ids.has(m[end])) c.add('NOT_IN_VIEW', `${mp}.${end}`, `'${m[end]}' is not a participant of this view`);
+    }
+    c.str(m, 'label', mp, { required: true, max: LABEL_MAX });
+    c.oneOf(m, 'kind', mp, MESSAGE_KINDS);
+    if (m.call !== undefined) {
+      if (!isCallName(m.call)) c.add('FIELD_INVALID', `${mp}.call`, `'call' must be one member name (a symbol segment, at most ${NAME_MAX} characters)`);
+      else if (m.kind === 'return') c.add('FIELD_INVALID', `${mp}.call`, 'a return names no call');
+    }
+    c.str(m, 'note', mp, { max: DESCRIPTION_MAX });
+    if (m.anchor !== undefined) checkAnchor(c, m.anchor, `${mp}.anchor`, ctx.scope);
+  });
+  for (const p of analyzeFragments(c.list(v, 'fragments', '$'), messages.length, 'message').problems) c.add(p.code, p.path, p.message);
+}
+
 const tokenIn = (source, id) => new RegExp(`(^|[^A-Za-z0-9_])${id}(?![A-Za-z0-9_])`, 'm').test(source);
 
 // An edge mapping's label: the edge's text as plain words. A '<' reads differently in the backend's DOM and the browser's.
@@ -382,6 +434,7 @@ function checkView(c, v, fileId, source, ctx, sc) {
   if (shape === 'map') checkMap(c, v, ctx);
   else if (shape === 'flow') checkFlow(c, v, ctx);
   else if (shape === 'class') checkClass(c, v, ctx);
+  else if (shape === 'sequence') checkSequence(c, v, ctx);
   else if (shape === 'sketch') checkSketch(c, v, source, ctx, sc);
   else checkCanvas(c, v, source, ctx, sc);
 }
@@ -397,7 +450,12 @@ export function validateAtlas(model, { scope, external = undefined }) {
   if (out.some((p) => p.code === 'FORMAT_UNSUPPORTED')) return out;
   if (model.elements.size > ELEMENTS_MAX) out.push(problem('COUNT_EXCEEDED', 'elements', '$', `${model.elements.size} elements; at most ${ELEMENTS_MAX}`));
   if (model.views.size > VIEWS_MAX) out.push(problem('COUNT_EXCEEDED', 'views', '$', `${model.views.size} views; at most ${VIEWS_MAX}`));
-  const ctx = { scope, external, elementIds: new Set(model.elements.keys()), viewIds: new Set(model.views.keys()) };
+  // The type ids of each class view, which sequence participants name as `{view, type}`.
+  const classTypes = new Map();
+  for (const [id, { doc }] of model.views) {
+    if (doc?.tier === 'schema' && doc.type === 'class') classTypes.set(id, new Set((Array.isArray(doc.types) ? doc.types : []).map((t) => t?.id).filter(isId)));
+  }
+  const ctx = { scope, external, elementIds: new Set(model.elements.keys()), viewIds: new Set(model.views.keys()), classTypes };
   // A file that did not parse (doc null) already has its PARSE_ERROR; its id still counts as present.
   for (const [id, { file, doc }] of model.elements) if (doc !== null) checkElement(fileChecker(file, out), doc, id, ctx);
   for (const [id, { file, doc, source, sourceFile }] of model.views) {
