@@ -1,15 +1,46 @@
 // Facts the pages compute from the replies: one place, so every list and badge agrees.
 import { isStale, statusRank } from '@/theme/status';
-import type { AtlasReply, CheckReply, Status, Target, ViewStatus, ViewSummary } from './types';
+import type { AnchorOwner, AtlasReply, CheckReply, Conformance, Verdict, Status, Target, ViewStatus, ViewSummary } from './types';
 
 export const atlasName = (t: Target) => (t.scope === 'cross' ? 'Cross-project' : t.worktree ?? t.project);
 
-export const TIER_ORDER = ['map', 'flow', 'sketch', 'canvas'] as const;
+/**
+ * A class concept (a type, a member or a relation) is listed by its anchor and by its item; this keeps one entry per concept, the
+ * worse status winning (on a tie, the entry with a `label`, which only an item of a relation has), in the place of the first. Entries of any other owner (an element, a node, a step) pass through as they are.
+ */
+const labelOf = (x: object) => (x as { label?: string }).label;
+
+export function onePerConcept<T extends { owner: AnchorOwner; status: Status }>(list: T[]): T[] {
+  const at = new Map<string, number>();
+  const out: T[] = [];
+  for (const a of list) {
+    const o = a.owner;
+    if (o.type === undefined && o.relation === undefined) { out.push(a); continue; }
+    const key = JSON.stringify([o.view, o.type, o.member, o.relation]);
+    const i = at.get(key);
+    if (i === undefined) { at.set(key, out.length); out.push(a); } else if (statusRank(a.status) < statusRank(out[i].status) || (statusRank(a.status) === statusRank(out[i].status) && !labelOf(out[i]) && labelOf(a))) out[i] = a;
+  }
+  return out;
+}
+
+/**
+ * What the viewer shows of a transition's conformance: one entry per anchor or class concept (`onePerConcept`) and the verdict counts
+ * over those entries. The tab badge, the transition bar and the Build panel all read it, so they agree; `Conformance.counts` (anchors
+ * plus items, as the protocol counts them) is not shown.
+ */
+export function buildState(c: Conformance) {
+  const entries = onePerConcept([...c.anchors, ...(c.items ?? [])]);
+  const count = (v: Verdict) => entries.filter((e) => e.verdict === v).length;
+  const counts = { resolved: count('resolved'), pending: count('pending'), diverged: count('diverged'), unknown: count('unknown') };
+  return { entries, counts, open: counts.pending + counts.diverged + c.conflicts.length };
+}
+
+export const TIER_ORDER = ['map', 'flow', 'class', 'sketch', 'canvas'] as const;
 export type TierKey = (typeof TIER_ORDER)[number] | 'unreadable';
 
 /** A view summary's tier group: map/flow for schema views, else the tier. */
 export function tierKey(v: { tier: string | null; type?: string }): TierKey {
-  if (v.tier === 'schema') return v.type === 'flow' ? 'flow' : v.type === 'map' ? 'map' : 'unreadable';
+  if (v.tier === 'schema') return v.type === 'flow' ? 'flow' : v.type === 'map' ? 'map' : v.type === 'class' ? 'class' : 'unreadable';
   if (v.tier === 'sketch' || v.tier === 'canvas') return v.tier;
   return 'unreadable';
 }
@@ -17,6 +48,7 @@ export function tierKey(v: { tier: string | null; type?: string }): TierKey {
 export const TIER_LABEL: Record<TierKey, { one: string; many: string }> = {
   map: { one: 'Map', many: 'Maps' },
   flow: { one: 'Flow', many: 'Flows' },
+  class: { one: 'Classes', many: 'Classes' },
   sketch: { one: 'Sketch', many: 'Sketches' },
   canvas: { one: 'Canvas', many: 'Canvases' },
   unreadable: { one: 'Unreadable', many: 'Unreadable' },

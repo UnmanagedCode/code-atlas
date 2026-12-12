@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AtlasReply, CheckReply, MapDoc, ViewReply } from '@/lib/types';
+import type { AtlasReply, CheckReply, ClassDoc, MapDoc, ViewReply } from '@/lib/types';
 import type { RendererProps } from '@/renderers/types';
 import { AtlasStore } from '@/state/atlasStore';
 import { SHOP, SHOP_CHECK, SHOP_MAP_VIEW } from '@/test/fixtures';
@@ -11,6 +11,20 @@ import { App } from '../App';
 // The map renderer is stubbed to show what it was given: its nodes, and the marks per node.
 vi.mock('@/renderers/map/MapView', () => ({
   default: (p: RendererProps) => <ul aria-label="drawn">{(p.reply.view as MapDoc).nodes.map((n) => <li key={n} data-change={p.marks?.elements[n] ?? undefined}>{n}</li>)}</ul>,
+}));
+
+// The class renderer is stubbed likewise: each type and member row with the change the page marked it with, and the status each row got.
+vi.mock('@/renderers/class/ClassView', () => ({
+  default: (p: RendererProps) => (
+    <ul aria-label="classes">
+      {(p.reply.view as ClassDoc).types.map((t) => (
+        <li key={t.id} data-change={p.marks?.types?.[t.id] ?? undefined}>{t.id}
+          <ul>{(t.members ?? []).map((m, i) => <li key={i} data-change={p.marks?.members?.[t.id]?.[i] ?? undefined} data-status={p.reply.status.items?.find((a) => a.owner.type === t.id && a.owner.member === i)?.status} data-anchor-status={p.reply.status.anchors.find((a) => a.owner.type === t.id && a.owner.member === i)?.status}>{m.name}</li>)}</ul>
+        </li>
+      ))}
+      <li data-relations>{(p.marks?.relations ?? []).map((c) => c ?? '-').join(',')}</li>
+    </ul>
+  ),
 }));
 
 const T = 'payment-retry';
@@ -27,7 +41,7 @@ const BASE: AtlasReply = { ...SHOP, transitions: [SUMMARY] };
 const AFTER_READ: AtlasReply = { ...BASE, views: [...SHOP.views.filter((v) => v.id !== 'flow'), { id: 'retries', title: 'Retries', tier: 'schema', type: 'map' }], transition: { ...SUMMARY, links: null, entries: { elements: [{ id: 'retry', change: 'added' }], views: [{ id: 'map', change: 'changed' }, { id: 'retries', change: 'added' }, { id: 'flow', change: 'removed' }] }, problems: [] } };
 const CONFORMANCE: CheckReply = {
   ...SHOP_CHECK,
-  transition: { id: T, counts: { resolved: 2, pending: 1, diverged: 0, unknown: 0 }, anchors: [{ ref: 'src/retry.js#Retry.run', owner: { element: 'retry' }, status: 'planned', verdict: 'pending', reason: 'no file src/retry.js' }], conflicts: [], notices: [] },
+  transition: { id: T, counts: { resolved: 2, pending: 1, diverged: 0, unknown: 0 }, anchors: [{ ref: 'src/retry.js#Retry.run', owner: { element: 'retry' }, status: 'planned', verdict: 'pending', reason: 'no file src/retry.js' }, { ref: 'src/api.js#Api', owner: { element: 'api' }, status: 'ok', verdict: 'resolved', reason: null }, { ref: 'src/db.js#Db', owner: { element: 'db' }, status: 'ok', verdict: 'resolved', reason: null }], conflicts: [], notices: [] },
 };
 
 function transitionFetch(views: Record<string, ViewReply>): typeof fetch {
@@ -132,5 +146,37 @@ describe('ViewPage in transition mode', () => {
     const tags = [...document.querySelectorAll<HTMLElement>('.atlas-change-tag')].map((t) => `${t.dataset.change}:${t.textContent}`);
     expect(tags.sort()).toEqual(['added:new', 'changed:edited', 'removed:removed']);
     expect(screen.getByText('Edited by the transition')).toBeTruthy();
+  });
+
+  // Invariant: a class view in transition mode draws the diff's union document (an added type, a removed member and relation in place),
+  // marks types, members and relations from it, and keeps each item's status on its own row after the removed rows shift the indexes.
+  it('a class view is drawn as its diff, marks per type, member and relation, items re-indexed to the merged members', async () => {
+    const before: ClassDoc = { id: 'classes', title: 'Classes', tier: 'schema', type: 'class', types: [{ id: 'order', name: 'Order', kind: 'class', members: [{ name: 'gone', kind: 'method' }, { name: 'total', kind: 'method' }] }], relations: [{ from: 'order', to: 'order', kind: 'uses' }] };
+    const after: ClassDoc = { ...before, types: [{ id: 'order', name: 'Order', kind: 'class', members: [{ name: 'total', kind: 'method' }, { name: 'ship', kind: 'method' }] }, { id: 'invoice', name: 'Invoice', kind: 'class' }], relations: [] };
+    const item = (member: number, status: 'differs' | 'planned') => ({ ref: 'x', owner: { view: 'classes', type: 'order', member }, status, line: null, endLine: null, editorLink: null, reason: null, change: null });
+    const status = (items: ReturnType<typeof item>[]) => ({ ...SHOP_MAP_VIEW.status, id: 'classes', items });
+    const reply: ViewReply = { ...SHOP_MAP_VIEW, view: after, elements: [], status: status([item(0, 'differs'), item(1, 'planned')]), transition: { id: T, change: 'changed', elements: {}, before: { view: before, source: null, elements: [], status: status([]) } } };
+    vi.stubGlobal('fetch', transitionFetch({ classes: reply }));
+    history.replaceState(null, '', `/?project=shop&view=classes&transition=${T}`);
+    render(<App store={new AtlasStore()} />);
+    const list = await screen.findByRole('list', { name: 'classes' });
+    const rows = [...list.querySelectorAll('li[data-change], li[data-status]')].map((li) => `${li.firstChild?.textContent}:${(li as HTMLElement).dataset.change ?? ''}:${(li as HTMLElement).dataset.status ?? ''}`);
+    expect(rows).toEqual(['order:changed:', 'gone:removed:', 'total::differs', 'ship:added:planned', 'invoice:added:']);
+    expect(list.querySelector('[data-relations]')?.textContent).toBe('removed');
+  });
+
+  // Invariant: a member anchor's status (`status.anchors`, which has no item when it does not resolve) lands on the member it names after
+  // the removed rows shift the indexes, exactly as an item's does: the anchor of `ship` never shows on `total`.
+  it('anchor statuses are re-indexed to the merged members like items', async () => {
+    const before: ClassDoc = { id: 'classes', title: 'Classes', tier: 'schema', type: 'class', types: [{ id: 'order', name: 'Order', kind: 'class', members: [{ name: 'gone', kind: 'method' }, { name: 'total', kind: 'method' }] }], relations: [] };
+    const after: ClassDoc = { ...before, types: [{ id: 'order', name: 'Order', kind: 'class', members: [{ name: 'total', kind: 'method' }, { name: 'ship', kind: 'method' }] }] };
+    const anchor = { ref: 'x', owner: { view: 'classes', type: 'order', member: 1 }, status: 'planned' as const, line: null, endLine: null, editorLink: null, reason: 'no definition named Order.ship', change: null };
+    const reply: ViewReply = { ...SHOP_MAP_VIEW, view: after, elements: [], status: { ...SHOP_MAP_VIEW.status, id: 'classes', anchors: [anchor] }, transition: { id: T, change: 'changed', elements: {}, before: { view: before, source: null, elements: [], status: { ...SHOP_MAP_VIEW.status, id: 'classes' } } } };
+    vi.stubGlobal('fetch', transitionFetch({ classes: reply }));
+    history.replaceState(null, '', `/?project=shop&view=classes&transition=${T}`);
+    render(<App store={new AtlasStore()} />);
+    const list = await screen.findByRole('list', { name: 'classes' });
+    const rows = [...list.querySelectorAll('ul ul > li')].map((li) => `${li.firstChild?.textContent}:${(li as HTMLElement).dataset.anchorStatus ?? ''}`);
+    expect(rows).toEqual(['gone:', 'total:', 'ship:planned']);
   });
 });

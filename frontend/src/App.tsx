@@ -150,7 +150,7 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
               onRecheck={recheck}
               onReload={() => void store.reload()}
               onMenu={() => setDrawer(true)}
-              tier={tier === 'map' || tier === 'flow' ? tier : null}
+              tier={tier === 'map' || tier === 'flow' || tier === 'class' ? tier : null}
               transition={!!transition}
             />
             {transition && target && <TransitionBar id={transition} detail={read?.data?.transition} conformance={check?.transition} />}

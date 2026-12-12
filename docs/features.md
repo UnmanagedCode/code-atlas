@@ -17,6 +17,8 @@ What code-atlas offers the agents who describe a codebase and the humans who rea
 - Every element in every view looks the same, has a link into the code, and shows when it has gone stale.
 - An element's `drill` names a deeper view: clicking it goes there instead of into the code.
 
+Class views describe a component's types, members and relations and are checked against the code's structure, not its bodies; agents draft one from code with `draft_class_view` ([class-views.md](class-views.md)).
+
 ## Where an atlas lives
 
 - **Per project:** `<checkout>/.atlas/`, committed with the code (in-tree) or shared untracked across worktrees (out-of-tree). An agent in a worktree writes its own checkout's atlas.
@@ -30,6 +32,7 @@ Details: [storage.md](storage.md).
 |---|---|
 | `code-atlas__read_atlas` | see what is already described before adding to it |
 | `code-atlas__put_elements` | add or replace elements, anchored to code; the reply resolves each anchor (did-you-mean on a missing symbol) |
+| `code-atlas__draft_class_view` | draft a class view from a component's code (types, members, relations, anchors); writes nothing ([class-views.md](class-views.md)) |
 | `code-atlas__put_view` | add or replace a view |
 | `code-atlas__get_view` | read one view with its elements and live status |
 | `code-atlas__delete` | remove elements and views (refused while still referenced) |
@@ -63,13 +66,14 @@ Other statuses are not stale: `unverified` (an anchor with no stored hash, a vie
 | Part | What it shows |
 |---|---|
 | Atlas tree | the cross-project atlas, every cc project's main checkout with its worktrees nested (expanding a project reads its worktrees), each with its view count; `out-of-tree` marks the main checkout of an out-of-tree project and its linked worktrees, a crossed-out cloud a project whose machine can't be reached. Projects without an atlas fold into **No atlas (n)** |
-| Views tab | the atlas's transitions, when it has any, then its views by tier (maps, flows, sketches, canvases), each with its status dot; the tooltip says when it was last verified |
+| Views tab | the atlas's transitions, when it has any, then its views by tier (maps, flows, classes, sketches, canvases), each with its status dot; the tooltip says when it was last verified |
 | Elements tab | the elements by kind, filterable, each with its worst status over the views that show it |
 | Problems tab | schema problems: severity, code, file (a view file links to the view), message |
 | Drift tab | the views whose description no longer matches the code (or that break the schema), worst first, each with its stale anchors (a changed one with the size of its change) and an **Open** link into the code |
 | Transitions (in the Views tab) | each transition's title, id, change chips (`+a ~c −r` for elements and views) and a dot for conflicts or an invalid one; picking one enters **transition mode** |
 | Atlas overview | counts by tier, kind and severity, how many views drifted, and a card per view |
 | View | the picture, its status, when and at which commit it was verified (`in worktree <name>` when a worktree stamped a shared atlas; `+ uncommitted` when a stamped file had uncommitted changes then; the commit muted with `(not on this branch)` when a rebase orphaned it), and a docked legend; a view that breaks the schema shows its problems in a strip above the picture and still draws what it can |
+| Type Inspector | a selected class-view type: kind, member count, own status, its code, every member with its status and reason, and the relations it takes part in |
 | Inspector | the selected element: kind, technology, description, tags, each anchor with its status, lines and an **Open in editor** link (or why it can't be found); a changed anchor also shows the size of its change and a **Show diff** toggle, its drill view, and the other views showing it |
 
 - **Pictures:**
@@ -77,6 +81,7 @@ Other statuses are not stale: `unverified` (an anchor with no stored hash, a vie
     - edge labels show only while zoomed in (`EDGE_LABEL_MIN_ZOOM`) or while one of the edge's nodes is hovered or selected, so a big map stays legible at fit; a label wraps to at most two lines (`LABEL_MAX_LINES`) and a longer one ellipsizes on its last line, with the full text on hover;
     - **Focus on neighbours** (the stage controls' last button, enabled with an element selected; `focus=1` in the link) re-lays the map out as only the selected element, its neighbours and the edges to and from it, with wrapped labels, fitted beside the Inspector; a banner above the picture offers **Show whole map**, and selecting another element keeps the focus; the control is hidden, and a `focus=1` link shows the whole map, when the stage is smaller than `FOCUS_MIN_STAGE` (a window resized below it leaves focus; switching away from the view and back keeps it);
   - **flow**: a sequence diagram (lifelines, numbered arrows: solid filled = sync, solid open = async, dashed open = reply; notes; self-steps as loops; step labels wrap, never truncate, and their rows grow to fit) or swimlanes (a lane per participant, a card per step). In both, fragments (`alt` with dashed `else` branches, `opt`, `loop`) are boxes with a header tab naming the kind and condition; nested ones stack. Swimlane fragment labels are one line, cut with the full text on hover;
+  - **class**: a type box per type (kind, name, fields and methods with visibility marks), UML relation ends, supertypes above subtypes; each member row shows its own status (`differs`, `missing`, `planned`); a click selects a type and opens its Type Inspector, a click on a row opens its code ([class-views.md](class-views.md#the-viewer));
   - **sketch**: the Mermaid diagram in cc's colours, mapped nodes and edges clickable ([canvas.md → Sketches](canvas.md#sketches-mermaid));
   - **canvas**: the agent's HTML page, with the same boxes and badges.
 - **Loading:** a link to a view renders that view without waiting for the atlas list; the tree fills in once the shown atlas's read and view have loaded.
@@ -89,7 +94,8 @@ Other statuses are not stale: `unverified` (an anchor with no stored hash, a vie
   - **The label "edited":** wherever the viewer shows the change kind `changed` (node and step tags, the view chip "Edited in this transition", the bar's and Transitions list's counts, the Views list, the legend) it reads **edited**, in a colour apart from the drift status `changed` (anchored code moved); the API value stays `changed` (`CHANGE_INFO` in `frontend/src/theme/change.ts`). A node's tag sits on its top-left corner, opposite its status badge; on a node that also has a badge, on its bottom-left corner. A sketch or canvas shows its after source plainly. The view header names the view's change; the legend gains a Transition section.
   - **Before**: the current atlas's view, plain. A view only one side has shows *Added in this transition* or *Removed in this transition*, with a link to the other side.
   - Lists, selections and drills within the atlas keep transition mode; a drill into another atlas leaves it.
-- **Stale badges** (changed, missing, ambiguous) sit on the element, the step or the link; the header counts stale views and opens the Drift tab. Calm statuses show only in lists and the inspector. An element a view shows that does not exist appears as a dashed ghost.
+- **Approximate mark:** `≈` sits wherever an anchor or class-view item status was read by text match (no grammar for the file type): on map nodes, flow steps, sketch badges, canvas marks, the Inspector, the Drift and Build lists and class rows.
+- **Stale badges** (changed, missing, ambiguous, differs) sit on the element, the step or the link; the header counts stale views and opens the Drift tab. Calm statuses show only in lists and the inspector. An element a view shows that does not exist appears as a dashed ghost.
 - **Re-check** re-reads the atlas and re-checks the code (it never stamps). A link arriving from cc re-checks too. **⋯ → Reload atlases** forgets every cached read and loads again what the page shows (in transition mode, the transition's read, check and view).
 - **Deep links:** the page's state is its query string, so every view and element has a link: `http://cc.internal/#plugin/code-atlas/?project=<p>&view=<id>&el=<ref>` ([protocol.md → Deep links](protocol.md#deep-links)).
 - **Legend:** the header's **Legend** (and the stage's docked one) shows every kind's shape, every status badge, the flow arrows and the group styles.

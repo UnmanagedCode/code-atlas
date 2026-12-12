@@ -43,4 +43,13 @@ describe('Inspector', () => {
     fireEvent.click(screen.getByRole('button', { name: /Open Checkout/ }));
     expect(onDrill).toHaveBeenCalledTimes(1);
   });
+
+  // Invariant: an anchor read by the text fallback carries the approximate mark; an exact one does not.
+  it('marks an approximate anchor with ≈', () => {
+    const one = (approximate: boolean) => ({ ref: 'api', doc, status: 'ok' as const, anchors: anchorRows('api', doc, [{ ...statuses[0], approximate }]), drill: null, drillTitle: null, shownIn: [] });
+    const { rerender } = render(<InspectorBody data={one(true)} onDrill={() => {}} onView={() => {}} />);
+    expect(screen.getAllByLabelText('approximate')).toHaveLength(1);
+    rerender(<InspectorBody data={one(false)} onDrill={() => {}} onView={() => {}} />);
+    expect(screen.queryByLabelText('approximate')).toBeNull();
+  });
 });

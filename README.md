@@ -12,6 +12,7 @@ A code-conductor (cc) plugin where agents describe a codebase as architecture vi
 - Every cc session gets the `code-atlas:author-atlas` skill (`claude/`), so any project can have a one-off atlas without the convention ([docs/features.md](docs/features.md#project-convention)).
 - An atlas lives in a project checkout (`.atlas/`, so it travels with the branch) or in one cross-project atlas.
 - **Transitions** describe an atlas as a planned change will leave it: a planner proposes one in its plan (an `atlas-transition` block), humans review its after picture with change marks in the viewer, `check` reports which anchors are built, still to build or diverged, and `apply_transition` lands it once the code is built. Opt-in per task through the conductor convention `transitions` and the `code-atlas:transition` skill ([docs/protocol.md → Transitions](docs/protocol.md#transitions), [docs/features.md](docs/features.md#atlas-transitions-convention-opt-in-per-task)).
+- **Class views** (`type: "class"`) describe a component's types, members and relations, are checked against the code's structure (`differs`, `missing`, `planned` per item) and can be drafted from code with `draft_class_view` ([docs/class-views.md](docs/class-views.md)).
 - Humans browse every atlas on the **Code Atlas** page in cc: maps, flows, sketches and canvases in one look, stale badges, drill-down and links into the code ([docs/features.md → The viewer page](docs/features.md#the-viewer-page-for-humans)).
 
 ## Quick start
@@ -57,6 +58,7 @@ The viewer (`frontend/`) is React, Vite, Tailwind and radix-ui, as in cc's other
 | Doc | Covers |
 |---|---|
 | [docs/features.md](docs/features.md) | what agents and humans get: tiers, tools, the viewer page, what stale means |
+| [docs/class-views.md](docs/class-views.md) | class views: document, item statuses, the structure-only rule, the draft tool, the viewer |
 | [docs/schema.md](docs/schema.md) | the model: elements, anchors, views per tier, refs, problems |
 | [docs/storage.md](docs/storage.md) | where atlases live, layout, target resolution |
 | [docs/anchors.md](docs/anchors.md) | symbol resolution, hashes, statuses, stamping, file links |

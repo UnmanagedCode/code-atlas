@@ -37,7 +37,7 @@ function conformanceBlock(c) {
   const listed = c.anchors.filter((a) => a.verdict === 'pending' || a.verdict === 'diverged' || a.verdict === 'unknown');
   return [
     `conformance: resolved ${c.counts.resolved}, pending ${c.counts.pending}, diverged ${c.counts.diverged}${c.counts.unknown ? `, unknown ${c.counts.unknown}` : ''}`,
-    ...listed.map((a) => `  ${a.verdict.padEnd(9)} ${a.status.padEnd(9)} ${a.ref} — ${ownerLabel(a.owner)}${a.approximate ? APPROXIMATE : ''}${a.reason ? ` — ${a.reason}` : ''}`),
+    ...[...listed, ...(c.items ?? []).filter((a) => a.verdict !== 'resolved')].map((a) => `  ${a.verdict.padEnd(9)} ${a.status.padEnd(9)} ${a.ref} — ${ownerLabel(a.owner)}${a.approximate ? APPROXIMATE : ''}${a.reason ? ` — ${a.reason}` : ''}`),
     ...c.conflicts.map((x) => `  conflict  ${x.kind} ${x.id} (${x.change}) — ${x.reason}`),
     ...c.notices.map((n) => `notice: ${n}`),
   ];
@@ -66,7 +66,9 @@ const APPROXIMATE = ' — approximate (text match)';
 /** One anchor: status, ref and lines, owner, the views reaching it (compact check), the approximate marker, the reason. No editor link: that is JSON only. */
 function anchorLine(a, indent = '  ', inViews = null) {
   const loc = a.line ? `:${a.line}${a.endLine && a.endLine > a.line ? `-${a.endLine}` : ''}` : '';
-  return `${indent}${a.status.padEnd(11)} ${a.ref}${loc} — ${ownerLabel(a.owner)}${inViews ? ` (in ${inViews.join(', ')})` : ''}${a.approximate ? APPROXIMATE : ''}${a.reason ? ` — ${a.reason}` : ''}`;
+  // Lines of another file than the ref's (a relation found in a method of a second file) are printed with that file's path.
+  const where = a.evidencePath ? `${a.ref} (${a.evidencePath}${loc})` : `${a.ref}${loc}`;
+  return `${indent}${a.status.padEnd(11)} ${where} — ${ownerLabel(a.owner)}${inViews ? ` (in ${inViews.join(', ')})` : ''}${a.approximate ? APPROXIMATE : ''}${a.reason ? ` — ${a.reason}` : ''}`;
 }
 
 const verifiedClause = (s) => (s.verifiedAt ? `${s.rearranged ? 'rearranged since verified' : 'verified'} ${s.verifiedAt.at}${s.verifiedAt.commit ? ` at ${s.verifiedAt.commit.slice(0, 12)}` : ''}${s.verifiedAt.worktree ? ` in worktree ${s.verifiedAt.worktree}` : ''}${s.verifiedAt.dirty ? ' + uncommitted' : ''}${s.commitReachable === false ? ', not reachable from HEAD' : ''}` : 'never verified');
@@ -75,6 +77,7 @@ function viewStatusBlock(s) {
   const lines = [`view ${s.id}: ${s.status} (${verifiedClause(s)})`];
   if (s.elements.length) lines.push(`  elements: ${s.elements.map((e) => `${e.ref}=${e.status}`).join(', ')}`);
   if (s.anchors.length) lines.push('  anchors:', ...s.anchors.map((a) => anchorLine(a, '    ')));
+  if (s.items?.length) lines.push('  items:', ...s.items.map((a) => anchorLine(a, '    ')));
   if (s.problems.length) lines.push(...s.problems.map(problemLine));
   return lines;
 }
@@ -86,6 +89,7 @@ const putAnchors = (anchors) => (anchors.length
 
 /** A check as an agent acts on it: counts, then only the views and anchors that need action. */
 function compactCheck(d) {
+  const items = d.views.flatMap((v) => v.items ?? []);
   // Each distinct anchor use once (ref + owner), with the views reaching it.
   const uses = new Map();
   const elementViews = new Map();
@@ -114,6 +118,7 @@ function compactCheck(d) {
     }),
     `anchors (${all.length}): ${histogram(all.map(({ a }) => a.status)) || 'none'}${approximate ? `, approximate ${approximate}` : ''}`,
     ...listed.map(({ a, views: vs }) => anchorLine(a, '  ', a.owner.element !== undefined ? vs : null)),
+    ...(d.views.some((v) => v.items) ? [`items (${items.length}): ${histogram(items.map((i) => i.status)) || 'none'}`, ...worstFirst(items.filter((i) => !QUIET_ANCHOR_STATUSES.includes(i.status)), (i) => i.status).map((i) => anchorLine(i))] : []),
     ...(bare.length ? [`elements: ${bare.map(([ref, e]) => `${e.status} ${ref} (in ${e.views.join(', ')})`).join(', ')}`] : []),
   ];
 }
@@ -149,6 +154,14 @@ export const views = {
     ...(args.verbose === true ? d.views.flatMap(viewStatusBlock) : compactCheck(d)),
     ...(d.transition ? conformanceBlock(d.transition) : []),
     ...problemsBlock(d.problems),
+  ].join('\n'),
+  draftClassView: (d) => [
+    `${atlasWhere(d.atlas)}`,
+    `drafted ${d.view.id}: ${d.view.types.length} types, ${d.view.types.reduce((n, t) => n + t.members.length, 0)} members, ${d.view.relations.length} relations from ${d.files.filter((f) => !f.skipped).length} files`,
+    ...d.files.filter((f) => f.skipped).map((f) => `skipped ${f.path}: ${f.skipped}`),
+    ...d.files.filter((f) => f.approximate).map((f) => `approximate ${f.path}: matched by text, so members carry no signature and relations are left out`),
+    ...d.notes.map((n) => `note: ${n}`),
+    JSON.stringify(d.view),
   ].join('\n'),
   putTransition: (d) => `${where(d)}: ${d.created ? 'created' : 'updated'}`,
   importTransition: (d) => [`${where(d)}: ${d.created ? 'imported' : 'replaced'} (${changesText(d.changes)})`, ...putAnchors(d.anchors)].join('\n'),

@@ -67,6 +67,8 @@ export function viewRefs(view, source) {
       out.push({ ref: s?.from, path: `$.steps[${i}].from`, role: 'endpoint' });
       out.push({ ref: s?.to, path: `$.steps[${i}].to`, role: 'endpoint' });
     });
+  } else if (view.tier === 'schema' && view.type === 'class') {
+    // A class view shows no elements: its types are its own.
   } else if (view.tier === 'sketch') {
     for (const [node, m] of Object.entries(obj(view.nodes))) {
       if (m && typeof m === 'object' && 'element' in m) out.push({ ref: m.element, path: `$.nodes.${node}.element`, role: 'shown' });
@@ -97,6 +99,17 @@ export function viewAnchors(view, source) {
     arr(view.steps).forEach((s, i) => {
       if (s?.anchor && typeof s.anchor === 'object') out.push({ anchor: s.anchor, owner: { view: view.id, step: i }, path: `$.steps[${i}].anchor`, hash: s.anchor.hash, blob: s.anchor.blob });
     });
+  } else if (view.tier === 'schema' && view.type === 'class') {
+    arr(view.types).forEach((t, i) => {
+      const id = typeof t?.id === 'string' ? t.id : String(i);
+      if (t?.anchor && typeof t.anchor === 'object') out.push({ anchor: t.anchor, owner: { view: view.id, type: id }, path: `$.types[${i}].anchor`, hash: t.anchor.hash, blob: t.anchor.blob });
+      arr(t?.members).forEach((m, j) => {
+        if (m?.anchor && typeof m.anchor === 'object') out.push({ anchor: m.anchor, owner: { view: view.id, type: id, member: j }, path: `$.types[${i}].members[${j}].anchor`, hash: m.anchor.hash, blob: m.anchor.blob });
+      });
+    });
+    arr(view.relations).forEach((r, k) => {
+      if (r?.anchor && typeof r.anchor === 'object') out.push({ anchor: r.anchor, owner: { view: view.id, relation: k }, path: `$.relations[${k}].anchor`, hash: r.anchor.hash, blob: r.anchor.blob });
+    });
   } else if (view.tier === 'sketch') {
     for (const [node, m] of Object.entries(obj(view.nodes))) {
       if (m && typeof m === 'object' && m.anchor && typeof m.anchor === 'object') out.push({ anchor: m.anchor, owner: { view: view.id, node }, path: `$.nodes.${node}.anchor`, hash: m.anchor.hash, blob: m.anchor.blob });
@@ -115,9 +128,15 @@ export function viewAnchors(view, source) {
   return out;
 }
 
-/** An anchor owner (`{element}`, or `{view, step}` / `{view, node}` / `{view, edge}` / `{view}`) in words. */
+/** Whether an anchor owner is a class-view type, member or relation: the anchors the structure-only rule keys on (docs/anchors.md → Class-view anchors). */
+export const isClassOwner = (owner) => !!owner && (owner.type !== undefined || owner.relation !== undefined);
+
+/** An anchor owner (`{element}`, or `{view, step}` / `{view, node}` / `{view, edge}` / `{view, type[, member]}` / `{view, relation}` / `{view}`) in words. */
 export function ownerLabel(owner) {
   if (owner.element !== undefined) return `element ${owner.element}`;
+  if (owner.member !== undefined) return `member ${owner.member} of type ${owner.type} in ${owner.view}`;
+  if (owner.type !== undefined) return `type ${owner.type} of ${owner.view}`;
+  if (owner.relation !== undefined) return `relation ${owner.relation} of ${owner.view}`;
   if (owner.step !== undefined) return `step ${owner.step} of ${owner.view}`;
   if (owner.edge !== undefined) return `edge ${owner.edge} of ${owner.view}`;
   if (owner.node !== undefined) return `node ${owner.node} of ${owner.view}`;

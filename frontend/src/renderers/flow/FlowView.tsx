@@ -1,5 +1,6 @@
 // Flow views: a sequence diagram (lifelines and numbered arrows) or swimlanes (one lane per participant, one card per
 // step). Lines are SVG; nodes, labels and links are HTML in the shared look.
+import { APPROXIMATE_TITLE, ApproximateMark } from '@/components/ApproximateMark';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ChangeTag } from '@/components/ChangeChip';
 import { NodeBox } from '@/components/NodeBox';
@@ -100,13 +101,14 @@ function StepLabel({ step, anchor }: { step: Step; anchor: AnchorStatus | null }
   const label = str(step.label);
   const stale = anchor && isStale(anchor.status);
   const body = anchor?.editorLink ? (
-    <a href={anchor.editorLink} className="atlas-link" data-atlas-status={anchor.status} title={`${anchor.ref}: open in the code editor`}>{label}</a>
+    <a href={anchor.editorLink} className="atlas-link" data-atlas-status={anchor.status} title={`${anchor.ref}: open in the code editor${anchor.approximate ? ` (${APPROXIMATE_TITLE})` : ''}`}>{label}</a>
   ) : (
-    <span title={anchor ? `${anchor.ref}: ${anchor.reason ?? anchor.status}` : undefined}>{label}</span>
+    <span title={anchor ? `${anchor.ref}: ${anchor.reason ?? anchor.status}${anchor.approximate ? ` (${APPROXIMATE_TITLE})` : ''}` : undefined}>{label}</span>
   );
   return (
     <>
       {body}
+      {anchor?.approximate && <ApproximateMark className="ml-1" />}
       {stale && <span className="atlas-badge ml-1.5" data-status={anchor.status}>{STATUS_INFO[anchor.status].label}</span>}
     </>
   );

@@ -7,7 +7,7 @@ import { createTools } from '../src/mcp/tools.js';
 import { formatAnchor } from '../src/model/anchorString.js';
 import { parseRef } from '../src/model/refs.js';
 import { EDGE_FAMILIES } from '../src/sketch/families.js';
-import { ATLAS_SCOPES, CANONICAL_KEYS, CHANGE_KINDS, FLOW_STYLES, FRAGMENT_KINDS, GROUP_KINDS, ID_RE, KINDS, MODES, PROJECT_RE, STEP_KINDS, TIERS, VIEW_TYPES } from '../src/model/schema.js';
+import { ATLAS_SCOPES, CANONICAL_KEYS, CHANGE_KINDS, FLOW_STYLES, FRAGMENT_KINDS, GROUP_KINDS, ID_RE, KINDS, MEMBER_KINDS, MODES, PROJECT_RE, RELATION_KINDS, STEP_KINDS, TIERS, TYPE_KINDS, VIEW_TYPES, VISIBILITIES } from '../src/model/schema.js';
 import { RENDER_SIDES } from '../src/render/renderView.js';
 import { VERDICTS } from '../src/transitionOps.js';
 import { checkSchema } from './_jsonSchemaSubset.js';
@@ -250,6 +250,26 @@ test('put_view carries every tier, type and the shape of each view key', () => {
   for (const k of [...CANONICAL_KEYS.group, ...CANONICAL_KEYS.edge, ...CANONICAL_KEYS.step, ...CANONICAL_KEYS.fragment, ...CANONICAL_KEYS.fragmentElse, ...CANONICAL_KEYS.sketchNode, ...CANONICAL_KEYS.sketchEdge]) assert.ok(w.has(k), k);
   for (const list of [GROUP_KINDS, STEP_KINDS, FLOW_STYLES]) assert.match(d, new RegExp(joined(list)), list.join('|'));
   for (const k of FRAGMENT_KINDS) assert.ok(d.includes(`\`${k}\``), `fragment kind ${k}`);
+  // The class shape: every key of its objects, and each vocabulary as a run of `a`|`b` values equal to the code's list.
+  for (const k of [...CANONICAL_KEYS.classType, ...CANONICAL_KEYS.member, ...CANONICAL_KEYS.relation]) assert.ok(w.has(k), `class key ${k}`);
+  for (const list of [TYPE_KINDS, MEMBER_KINDS, VISIBILITIES, RELATION_KINDS]) assert.match(d, new RegExp(joined(list)), list.join('|'));
+});
+
+test('draft_class_view is a tool, takes the checkout selectors, and its items schemas are the anchors\'', () => {
+  const t = tool('draft_class_view');
+  assert.deepEqual(t.inputSchema.required, ['view']);
+  for (const k of ['paths', 'element', 'types', 'title', 'atlas', 'project', 'worktree']) assert.ok(k in t.inputSchema.properties, k);
+  assert.deepEqual(t.outputSchema.required, ['atlas', 'view', 'files', 'notes']);
+  const anchors = tool('check').outputSchema.properties.views.items.properties.anchors.items;
+  for (const [name, path] of [['check', (o) => o.properties.views.items], ['get_view', (o) => o.properties.status]]) {
+    const st = path(tool(name).outputSchema);
+    assert.deepEqual(st.properties.items.items, anchors, `${name} items`);
+    assert.ok(!st.required.includes('items'), `${name}: absent for a view that is not a class view`);
+  }
+  const conf = tool('check').outputSchema.properties.transition;
+  assert.deepEqual(conf.properties.items.items, conf.properties.anchors.items);
+  assert.ok(!conf.required.includes('items'));
+  assert.match(conf.properties.anchors.items.properties.verdict.description, /differs/);
 });
 
 test('put_view\'s source names real toolkit classes and every click-through family', () => {
@@ -286,7 +306,7 @@ test('the cross-atlas ref and anchor forms the descriptions give are the ones th
   assert.ok(!/element id/.test(view.replace(/an element ref is an element id,/, '')), 'element ref is the one term for a reference');
 });
 
-test('every owner schema has the same properties, including edge', () => {
+test('every owner schema has the same properties, including edge and the class-view type, member and relation', () => {
   const owners = [];
   const walk = (node) => {
     if (!node || typeof node !== 'object') return;
@@ -296,8 +316,10 @@ test('every owner schema has the same properties, including edge', () => {
   for (const name of ['get_view', 'put_elements', 'put_view', 'check']) walk(tool(name).outputSchema);
   assert.ok(owners.length >= 4, 'an owner in each of the four outputs');
   for (const o of owners) {
-    assert.deepEqual(Object.keys(o.properties).sort(), ['edge', 'element', 'node', 'step', 'view']);
+    assert.deepEqual(Object.keys(o.properties).sort(), ['edge', 'element', 'member', 'node', 'relation', 'step', 'type', 'view']);
     assert.equal(o.properties.edge.type, 'integer');
+    assert.equal(o.properties.member.type, 'integer');
+    assert.equal(o.properties.relation.type, 'integer');
     assert.equal(o.description, owners[0].description);
   }
 });

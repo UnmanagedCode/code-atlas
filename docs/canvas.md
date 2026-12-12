@@ -66,6 +66,10 @@ Classes an agent's canvas uses for a consistent look. They are the viewer's own 
 
 Agents get this vocabulary from `put_view`'s `source` description (pinned to this CSS by `tests/manifest.test.js`).
 
+## Approximate marks
+
+An anchor status read by text match carries `approximate`; the toolkit's `mark()` prefixes the stale badge with `≈` (and titles it) for such an anchor, and the viewer's renderers do the same ([class-views.md](class-views.md)).
+
 ## Opening links
 
 `host.open(href)` creates an `<a href target="_blank">` to the `cc.internal` link in the viewer's document, `.click()`s it and removes it (`openLink`). cc's plugin bridge claims plain clicks on `cc.internal` links whatever their target (it does not check `isTrusted`), so cc dispatches it to the user's file handler (a picker or a toast when there is not exactly one) exactly as it does for map-node clicks; standalone, `_blank` keeps the viewer open.

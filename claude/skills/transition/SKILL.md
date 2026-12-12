@@ -46,6 +46,7 @@ A transition is a named change set on a code atlas: elements and views to add, r
 ## Building it
 
 - `code-atlas__check` with `transition` reports each anchor of the transition as `resolved`, `pending` (still `planned`) or `diverged` (`missing` or `ambiguous`: built differently), plus conflicts.
+- A class view's items count as anchors: `code-atlas__check` lists them under `transition.items`, and a `differs` one is `diverged`.
 - Build what the transition shows. Where the code must differ, update the transition to describe what you built (re-anchor, rename, add or drop elements), and say what changed and why in your hand-off.
 - A conflict means the base item changed after you wrote the entry: compare it (`code-atlas__get_view` with and without `transition`), merge, and put it again into the transition; for an item the transition deletes, delete it again once you have checked the base's change can go.
 - When pending, diverged and conflicts are all 0, call `code-atlas__apply_transition`, then check, render and stamp the views it touched as `code-atlas:author-atlas` says. `TRANSITION_UNBUILT` and `TRANSITION_CONFLICT` list what still blocks it.

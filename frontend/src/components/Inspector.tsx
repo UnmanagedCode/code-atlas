@@ -5,6 +5,7 @@ import type { Drill } from '@/lib/context';
 import type { AnchorStatus, ElementDoc, Status } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { kindLabel } from '@/theme/kinds';
+import { ApproximateMark } from './ApproximateMark';
 import { KindTile, StatusBadge } from './StatusBadge';
 import { formatAnchor } from '@shared/model/anchorString.js';
 
@@ -58,6 +59,7 @@ export function InspectorBody({ data, onDrill, onView }: { data: InspectorData; 
               <li key={i} className={cn('rounded-lg border bg-background/60 px-2.5 py-2', i === 0 && data.anchors.length > 1 && 'border-primary/30')}>
                 <div className="flex items-start gap-2">
                   <code className="min-w-0 flex-1 font-mono text-xs leading-5 break-all">{ref}</code>
+                  {status?.approximate && <ApproximateMark className="mt-0.5" />}
                   {status && <StatusBadge status={status.status} className="mt-0.5" />}
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">

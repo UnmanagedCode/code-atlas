@@ -16,6 +16,20 @@ describe('the map fit', () => {
   });
 });
 
+describe('a fit with a floor', () => {
+  // Invariant: with a minimum zoom the fit never goes below it; a picture that cannot fit above it starts at the top-left, padded, so it
+  // can be panned from its beginning, not centred past both edges.
+  it('keeps the zoom at the floor and starts a too-big picture at the top-left', () => {
+    const big = { width: 3000, height: 2400 };
+    const v = fitted(big, 1620, 960, 0, 0, 0.87);
+    expect(v.zoom).toBe(0.87);
+    expect(v.x).toBeGreaterThan(0);
+    expect(v.y).toBeGreaterThan(0);
+    expect(v.x).toBeLessThan(60);
+    expect(fitted({ width: 600, height: 400 }, 1620, 960, 0, 0, 0.87).zoom, 'a small picture still fits whole at 100%').toBe(1);
+  });
+});
+
 describe('fitting beside a panel', () => {
   it('fitted over a covered stage keeps the layout inside the uncovered width', () => {
     const l = { width: 600, height: 500 };

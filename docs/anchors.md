@@ -86,11 +86,13 @@ Worst first; the order is owned by `STATUS_ORDER` (`src/anchors/drift.js`).
 | `changed` | resolved, and the hash differs from the stored one; the `reason` is the size of the change ([What changed](#what-changed)) |
 | `unreachable` | the project is unknown, its System is down, cc is unavailable, or the read timed out |
 | `unsupported` | a symbol on a file whose extension is in `TEXT_FALLBACK_EXCLUDED` (prose, markup, data), the file is over `SOURCE_MAX_BYTES`, or the parse ran past `PARSE_BUDGET_MS` |
+| `differs` | class-view items only: the code has the item but its kind, visibility, signature or relation contradicts the view ([class-views.md](class-views.md#items-and-statuses)) |
 | `planned` | the code is not built yet; only inside a transition: an anchor new to the transition whose file or symbol does not exist ([Planned anchors](#planned-anchors)) |
 | `unverified` | resolved, but no hash is stored |
 | `ok` | resolved, and the hash matches |
 
-- **Stale** (`STALE`) = `missing`, `ambiguous`, `changed`: the description no longer matches the code. `planned` is calm: not stale, and not in `UNSTAMPABLE`.
+- **Stale** (`STALE`) = `missing`, `ambiguous`, `differs`, `changed`: the description no longer matches the code. `planned` is calm: not stale, and not in `UNSTAMPABLE`; `differs` is in `UNSTAMPABLE`.
+- **Class-view anchors are structure-only.** A resolved class-view anchor (a type, member or relation) reads `ok`, never `changed`, and a stamp writes no hash or blob into it ([class-views.md](class-views.md#items-and-statuses)).
 - An **element**'s status is the worst of its anchors; an element without anchors is `ok` (nothing can drift). An element a view shows that does not exist is `missing`; one in a project whose atlas could not be read is `unreachable`.
 - A **view**'s status is the worst over its elements and its own anchors (flow step anchors, sketch `{anchor}` nodes and edge anchors, canvas `data-atlas-anchor`), and at best `unverified` while the view has no `verifiedAt` (its own arrangement was never reviewed, even if its elements were stamped through another view) or is `rearranged` ([Arrangement](#arrangement)). Drift still shows over `unverified`. A view is `invalid` (`VIEW_STATUSES`) when its own files (a sketch source Mermaid cannot parse included), or the file of an element of this atlas it shows, have an error problem (a conflicted or unparsable element file included).
 
@@ -105,6 +107,8 @@ A code file with no grammar is read by `textDefinitions.js` ([languages.md → T
 - Known limits: [languages.md → Text fallback](languages.md#text-fallback).
 
 ## Planned anchors
+
+Class-view items (types, members, relations) are planned like any anchor use in a transition ([class-views.md](class-views.md#in-a-transition)).
 
 `planned` is inferred, never written: an anchor carries no flag. It exists only in a transition's after picture (a base reply never contains it).
 
@@ -121,6 +125,7 @@ Conformance (`check` with `transition`) gives a verdict to each anchor use in th
 |---|---|
 | `planned` | `pending`: the code still to build |
 | `missing`, `ambiguous` | `diverged`: the code contradicts the plan |
+| `differs` | `diverged`: the code contradicts the plan |
 | `unreachable` | `unknown` |
 | anything else | `resolved` |
 

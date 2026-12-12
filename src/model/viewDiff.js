@@ -2,6 +2,7 @@
 // before and after documents, with a change per node, edge, step and participant. Pure, and imported by the viewer
 // through `@shared`, so the backend and the viewer share one diff.
 import { CHANGE_KINDS } from './schema.js';
+import { normalizeSignature } from './signature.js';
 
 export { CHANGE_KINDS };
 
@@ -150,4 +151,76 @@ export function diffFlow(before, after, elementChanges = {}) {
 
   const doc = { ...a, participants: partList, steps: stepList, ...(fragments.length || a.fragments ? { fragments } : {}) };
   return { doc, steps, afterIndex, participants };
+}
+
+const memberSig = (m) => normalizeSignature(m?.signature);
+const memberChanged = (x, y) => (x.kind ?? null) !== (y.kind ?? null) || (x.visibility ?? null) !== (y.visibility ?? null) || memberSig(x) !== memberSig(y) || anchorOf(x.anchor) !== anchorOf(y.anchor);
+const relationKey = (r) => `${r?.from}|${r?.to}|${r?.kind}`;
+
+/**
+ * The diff of class view `before` → `after` (either null). Returns `{doc, types: {id: change|null}, members: {typeId: (change|null)[]},
+ * relations: (change|null)[]}`: `doc` is after's document with the removed types appended, each type's removed members at their
+ * before place and the removed relations after after's; `members` and `relations` follow the doc. Types pair by `id`, members by
+ * name (an equal normalised signature first, then the rest in order, as map edges pair by technology), relations by `from|to|kind`.
+ * A type is `changed` when its name, kind, description or anchor differs, or any of its members is marked; the members of an added
+ * or removed type are unmarked (the type carries the change).
+ */
+export function diffClass(before, after) {
+  const b = before ?? {};
+  const a = after ?? before ?? {};
+  const beforeTypes = new Map(list(b.types).map((t) => [t?.id, t]));
+  const afterTypes = after ? list(after.types) : [];
+  const typeList = [];
+  const types = {};
+  const members = {};
+  const mergeMembers = (x, y) => {
+    const was = list(x?.members);
+    const now = y ? list(y.members) : [];
+    const pool = new Map();
+    for (const m of was) pool.set(m.name, [...(pool.get(m.name) ?? []), m]);
+    const take = (m, same) => {
+      const rest = pool.get(m.name);
+      const at = rest ? rest.findIndex((o) => !same || memberSig(o) === memberSig(m)) : -1;
+      return at < 0 ? undefined : rest.splice(at, 1)[0];
+    };
+    const exact = now.map((m) => take(m, true));
+    const pairedBefore = new Map();
+    const marks = new Map();
+    now.forEach((m, i) => {
+      const o = exact[i] ?? take(m, false);
+      if (o) { pairedBefore.set(o, m); marks.set(m, memberChanged(o, m) ? 'changed' : null); } else marks.set(m, 'added');
+    });
+    const merged = mergeKeepingPlace(was.map((m) => pairedBefore.get(m) ?? m), now);
+    return { merged, marks: merged.map((m) => (marks.has(m) ? marks.get(m) : 'removed')) };
+  };
+  for (const t of afterTypes) {
+    const old = beforeTypes.get(t.id);
+    if (!old) { typeList.push(t); types[t.id] = 'added'; members[t.id] = list(t.members).map(() => null); continue; }
+    const { merged, marks } = mergeMembers(old, t);
+    typeList.push({ ...t, members: merged });
+    members[t.id] = marks;
+    const own = (old.name ?? null) !== (t.name ?? null) || (old.kind ?? null) !== (t.kind ?? null) || (old.description ?? null) !== (t.description ?? null) || anchorOf(old.anchor) !== anchorOf(t.anchor);
+    types[t.id] = own || marks.some(Boolean) ? 'changed' : null;
+  }
+  const inAfter = new Set(afterTypes.map((t) => t.id));
+  for (const [id, t] of beforeTypes) {
+    if (inAfter.has(id)) continue;
+    typeList.push(t);
+    types[id] = 'removed';
+    members[id] = list(t.members).map(() => null);
+  }
+
+  const pool = new Map();
+  for (const r of list(b.relations)) pool.set(relationKey(r), [...(pool.get(relationKey(r)) ?? []), r]);
+  const afterRelations = after ? list(after.relations) : [];
+  const relationList = [...afterRelations];
+  /** @type {(string | null)[]} */
+  const relations = afterRelations.map((r) => {
+    const o = pool.get(relationKey(r))?.shift();
+    if (!o) return 'added';
+    return (o.label ?? null) !== (r.label ?? null) || anchorOf(o.anchor) !== anchorOf(r.anchor) ? 'changed' : null;
+  });
+  for (const rest of pool.values()) for (const r of rest) { relationList.push(r); relations.push('removed'); }
+
+  return { doc: { ...a, types: typeList, relations: relationList }, types, members, relations };
 }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { createOps } from '../../src/ops.js';
 import { fakeCc } from '../../tests/_fakeCc.js';
 import { git, write } from '../../tests/_fixtures.js';
+import { CLASS_FILES, seedClassTransition, seedClasses } from './fixtures/classes.mjs';
 import { CONDUCTOR_FILES, seedConductor } from './fixtures/conductor.mjs';
 import { TRAIL_FILES, seedTrail } from './fixtures/trail.mjs';
 
@@ -283,6 +284,7 @@ export async function seedWorld(dir) {
   const ledger = repo('ledger', { 'src/ledger.js': 'export function post() {}\n' });
   const conductor = repo('conductor', CONDUCTOR_FILES);
   const deep = repo('deep', TRAIL_FILES);
+  const classes = repo('classes', CLASS_FILES);
   const dataDir = path.join(dir, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
 
@@ -295,6 +297,7 @@ export async function seedWorld(dir) {
       ledger: { dir: ledger, system: 'docker', remoteId: 'ledger-box' },
       conductor: { dir: conductor },
       deep: { dir: deep },
+      classes: { dir: classes },
     },
   });
   const ops = createOps({ ccUrl: fake.url, dataDir, now: () => new Date('2026-12-03T14:20:00.000Z') });
@@ -380,6 +383,7 @@ export async function seedWorld(dir) {
   await seedTransitions(ops);
   await seedConductor(ops);
   await seedTrail(ops);
+  await seedClassTransition(ops, await seedClasses(ops, classes));
 
   fake.systemDown('ledger');
   return { ccUrl: fake.url, dataDir, fake, close: () => fake.close() };

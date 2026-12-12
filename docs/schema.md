@@ -114,6 +114,10 @@ Fragment: `{kind, label, first, last, else?}` (`CANONICAL_KEYS.fragment`), check
 - Fragments nest or lie apart; a partial overlap is `FRAGMENT_OVERLAP` on the later one, as is a fragment crossing an enclosing alt's `else`. Of two equal ranges the earlier in the list is the outer.
 - Fragments are part of a flow's arrangement: changing them makes a stamped flow `rearranged`.
 
+### Schema tier, `type: "class"` — types, members and relations
+
+View-local types (stable kebab ids), their members and the relations between them, checked against code facts; hangs under a module or service element through `drill`. Fields, vocabularies, duplicates and statuses: [class-views.md](class-views.md).
+
 ### Sketch tier — Mermaid
 
 - The Mermaid source lives in the sibling file `views/<id>.mmd` (`SOURCE_MISSING` when absent; capped at `SKETCH_SOURCE_BYTES_MAX`).
@@ -185,6 +189,7 @@ What a transition does to a schema view, as the viewer draws it (`src/model/view
   - `doc` is after's document plus what only before has: the removed nodes after after's (each in its before group when after has a group with that id), the removed edges after after's. `edges` follows `doc.edges`.
   - A node is `added` or `removed` by membership; one on both sides is `changed` when `elementChanges` says so.
   - Edge identity is `from|to|label`: a new label is a new edge. Same identity with another `technology` is `changed`. Edges sharing an identity pair with a before edge of the same `technology` first, then with the ones left, in order.
+- **`diffClass(before, after)`** → `{doc, types: {id: change}, members: {typeId: change[]}, relations: change[]}`. `doc` is after's document plus the removed types (after after's), each type's removed members at their before place and the removed relations (after after's); `members` and `relations` follow `doc`. Types pair by `id`, members by name (an equal normalised signature first, then the rest in order), relations by `from|to|kind`. A type is `changed` when its name, kind, description or anchor differs or any member is marked; the members of an added or removed type are unmarked (the type carries the change).
 - **`diffFlow(before, after, elementChanges)`** → `{doc, steps: change[], afterIndex: (number|null)[], participants: {ref: change}}`.
   - Steps merge by a longest common subsequence on `from|to|label`. A matched step whose `kind`, `note` or anchor (`project`, `path`, `symbol`; stamps ignored) differs is `changed`. A removed step stays at its before place, ahead of the added steps of the same gap.
   - `afterIndex` maps each merged step to its after index (null for a removed one): what step-anchor lookups use.
@@ -213,7 +218,8 @@ What a transition does to a schema view, as the viewer draws it (`src/model/view
 | `KEY_UNKNOWN` | error | a key the object (or this tier) does not have; `links` in a project atlas's transition |
 | `FIELD_REQUIRED` | error | a required key is missing |
 | `FIELD_INVALID` | error | wrong type, enum value or length; a transition entry with both or neither of `put` and `delete`, or a delete with `base: null` |
-| `KIND_UNKNOWN` | error | an element `kind` outside `KINDS` |
+| `KIND_UNKNOWN` | error | a kind outside its vocabulary: an element `kind` outside `KINDS`, a class-view type or member kind (a relation kind or member `visibility` outside its vocabulary is `FIELD_INVALID`) |
+| `CLASS_ITEM_DUPLICATE` | error | a class view's two types with one id, two members of a type with one name and normalised signature, or two relations with one `from\|to\|kind` |
 | `ANCHOR_PATH_INVALID` | error | an anchor path breaks the path rules |
 | `ANCHOR_SYMBOL_INVALID` | error | an anchor symbol is not a dotted qualified name (`SYMBOL_RE`) |
 | `ANCHOR_PROJECT_REQUIRED` | error | a cross-atlas anchor without `project` |

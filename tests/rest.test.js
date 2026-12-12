@@ -63,6 +63,16 @@ test('api/atlas, api/view and api/check answer exactly what the MCP tools answer
 });
 
 // Invariant: the transition-mode REST replies are the MCP tools' own; `draft` is not a REST argument.
+test('a class view\'s api/view and api/check answer exactly what the MCP tools answer, items included', async (t) => {
+  const { mcp, get } = await setup(t);
+  const d = await mcp('draft_class_view', { project: 'app', view: 'cls', paths: ['src/api.js'] });
+  await mcp('put_view', { project: 'app', view: d.view });
+  const v = (await get('/api/view?project=app&view=cls')).body;
+  assert.deepEqual(v, await mcp('get_view', { project: 'app', view: 'cls' }));
+  assert.ok(v.status.items.length > 0);
+  assert.deepEqual((await get('/api/check?project=app&view=cls')).body, await mcp('check', { project: 'app', views: ['cls'] }));
+});
+
 test('api/atlas, api/view and api/check with a transition answer exactly what the MCP tools answer', async (t) => {
   const { mcp, get } = await setup(t);
   await mcp('put_transition', { project: 'app', id: 'retry', title: 'Retry' });

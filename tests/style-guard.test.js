@@ -81,3 +81,17 @@ test('the fallback is cc\'s token sheet exactly (CC_CHECKOUT)', { skip: !process
   const cc = fs.readFileSync(path.join(process.env.CC_CHECKOUT, 'web/src/themeTokens.css'), 'utf8');
   assert.deepEqual(tokenBlocks(read(FALLBACK)), tokenBlocks(cc));
 });
+
+// Invariant: `CLASS_MIN_FIT_ZOOM` keeps class rows at 10px only while `ROW_FONT_PX` is the font size `.atlas-type-row` is drawn with, so
+// the two are tied: a row font change in atlas.css without the constant (or the other way round) fails here.
+test('ROW_FONT_PX is the .atlas-type-row font size and CLASS_MIN_FIT_ZOOM holds rows at 10px', () => {
+  const layout = read('renderers/class/toClassElkGraph.ts');
+  const rowPx = Number(/export const ROW_FONT_PX = ([\d.]+);/.exec(layout)?.[1]);
+  const floor = /export const CLASS_MIN_FIT_ZOOM = (\d+) \/ ROW_FONT_PX;/.exec(layout);
+  assert.ok(floor, 'CLASS_MIN_FIT_ZOOM is derived from ROW_FONT_PX');
+  assert.equal(Number(floor[1]), 10);
+  const css = stripComments(read('theme/atlas.css'));
+  const drawn = /\.atlas-type-row\s*\{[^}]*?font:\s*\d+\s+([\d.]+)px/.exec(css);
+  assert.ok(drawn, '.atlas-type-row declares its font size');
+  assert.equal(Number(drawn[1]), rowPx);
+});

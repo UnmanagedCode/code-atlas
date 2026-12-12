@@ -755,6 +755,7 @@
                     "invalid",
                     "missing",
                     "ambiguous",
+                    "differs",
                     "changed",
                     "unreachable",
                     "unsupported",
@@ -818,6 +819,7 @@
                         "enum": [
                           "missing",
                           "ambiguous",
+                          "differs",
                           "changed",
                           "unreachable",
                           "unsupported",
@@ -852,7 +854,7 @@
                       "owner": {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                         "properties": {
                           "element": {
                             "type": "string"
@@ -868,6 +870,15 @@
                           },
                           "edge": {
                             "type": "integer"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "member": {
+                            "type": "integer"
+                          },
+                          "relation": {
+                            "type": "integer"
                           }
                         }
                       },
@@ -876,6 +887,7 @@
                         "enum": [
                           "missing",
                           "ambiguous",
+                          "differs",
                           "changed",
                           "unreachable",
                           "unsupported",
@@ -899,6 +911,14 @@
                       "approximate": {
                         "type": "boolean",
                         "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                      },
+                      "evidencePath": {
+                        "type": "string",
+                        "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path (`@project/path` when in another checkout)."
                       },
                       "editorLink": {
                         "type": [
@@ -999,6 +1019,152 @@
                     "null"
                   ],
                   "description": "Whether verifiedAt.commit is an ancestor of the checkout's HEAD; false after a rebase or squash orphaned it; null without a commit or git."
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "ref",
+                      "owner",
+                      "status",
+                      "line",
+                      "endLine",
+                      "editorLink",
+                      "reason",
+                      "change"
+                    ],
+                    "properties": {
+                      "ref": {
+                        "type": "string",
+                        "description": "The anchor in string form [@project/]path[#symbol]."
+                      },
+                      "owner": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                        "properties": {
+                          "element": {
+                            "type": "string"
+                          },
+                          "view": {
+                            "type": "string"
+                          },
+                          "step": {
+                            "type": "integer"
+                          },
+                          "node": {
+                            "type": "string"
+                          },
+                          "edge": {
+                            "type": "integer"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "member": {
+                            "type": "integer"
+                          },
+                          "relation": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "missing",
+                          "ambiguous",
+                          "differs",
+                          "changed",
+                          "unreachable",
+                          "unsupported",
+                          "planned",
+                          "unverified",
+                          "ok"
+                        ]
+                      },
+                      "line": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "endLine": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "approximate": {
+                        "type": "boolean",
+                        "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                      },
+                      "evidencePath": {
+                        "type": "string",
+                        "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path (`@project/path` when in another checkout)."
+                      },
+                      "editorLink": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                      },
+                      "change": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "additionalProperties": false,
+                        "required": [
+                          "added",
+                          "removed",
+                          "lines",
+                          "in",
+                          "diff",
+                          "truncated"
+                        ],
+                        "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff, size-capped (`truncated` when cut); null otherwise or when the stamped file is not in git.",
+                        "properties": {
+                          "added": {
+                            "type": "integer"
+                          },
+                          "removed": {
+                            "type": "integer"
+                          },
+                          "lines": {
+                            "type": "integer"
+                          },
+                          "in": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "diff": {
+                            "type": "string"
+                          },
+                          "truncated": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "description": "Class views only: each type, member and relation checked against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
                 }
               }
             },
@@ -1099,6 +1265,7 @@
                             "invalid",
                             "missing",
                             "ambiguous",
+                            "differs",
                             "changed",
                             "unreachable",
                             "unsupported",
@@ -1162,6 +1329,7 @@
                                 "enum": [
                                   "missing",
                                   "ambiguous",
+                                  "differs",
                                   "changed",
                                   "unreachable",
                                   "unsupported",
@@ -1196,7 +1364,7 @@
                               "owner": {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                                "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                                 "properties": {
                                   "element": {
                                     "type": "string"
@@ -1212,6 +1380,15 @@
                                   },
                                   "edge": {
                                     "type": "integer"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "member": {
+                                    "type": "integer"
+                                  },
+                                  "relation": {
+                                    "type": "integer"
                                   }
                                 }
                               },
@@ -1220,6 +1397,7 @@
                                 "enum": [
                                   "missing",
                                   "ambiguous",
+                                  "differs",
                                   "changed",
                                   "unreachable",
                                   "unsupported",
@@ -1243,6 +1421,14 @@
                               "approximate": {
                                 "type": "boolean",
                                 "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                              },
+                              "label": {
+                                "type": "string",
+                                "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                              },
+                              "evidencePath": {
+                                "type": "string",
+                                "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path (`@project/path` when in another checkout)."
                               },
                               "editorLink": {
                                 "type": [
@@ -1343,6 +1529,152 @@
                             "null"
                           ],
                           "description": "Whether verifiedAt.commit is an ancestor of the checkout's HEAD; false after a rebase or squash orphaned it; null without a commit or git."
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "ref",
+                              "owner",
+                              "status",
+                              "line",
+                              "endLine",
+                              "editorLink",
+                              "reason",
+                              "change"
+                            ],
+                            "properties": {
+                              "ref": {
+                                "type": "string",
+                                "description": "The anchor in string form [@project/]path[#symbol]."
+                              },
+                              "owner": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                                "properties": {
+                                  "element": {
+                                    "type": "string"
+                                  },
+                                  "view": {
+                                    "type": "string"
+                                  },
+                                  "step": {
+                                    "type": "integer"
+                                  },
+                                  "node": {
+                                    "type": "string"
+                                  },
+                                  "edge": {
+                                    "type": "integer"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "member": {
+                                    "type": "integer"
+                                  },
+                                  "relation": {
+                                    "type": "integer"
+                                  }
+                                }
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "missing",
+                                  "ambiguous",
+                                  "differs",
+                                  "changed",
+                                  "unreachable",
+                                  "unsupported",
+                                  "planned",
+                                  "unverified",
+                                  "ok"
+                                ]
+                              },
+                              "line": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "endLine": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "approximate": {
+                                "type": "boolean",
+                                "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                              },
+                              "label": {
+                                "type": "string",
+                                "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                              },
+                              "evidencePath": {
+                                "type": "string",
+                                "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path (`@project/path` when in another checkout)."
+                              },
+                              "editorLink": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                              },
+                              "change": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "additionalProperties": false,
+                                "required": [
+                                  "added",
+                                  "removed",
+                                  "lines",
+                                  "in",
+                                  "diff",
+                                  "truncated"
+                                ],
+                                "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff, size-capped (`truncated` when cut); null otherwise or when the stamped file is not in git.",
+                                "properties": {
+                                  "added": {
+                                    "type": "integer"
+                                  },
+                                  "removed": {
+                                    "type": "integer"
+                                  },
+                                  "lines": {
+                                    "type": "integer"
+                                  },
+                                  "in": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "diff": {
+                                    "type": "string"
+                                  },
+                                  "truncated": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "description": "Class views only: each type, member and relation checked against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
                         }
                       }
                     }
@@ -1529,7 +1861,7 @@
                   "owner": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                     "properties": {
                       "element": {
                         "type": "string"
@@ -1545,6 +1877,15 @@
                       },
                       "edge": {
                         "type": "integer"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "member": {
+                        "type": "integer"
+                      },
+                      "relation": {
+                        "type": "integer"
                       }
                     }
                   },
@@ -1553,6 +1894,7 @@
                     "enum": [
                       "missing",
                       "ambiguous",
+                      "differs",
                       "changed",
                       "unreachable",
                       "unsupported",
@@ -1576,6 +1918,14 @@
                   "approximate": {
                     "type": "boolean",
                     "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                  },
+                  "evidencePath": {
+                    "type": "string",
+                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path (`@project/path` when in another checkout)."
                   },
                   "editorLink": {
                     "type": [
@@ -1642,13 +1992,13 @@
       },
       {
         "name": "put_view",
-        "description": "Create or replace one view, a whole document (shapes under `view`, sketch and canvas markup under `source`). Tiers: `schema` with type `map` (logical structure: components and how they connect) or `flow` (ordered steps across components); `sketch` (Mermaid); `canvas` (an HTML fragment on the viewer's toolkit). The reply resolves the view's own anchors (flow steps, sketch nodes and edges, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems. Stamp fields in the input (verifiedAt, anchorHashes, anchorBlobs, and an anchor's hash and blob) are ignored, so a view from get_view can be edited and put back as it is: stored hashes, blob ids and the stamp carry over, but a view whose arrangement changed (anything but its title, description or a flow's style) reads unverified until stamped again.",
+        "description": "Create or replace one view, a whole document (shapes under `view`, sketch and canvas markup under `source`). Tiers: `schema` with type `map` (logical structure: components and how they connect) `flow` (ordered steps across components) or `class` (the types of a module and how they relate, checked against the code); `sketch` (Mermaid); `canvas` (an HTML fragment on the viewer's toolkit). The reply resolves the view's own anchors (flow steps, class-view types, members and relations, sketch nodes and edges, canvas attributes) as put_elements does. Refused ATLAS_INVALID only for new error problems. Stamp fields in the input (verifiedAt, anchorHashes, anchorBlobs, and an anchor's hash and blob) are ignored, so a view from get_view can be edited and put back as it is: stored hashes, blob ids and the stamp carry over, but a view whose arrangement changed (anything but its title, description or a flow's style) reads unverified until stamped again.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "view": {
               "type": "object",
-              "description": "The view document: {id, title, description?, tier} plus its tier's keys; ids are lowercase kebab; an element ref is an element id, or `project:id` for another project's element in the cross atlas. Map (tier `schema`, type `map`): nodes: [element ref]; groups?: [{id, label, kind, members: [node id], groups?: [group]}], group kind one of `boundary`|`layer`, each node in at most one group; edges?: [{from, to, label?, technology?}] between nodes. Flow (tier `schema`, type `flow`): style?: `sequence`|`swimlane` (default sequence); participants: [element ref], in lane order; steps: [{from, to, label, kind?, note?, anchor?}] in order, from and to participants (the same one for a self-step), step kind one of `sync`|`async`|`reply`, anchor shaped as in put_elements, at the code that performs the step; fragments?: [{kind, label, first, last, else?: [{at, label}]}] box steps first through last (indexes into steps, from 0), kind one of `alt` (alternatives: label is the first branch's condition, and each else starts another branch at step at, with its own condition), `opt` (runs only when label holds) or `loop` (repeats while label holds); fragments nest but never partly overlap, and one nested in an alt stays inside one branch. Sketch (tier `sketch`): nodes: {<Mermaid node id>: {element: ref} or {anchor: {project?, path, symbol?}}}, required, may be {}; edges?: [{from, to, label?, anchor}] anchor a flowchart's arrows or a stateDiagram's transitions at the code that performs them: from and to are Mermaid node ids (an edge from or to [*] can't be anchored), and label, the edge's text in plain words (no markup), picks one of several edges between the same two nodes. Canvas (tier `canvas`): the common keys only."
+              "description": "The view document: {id, title, description?, tier} plus its tier's keys; ids are lowercase kebab; an element ref is an element id, or `project:id` for another project's element in the cross atlas. Map (tier `schema`, type `map`): nodes: [element ref]; groups?: [{id, label, kind, members: [node id], groups?: [group]}], group kind one of `boundary`|`layer`, each node in at most one group; edges?: [{from, to, label?, technology?}] between nodes. Flow (tier `schema`, type `flow`): style?: `sequence`|`swimlane` (default sequence); participants: [element ref], in lane order; steps: [{from, to, label, kind?, note?, anchor?}] in order, from and to participants (the same one for a self-step), step kind one of `sync`|`async`|`reply`, anchor shaped as in put_elements, at the code that performs the step; fragments?: [{kind, label, first, last, else?: [{at, label}]}] box steps first through last (indexes into steps, from 0), kind one of `alt` (alternatives: label is the first branch's condition, and each else starts another branch at step at, with its own condition), `opt` (runs only when label holds) or `loop` (repeats while label holds); fragments nest but never partly overlap, and one nested in an alt stays inside one branch. Sketch (tier `sketch`): nodes: {<Mermaid node id>: {element: ref} or {anchor: {project?, path, symbol?}}}, required, may be {}; edges?: [{from, to, label?, anchor}] anchor a flowchart's arrows or a stateDiagram's transitions at the code that performs them: from and to are Mermaid node ids (an edge from or to [*] can't be anchored), and label, the edge's text in plain words (no markup), picks one of several edges between the same two nodes. Canvas (tier `canvas`): the common keys only. Class (tier `schema`, type `class`): types: [{id, name, kind, description?, anchor?, members?}] (the types of one module or service, set as that element's `drill`; id unique in the view, kind one of `class`|`interface`|`struct`|`enum`|`trait`|`protocol`|`record`|`union`|`module`, anchor `{path, symbol}` at the type); members: [{name, kind, visibility?, signature?, anchor?}], kind one of `delegate`|`type-alias`|`function`|`method`|`constructor`|`field`|`property`|`constant`|`event`|`variable`|`macro`, visibility one of `public`|`protected`|`private`|`internal`|`package`, signature the declaration as written in code (it may leave out what precedes the name, such as modifiers or a return type written first; from the name on every token must match, whitespace and trailing commas never count); relations?: [{from, to, kind, label?, anchor?}] between type ids of this view, kind one of `inherits`|`implements`|`composes`|`aggregates`|`uses`. A member is looked up by name and signature in its type's code, so leave its anchor off, an overloaded member's included; give it an anchor only when it is declared in another file than its type (a Go method, a C# partial, a Rust impl), and never to an interface member or overload signature. A type with no anchor is external context and is not checked. A class view's items read ok, differs (the code has it but not as drawn), missing or unsupported, never changed; code-atlas__draft_class_view drafts one from code."
             },
             "source": {
               "type": "string",
@@ -1811,7 +2161,7 @@
                   "owner": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                     "properties": {
                       "element": {
                         "type": "string"
@@ -1827,6 +2177,15 @@
                       },
                       "edge": {
                         "type": "integer"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "member": {
+                        "type": "integer"
+                      },
+                      "relation": {
+                        "type": "integer"
                       }
                     }
                   },
@@ -1835,6 +2194,7 @@
                     "enum": [
                       "missing",
                       "ambiguous",
+                      "differs",
                       "changed",
                       "unreachable",
                       "unsupported",
@@ -1858,6 +2218,14 @@
                   "approximate": {
                     "type": "boolean",
                     "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                  },
+                  "evidencePath": {
+                    "type": "string",
+                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path (`@project/path` when in another checkout)."
                   },
                   "editorLink": {
                     "type": [
@@ -1918,6 +2286,217 @@
             "transition": {
               "type": "string",
               "description": "The transition written into, when the call named one."
+            }
+          }
+        }
+      },
+      {
+        "name": "draft_class_view",
+        "description": "Draft a class view from code, read-only: the types declared in the given files (or an element's anchored files), their members with signatures, and the relations between those types (inherits, implements, composes, uses) the code shows. Returns the view document and writes nothing: trim it to what a reader needs, then store it with put_view (or into a transition, so a planner can draft today's code, edit it to the planned shape and propose it). A draft of unchanged code checks with no missing or differs item. Text-matched languages give types and member names only. Refused INVALID_ARGUMENT for no paths or element, the cross atlas, or too many types (narrow with `types`), ELEMENT_UNKNOWN.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "view": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The id the drafted view gets (lowercase kebab); nothing is stored under it."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The view's title. Default `Classes in <first path>`, or `Classes of <element name>`."
+            },
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Source files of the checkout, as relative paths, to draft the types of (at most 50)."
+            },
+            "element": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "An element id: the files of its anchors that read this checkout are drafted. With or instead of paths."
+            },
+            "types": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Type symbols to keep (e.g. `Store`, `Store.Inner`). Default: every type declared in the files."
+            },
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" names the main checkout, even from a worktree session."
+            }
+          },
+          "required": [
+            "view"
+          ]
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "view",
+            "files",
+            "notes"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode",
+                "ignored",
+                "shared",
+                "link"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "out-of-tree",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
+                }
+              }
+            },
+            "view": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "The drafted class view document, ready for put_view (directly, or into a transition)."
+            },
+            "files": {
+              "type": "array",
+              "description": "Each file read.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "path",
+                  "language",
+                  "approximate",
+                  "skipped"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "language": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The language family that parsed it, `text` for the text fallback; null when skipped."
+                  },
+                  "approximate": {
+                    "type": "boolean",
+                    "description": "Read by text match: members carry no signature and no relations are drafted."
+                  },
+                  "skipped": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Why the file gave nothing (missing, too large, no symbols); null when read."
+                  }
+                }
+              }
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "What the draft left out or could not tell apart."
             }
           }
         }
@@ -2095,7 +2674,7 @@
       },
       {
         "name": "check",
-        "description": "Validate the atlas (sketch Mermaid included) and resolve every anchor the views reach against the code now: each view's status is the worst of its elements and anchors (missing, ambiguous, changed = stale), `invalid` when its files have error problems, and at best `unverified` until the view itself is stamped. A `changed` anchor's reason gives the size of the change (`+a −b of N lines, in <symbol>`); json carries the hunk in `change.diff`. Comment and blank-line edits inside a symbol are not drift (whitespace inside a string is content). Text replies list only the views and anchors that need action; verbose:true lists every anchor. With stamp:true, records that you reviewed these views against the code: writes the current body hashes, the stamped files' git blob ids and each view's verifiedAt (marked `dirty` when a stamped file has uncommitted changes); refused STAMP_REFUSED (details.causes give each anchor's reason) while a view has error problems or a missing/ambiguous anchor. Run it, and stamp, before hand-off.",
+        "description": "Validate the atlas (sketch Mermaid included) and resolve every anchor the views reach against the code now: each view's status is the worst of its elements and anchors (missing, ambiguous, changed = stale), `invalid` when its files have error problems, and at best `unverified` until the view itself is stamped. A `changed` anchor's reason gives the size of the change (`+a −b of N lines, in <symbol>`); json carries the hunk in `change.diff`. Comment and blank-line edits inside a symbol are not drift (whitespace inside a string is content). Text replies list only the views and anchors that need action; verbose:true lists every anchor. With stamp:true, records that you reviewed these views against the code: writes the current body hashes, the stamped files' git blob ids and each view's verifiedAt (marked `dirty` when a stamped file has uncommitted changes); refused STAMP_REFUSED (details.causes give each anchor's reason) while a view has error problems or a missing/ambiguous anchor. Run it, and stamp, before hand-off. A class view also lists `items`: each type, member and relation checked against the code (ok, differs, missing, planned, unsupported, unreachable).",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -2315,6 +2894,7 @@
                       "invalid",
                       "missing",
                       "ambiguous",
+                      "differs",
                       "changed",
                       "unreachable",
                       "unsupported",
@@ -2378,6 +2958,7 @@
                           "enum": [
                             "missing",
                             "ambiguous",
+                            "differs",
                             "changed",
                             "unreachable",
                             "unsupported",
@@ -2412,7 +2993,7 @@
                         "owner": {
                           "type": "object",
                           "additionalProperties": false,
-                          "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                          "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                           "properties": {
                             "element": {
                               "type": "string"
@@ -2428,6 +3009,15 @@
                             },
                             "edge": {
                               "type": "integer"
+                            },
+                            "type": {
+                              "type": "string"
+                            },
+                            "member": {
+                              "type": "integer"
+                            },
+                            "relation": {
+                              "type": "integer"
                             }
                           }
                         },
@@ -2436,6 +3026,7 @@
                           "enum": [
                             "missing",
                             "ambiguous",
+                            "differs",
                             "changed",
                             "unreachable",
                             "unsupported",
@@ -2459,6 +3050,14 @@
                         "approximate": {
                           "type": "boolean",
                           "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                        },
+                        "evidencePath": {
+                          "type": "string",
+                          "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path (`@project/path` when in another checkout)."
                         },
                         "editorLink": {
                           "type": [
@@ -2559,6 +3158,152 @@
                       "null"
                     ],
                     "description": "Whether verifiedAt.commit is an ancestor of the checkout's HEAD; false after a rebase or squash orphaned it; null without a commit or git."
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "ref",
+                        "owner",
+                        "status",
+                        "line",
+                        "endLine",
+                        "editorLink",
+                        "reason",
+                        "change"
+                      ],
+                      "properties": {
+                        "ref": {
+                          "type": "string",
+                          "description": "The anchor in string form [@project/]path[#symbol]."
+                        },
+                        "owner": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                          "properties": {
+                            "element": {
+                              "type": "string"
+                            },
+                            "view": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "integer"
+                            },
+                            "node": {
+                              "type": "string"
+                            },
+                            "edge": {
+                              "type": "integer"
+                            },
+                            "type": {
+                              "type": "string"
+                            },
+                            "member": {
+                              "type": "integer"
+                            },
+                            "relation": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "missing",
+                            "ambiguous",
+                            "differs",
+                            "changed",
+                            "unreachable",
+                            "unsupported",
+                            "planned",
+                            "unverified",
+                            "ok"
+                          ]
+                        },
+                        "line": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "endLine": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "approximate": {
+                          "type": "boolean",
+                          "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                        },
+                        "label": {
+                          "type": "string",
+                          "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                        },
+                        "evidencePath": {
+                          "type": "string",
+                          "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path (`@project/path` when in another checkout)."
+                        },
+                        "editorLink": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
+                        },
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                        },
+                        "change": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": false,
+                          "required": [
+                            "added",
+                            "removed",
+                            "lines",
+                            "in",
+                            "diff",
+                            "truncated"
+                          ],
+                          "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff, size-capped (`truncated` when cut); null otherwise or when the stamped file is not in git.",
+                          "properties": {
+                            "added": {
+                              "type": "integer"
+                            },
+                            "removed": {
+                              "type": "integer"
+                            },
+                            "lines": {
+                              "type": "integer"
+                            },
+                            "in": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "diff": {
+                              "type": "string"
+                            },
+                            "truncated": {
+                              "type": "boolean"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "description": "Class views only: each type, member and relation checked against the code facts, shaped as an anchor status; `ref` is the anchor of the location checked."
                   }
                 }
               }
@@ -2663,7 +3408,7 @@
                       "owner": {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                         "properties": {
                           "element": {
                             "type": "string"
@@ -2679,6 +3424,15 @@
                           },
                           "edge": {
                             "type": "integer"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "member": {
+                            "type": "integer"
+                          },
+                          "relation": {
+                            "type": "integer"
                           }
                         }
                       },
@@ -2687,6 +3441,7 @@
                         "enum": [
                           "missing",
                           "ambiguous",
+                          "differs",
                           "changed",
                           "unreachable",
                           "unsupported",
@@ -2699,6 +3454,10 @@
                         "type": "boolean",
                         "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
                       },
+                      "label": {
+                        "type": "string",
+                        "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                      },
                       "verdict": {
                         "type": "string",
                         "enum": [
@@ -2707,7 +3466,7 @@
                           "diverged",
                           "unknown"
                         ],
-                        "description": "resolved; pending (planned: the code still to build); diverged (missing or ambiguous: the code contradicts the plan); unknown (unreachable)."
+                        "description": "resolved; pending (planned: the code still to build); diverged (missing, ambiguous or differs: the code contradicts the plan); unknown (unreachable)."
                       },
                       "reason": {
                         "type": [
@@ -2758,6 +3517,95 @@
                   "type": "array",
                   "items": {
                     "type": "string"
+                  }
+                },
+                "items": {
+                  "type": "array",
+                  "description": "Class views among the transition's entries: each type, member and relation checked in the after picture, with a verdict.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "ref",
+                      "owner",
+                      "status",
+                      "verdict",
+                      "reason"
+                    ],
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "owner": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
+                        "properties": {
+                          "element": {
+                            "type": "string"
+                          },
+                          "view": {
+                            "type": "string"
+                          },
+                          "step": {
+                            "type": "integer"
+                          },
+                          "node": {
+                            "type": "string"
+                          },
+                          "edge": {
+                            "type": "integer"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "member": {
+                            "type": "integer"
+                          },
+                          "relation": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "missing",
+                          "ambiguous",
+                          "differs",
+                          "changed",
+                          "unreachable",
+                          "unsupported",
+                          "planned",
+                          "unverified",
+                          "ok"
+                        ]
+                      },
+                      "approximate": {
+                        "type": "boolean",
+                        "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                      },
+                      "label": {
+                        "type": "string",
+                        "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                      },
+                      "verdict": {
+                        "type": "string",
+                        "enum": [
+                          "resolved",
+                          "pending",
+                          "diverged",
+                          "unknown"
+                        ],
+                        "description": "resolved; pending (planned: the code still to build); diverged (missing, ambiguous or differs: the code contradicts the plan); unknown (unreachable)."
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
                   }
                 }
               }
@@ -3406,7 +4254,7 @@
                   "owner": {
                     "type": "object",
                     "additionalProperties": false,
-                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id, sketch edge index, class-view type id with a member index, or class-view relation index).",
                     "properties": {
                       "element": {
                         "type": "string"
@@ -3422,6 +4270,15 @@
                       },
                       "edge": {
                         "type": "integer"
+                      },
+                      "type": {
+                        "type": "string"
+                      },
+                      "member": {
+                        "type": "integer"
+                      },
+                      "relation": {
+                        "type": "integer"
                       }
                     }
                   },
@@ -3430,6 +4287,7 @@
                     "enum": [
                       "missing",
                       "ambiguous",
+                      "differs",
                       "changed",
                       "unreachable",
                       "unsupported",
@@ -3453,6 +4311,14 @@
                   "approximate": {
                     "type": "boolean",
                     "description": "Present, and true, only when the anchor was read by approximate text match because no grammar covers the file type: a declaration found by keyword, hashed as a `t1:` text hash in which a comment edit also counts as drift. Absent for a parsed file."
+                  },
+                  "label": {
+                    "type": "string",
+                    "description": "A class relation item only: `From — kind To`, the type names and the relation kind."
+                  },
+                  "evidencePath": {
+                    "type": "string",
+                    "description": "Present only when a class item's cited lines are in another file than its `ref` (a relation found in a method of a second file): that file's path (`@project/path` when in another checkout)."
                   },
                   "editorLink": {
                     "type": [

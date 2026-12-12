@@ -62,12 +62,12 @@ export function bindEdges(root: Element, deps: EdgeDeps): Map<number, number> {
       labelBox.addEventListener('click', (e) => { e.stopPropagation(); activate(); });
     }
     if (status && isStale(status)) {
-      if (labelBox) badgeOnBox(labelBox, status, true);
+      if (labelBox) badgeOnBox(labelBox, status, true, a?.approximate === true);
       else {
         try {
           const len = path.getTotalLength();
           const mid = path.getPointAtLength(len / 2);
-          badgeAt(g, mid.x - 30, mid.y - 11, status);
+          badgeAt(g, mid.x - 30, mid.y - 11, status, a?.approximate === true);
         } catch { /* a path the browser can't measure gets no badge, as a node whose box it can't measure */ }
       }
     }

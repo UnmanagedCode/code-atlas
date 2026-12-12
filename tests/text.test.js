@@ -219,3 +219,59 @@ test('the header names the transition, and check text carries the conformance se
   assert.match(views.putElements({ atlas: atlas(), created: ['r'], updated: [], anchors: [], transition: 'retry' }), /^app atlas .*, transition retry: created r/);
   assert.match(views.applyTransition({ atlas: atlas(), transition: 'retry', applied: counts([1, 0, 0], [0, 1, 0]) }), /transition retry: applied \(elements \+1 ~0 −0, views \+0 ~1 −0\)/);
 });
+
+// ── class views ─────────────────────────────────────────────────────────────────────────────────────────────────
+// Invariants: a compact check counts items and lists those needing action; verbose and get_view list every item; the conformance
+// block lists pending and diverged items as it lists anchors; draft_class_view prints the header, skipped files, notes, then the
+// document as the last line (JSON).
+const item = (ref, owner, status, over = {}) => ({ ref, owner, status, line: 4, endLine: 6, editorLink: null, reason: null, change: null, ...over });
+
+test('compact check: an items histogram after anchors, then only the items needing action', () => {
+  const items = [
+    item('src/s.ts#Store', { view: 'cv', type: 'store' }, 'ok'),
+    item('src/s.ts#Store.get', { view: 'cv', type: 'store', member: 0 }, 'differs', { reason: 'signature differs: view "get()", code "get(id)"' }),
+    item('src/s.ts#Store.put', { view: 'cv', type: 'store', member: 1 }, 'missing', { line: null, endLine: null }),
+  ];
+  const text = views.check(check([view('cv', 'differs', [], { items })]), {});
+  assert.match(text, /items \(3\): missing 1, differs 1, ok 1/);
+  assert.ok(text.indexOf('anchors (') < text.indexOf('items ('));
+  assert.match(text, /differs\s+src\/s\.ts#Store\.get:4-6 — member 0 of type store in cv — signature differs/);
+  assert.ok(!text.includes('#Store:4'), 'an ok item is counted, not listed');
+  assert.ok(!views.check(check([view('main', 'ok', [])]), {}).includes('items ('), 'no class view, no items line');
+  const verbose = views.check(check([view('cv', 'differs', [], { items })]), { verbose: true });
+  assert.ok(verbose.includes('src/s.ts#Store:4-6'), 'verbose lists every item');
+  assert.ok(views.getView({ atlas: atlas(), view: {}, source: null, elements: [], status: view('cv', 'differs', [], { items }) }).includes('Store.put'));
+});
+
+test('the conformance block lists pending and diverged items', () => {
+  const items = [
+    { ref: 'src/s.ts#Store.clear', owner: { view: 'cv', type: 'store', member: 2 }, status: 'planned', verdict: 'pending', reason: 'not built yet' },
+    { ref: 'src/s.ts#Store', owner: { view: 'cv', type: 'store' }, status: 'ok', verdict: 'resolved', reason: null },
+  ];
+  const transition = { id: 't', counts: { resolved: 1, pending: 1, diverged: 0, unknown: 0 }, anchors: [], items, conflicts: [], notices: [] };
+  const text = views.check(check([view('cv', 'ok', [])], { transition }), {});
+  assert.match(text, /pending\s+planned\s+src\/s\.ts#Store\.clear — member 2 of type store in cv — not built yet/);
+  assert.ok(!text.includes('#Store —'), 'a resolved item is not listed');
+});
+
+test('draft_class_view text: header counts, skipped files, notes, then the document as the last line', () => {
+  const doc = { id: 'cv', title: 'T', tier: 'schema', type: 'class', types: [{ id: 'a', name: 'A', kind: 'class', members: [{ name: 'f', kind: 'method' }] }], relations: [] };
+  const text = views.draftClassView({ atlas: atlas(), view: doc, files: [{ path: 'a.ts', language: 'typescript', approximate: false, skipped: null }, { path: 'x.md', language: null, approximate: false, skipped: 'no grammar' }], notes: ['a note'] });
+  assert.match(text, /drafted cv: 1 types, 1 members, 0 relations from 1 files/);
+  assert.match(text, /skipped x\.md: no grammar/);
+  assert.match(text, /note: a note/);
+  assert.deepEqual(JSON.parse(text.split('\n').at(-1)), doc);
+});
+
+// Invariant: an item whose cited lines are in another file than its ref's prints that file's path with the lines (the ref stays
+// the from-type's); an item in the ref's own file prints `ref:lines` as before.
+test('a class item with evidence in another file prints that path with the lines', () => {
+  const items = [
+    item('src/a.go#Store', { view: 'cv', relation: 0 }, 'differs', { line: 52, endLine: 55, evidencePath: 'src/b.go', reason: 'x' }),
+    item('src/a.go#Store.Get', { view: 'cv', type: 'store', member: 0 }, 'differs', { line: 7, endLine: 8, reason: 'y' }),
+  ];
+  const text = views.check(check([view('cv', 'differs', [], { items })]), {});
+  assert.match(text, /differs\s+src\/a\.go#Store \(src\/b\.go:52-55\) — relation 0 of cv/);
+  assert.ok(!text.includes('src/a.go#Store:52'));
+  assert.match(text, /src\/a\.go#Store\.Get:7-8 — /);
+});

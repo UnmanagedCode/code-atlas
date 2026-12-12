@@ -9,6 +9,7 @@ export function createTools(ops, renderer) {
     put_view: { run: ops.putView, text: views.putView },
     delete: { run: ops.remove, text: views.remove },
     check: { run: ops.check, text: views.check },
+    draft_class_view: { run: ops.draftClassView, text: views.draftClassView },
     render_view: { run: renderer?.renderView, text: views.renderView },
     put_transition: { run: ops.putTransition, text: views.putTransition },
     import_transition: { run: ops.importTransition, text: views.importTransition },

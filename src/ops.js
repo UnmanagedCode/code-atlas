@@ -1,14 +1,18 @@
 // The one implementation of every atlas operation: the MCP tools and the viewer's REST routes both call it.
-import { STAMP_CAUSE, UNSTAMPABLE, anchorStatus, worst } from './anchors/drift.js';
+import { STAMP_CAUSE, UNSTAMPABLE, useStatus, worst } from './anchors/drift.js';
+import { baseItemIndex, checkClassView } from './anchors/classCheck.js';
 import { describeChanges } from './anchors/change.js';
+import { codeFacts } from './anchors/facts.js';
+import { draftClassView as draft } from './classDraft.js';
+import { readDefinitions } from './anchors/read.js';
 import { resolveLocations } from './anchors/resolve.js';
 import { listProjects } from './cc/projects.js';
 import { fileLink } from './links.js';
-import { ELEMENTS_MAX } from './limits.js';
+import { ELEMENTS_MAX, SOURCES_PER_READ_MAX, SOURCE_MAX_BYTES, VIEW_BYTES_MAX, VIEW_ITEMS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
 import { arrangementHash } from './model/arrangement.js';
 import { carryElementStamps, carryViewStamps, unstampElement, unstampView } from './model/stamps.js';
-import { ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
+import { isClassOwner, ownerLabel, parseRef, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
 import path from 'node:path';
 import { ATLAS_SCOPES, FORMAT_VERSION, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
 import { changesOf, composeAfter } from './model/transition.js';
@@ -98,6 +102,17 @@ export function anchorKeysOf(model, info, external = undefined) {
     if (!p.error && Array.isArray(doc?.anchors)) doc.anchors.forEach((a) => add(a, p.project));
   }
   return keys;
+}
+
+/** The base item index of the class views of atlas `model`: what a transition's class-view items are judged against (classCheck.js baseItemIndex). */
+export function baseItemsOf(model, info) {
+  const keyOf = (a) => {
+    if (!isObj(a) || typeof a.path !== 'string') return null;
+    const source = sourceOf(info, a);
+    return source ? locKey(source, a) : null;
+  };
+  const views = [...model.views.values()].map((v) => v.doc).filter((d) => d?.tier === 'schema' && d.type === 'class');
+  return baseItemIndex(views, keyOf);
 }
 
 /** The elements and view summaries of atlas `model`, as `read_atlas` lists them. */
@@ -325,6 +340,29 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     const changes = new Map(); // use → {change} | {why}
     // A checkout's store and its place in cc: `ctx.checkouts` (a cross transition's linked worktrees) overrides a project's main checkout.
     const storeOf = (source) => (source === 'self' ? store : ctx.checkouts?.get(source)?.store ?? mainStore(source));
+    // What one call has read and parsed, shared by every resolver of its context: the facts step re-reads and re-parses nothing.
+    const memo = (ctx.memo ??= { sources: new Map(), facts: new Map() });
+    const fileKey = (source, p) => locKey(source, { path: p });
+    /** `readSources` through the per-call memo: each (source, path) is read once. A refused read is remembered and refused again. */
+    const readMemo = async (source, paths) => {
+      const want = [...new Set(paths)].filter((p) => !memo.sources.has(fileKey(source, p)));
+      if (want.length) {
+        try {
+          const r = await storeOf(source).readSources(want);
+          for (const p of want) memo.sources.set(fileKey(source, p), r.results.get(p));
+        } catch (e) {
+          if (!(e instanceof Refusal)) throw e;
+          for (const p of want) memo.sources.set(fileKey(source, p), { refusal: e });
+        }
+      }
+      const results = new Map();
+      for (const p of paths) {
+        const r = memo.sources.get(fileKey(source, p));
+        if (r.refusal) throw r.refusal;
+        results.set(p, r);
+      }
+      return { results };
+    };
 
     const addUse = (anchor, owner, hash, blob, extra, extProject = undefined) => {
       if (!isObj(anchor) || anchorPathProblem(anchor.path) || (anchor.symbol !== undefined && !isSymbol(anchor.symbol))) return;
@@ -337,7 +375,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     };
     /** Resolves every registered location; `preset` (locations resolved earlier) is taken as is, only what it lacks is read, and no change is described. */
     const resolve = async (preset = null) => {
-      const read = (want) => resolveLocations(want, (source, paths) => storeOf(source).readSources(paths));
+      const read = (want) => resolveLocations(want, readMemo);
       if (preset) {
         const rest = new Map([...locs].filter(([k]) => !preset.has(k)));
         resolved = rest.size ? new Map([...preset, ...await read(rest)]) : preset;
@@ -346,19 +384,21 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       if (!preset) {
         const items = [];
         uses.forEach((u, i) => {
-          if (anchorStatus(resolved.get(u.key), u.hash) === 'changed') items.push({ key: i, ...locs.get(u.key), blob: u.blob, now: resolved.get(u.key) });
+          if (useStatus(resolved.get(u.key), u.hash, u.owner) === 'changed') items.push({ key: i, ...locs.get(u.key), blob: u.blob, now: resolved.get(u.key) });
         });
         const described = await describeChanges(items, (source, ids) => storeOf(source).readBlobs(ids));
         for (const [i, d] of described) changes.set(uses[i], d);
       }
       return resolved;
     };
+    /** Whether a location names nothing yet and no base anchor names it: in a transition's after picture that is `planned`. */
+    const isPlanned = (loc, key) => loc.state === 'missing' && loc.absent === true && !!ctx.baseKeys && !ctx.baseKeys.has(key);
     const checkoutOf = (source) => (source === 'self' ? { project: info.project, worktree: info.worktree } : { project: source, worktree: ctx.checkouts?.get(source)?.worktree ?? null });
     const anchorStatusOf = (u) => {
       const loc = resolved.get(u.key);
       const l = locs.get(u.key);
       // In a transition's after picture, an anchor that names nothing yet and that no base anchor names is planned (docs/anchors.md → Planned anchors).
-      const status = loc.state === 'missing' && loc.absent && ctx.baseKeys && !ctx.baseKeys.has(u.key) ? 'planned' : anchorStatus(loc, u.hash);
+      const status = isPlanned(loc, u.key) ? 'planned' : useStatus(loc, u.hash, u.owner);
       const ok = loc.state === 'resolved';
       const described = changes.get(u);
       return {
@@ -371,7 +411,76 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
         ...(loc.approximate ? { approximate: true } : {}), // only when true: a parsed file's reply is unchanged
       };
     };
-    return { uses, locs, addUse, resolve, anchorStatusOf };
+
+    /** Reads and parses the files of `anchors` into the facts memo (a missing file is an empty set of facts; too large or unparsable is `{unsupported}`). */
+    const loadFacts = async (anchors) => {
+      const bySource = new Map();
+      for (const a of anchors) {
+        const source = sourceOf(info, a);
+        if (!source) continue;
+        if (!bySource.has(source)) bySource.set(source, new Set());
+        bySource.get(source).add(a.path);
+      }
+      for (const [source, paths] of bySource) {
+        const todo = [...paths].filter((p) => !memo.facts.has(fileKey(source, p)));
+        if (!todo.length) continue;
+        let read = null;
+        try {
+          read = await readMemo(source, todo);
+        } catch (e) {
+          if (!(e instanceof Refusal)) throw e;
+          for (const p of todo) memo.facts.set(fileKey(source, p), { unreachable: e.message });
+          continue;
+        }
+        for (const p of todo) {
+          const r = read.results.get(p);
+          let f;
+          if (r.status === 'ok') f = await codeFacts(r.bytes.toString('utf8'), p);
+          else if (r.status === 'too-large') f = { unsupported: `the file is larger than ${SOURCE_MAX_BYTES} bytes (SOURCE_MAX_BYTES)` };
+          else f = { language: '', approximate: false, types: [], declarations: [], imports: null };
+          memo.facts.set(fileKey(source, p), f);
+        }
+      }
+    };
+    const factsOf = (a) => memo.facts.get(fileKey(sourceOf(info, a), a.path)) ?? null;
+    const linesOf = (a, from, to) => {
+      const r = memo.sources.get(fileKey(sourceOf(info, a), a.path));
+      return r?.status === 'ok' ? r.bytes.toString('utf8').split('\n').slice(from - 1, to) : [];
+    };
+    const keyOfAnchor = (a) => {
+      if (!isObj(a) || typeof a.path !== 'string') return null;
+      const source = sourceOf(info, a);
+      return source ? locKey(source, a) : null;
+    };
+    /** The items of class view `doc`, as AnchorStatus-shaped objects, from the locations resolved so far. */
+    const itemsOf = async (doc) => {
+      const valid = (a) => isObj(a) && !anchorPathProblem(a.path) && !!sourceOf(info, a);
+      const wanted = [];
+      for (const t of Array.isArray(doc.types) ? doc.types : []) {
+        if (valid(t?.anchor)) wanted.push(t.anchor);
+        for (const m of Array.isArray(t?.members) ? t.members : []) if (valid(m?.anchor)) wanted.push(m.anchor);
+      }
+      await loadFacts(wanted);
+      const locationOf = (a) => {
+        if (!valid(a)) return null;
+        const key = locKey(sourceOf(info, a), a);
+        const loc = resolved.get(key);
+        return loc ? { state: loc.state, planned: isPlanned(loc, key), reason: loc.reason } : null;
+      };
+      const deps = { locationOf, factsOf: (a) => (valid(a) ? factsOf(a) : null), linesOf, sourceOf: (a) => sourceOf(info, a), keyOf: keyOfAnchor, base: ctx.baseItems ?? null };
+      return checkClassView(doc, deps).map((r) => {
+        const has = r.line !== null;
+        return {
+          ref: r.ref, owner: r.owner, status: r.status,
+          line: has ? r.line : null, endLine: has ? r.endLine : null,
+          editorLink: has && r.source ? fileLink({ ...checkoutOf(r.source), path: r.path, line: r.line, endLine: r.endLine }) : null,
+          reason: r.reason, change: null, ...(r.approximate ? { approximate: true } : {}),
+          ...(r.evidencePath ? { evidencePath: r.evidencePath } : {}),
+          ...(r.label ? { label: r.label } : {}),
+        };
+      });
+    };
+    return { uses, locs, addUse, resolve, anchorStatusOf, itemsOf };
   }
 
   /**
@@ -383,7 +492,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   async function statuses(ctx, ids, problems, locations = null, commitStates = null) {
     const { model, info, external, unreachable } = ctx;
     const scope = info.scope;
-    const { uses, locs, addUse, resolve, anchorStatusOf } = anchorResolver(ctx);
+    const { uses, locs, addUse, resolve, anchorStatusOf, itemsOf } = anchorResolver(ctx);
 
     // Elements first (shared across views), then each view's own anchors.
     const elementUses = new Map(); // ref → uses[] indexes
@@ -414,6 +523,12 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     }
 
     const resolved = await resolve(locations);
+    // Class views: each type, member and relation against the code facts.
+    const classItems = new Map();
+    for (const id of ids) {
+      const d = model.views.get(id)?.doc;
+      if (d?.tier === 'schema' && d.type === 'class') classItems.set(id, await itemsOf(d));
+    }
     const slice = ([a, b]) => uses.slice(a, b).map(anchorStatusOf);
     const elementStatus = (ref) => {
       const { doc, why } = elementOf(ref);
@@ -429,14 +544,15 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       const own = [...viewProblems(problems, model, id), ...problems.filter((p) => shownFiles.has(p.file))];
       const elements = refs.map((ref) => ({ ref, status: elementStatus(ref) }));
       const anchors = [...refs.flatMap((ref) => slice(elementUses.get(ref))), ...slice(viewUses.get(id))];
+      const items = classItems.get(id);
       const verifiedAt = cleanVerifiedAt(v?.doc?.verifiedAt);
       // A stamp without `arrangement` predates arrangement hashes and is trusted.
       const rearranged = !!v?.doc && !!verifiedAt?.arrangement && verifiedAt.arrangement !== arrangementHash(v.doc, v.source);
       const status = own.some(isError) || !v?.doc
         ? 'invalid'
-        : worst([...elements.map((e) => e.status), ...slice(viewUses.get(id)).map((s) => s.status), ...(verifiedAt && !rearranged ? [] : ['unverified'])]);
+        : worst([...elements.map((e) => e.status), ...slice(viewUses.get(id)).map((s) => s.status), ...(items ?? []).map((i) => i.status), ...(verifiedAt && !rearranged ? [] : ['unverified'])]);
       const state = verifiedAt?.commit ? commitStates?.get(verifiedAt.commit) : null;
-      return { id, status, verifiedAt, rearranged, commitReachable: state === 'reachable' ? true : state === 'unreachable' ? false : null, elements, anchors, problems: own };
+      return { id, status, verifiedAt, rearranged, commitReachable: state === 'reachable' ? true : state === 'unreachable' ? false : null, elements, anchors, ...(items ? { items } : {}), problems: own };
     };
     return { statusOf, uses, resolved, locs, elementUses, viewUses, anchorStatusOf };
   }
@@ -467,7 +583,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   // ── tools ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
   const transitions = createTransitionOps({
-    open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf: (ctx, view) => viewReplyOf(ctx, view),
+    baseItemsOf, open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf: (ctx, view) => viewReplyOf(ctx, view),
     commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo, pictureOf,
     checkElementsInput, checkViewInput, deleteLists, canvasOf,
   });
@@ -623,7 +739,9 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
       if (s.status === 'invalid') causes.push({ view: id, reason: 'the view has error problems', problems: s.problems.filter(isError).map((p) => `${p.code} ${p.file} ${p.path}`) });
       for (const status of UNSTAMPABLE) {
         const bad = s.anchors.filter((a) => a.status === status);
-        if (bad.length) causes.push({ view: id, reason: STAMP_CAUSE[status], anchors: bad.map((a) => `${a.ref}: ${a.status} — ${a.reason} (${ownerLabel(a.owner)})`) });
+        const badItems = (s.items ?? []).filter((a) => a.status === status);
+        const line = (a) => `${a.ref}: ${a.status} — ${a.reason} (${ownerLabel(a.owner)})`;
+        if (bad.length || badItems.length) causes.push({ view: id, reason: STAMP_CAUSE[status], ...(bad.length ? { anchors: bad.map(line) } : {}), ...(badItems.length ? { items: badItems.map(line) } : {}) });
       }
     }
     if (causes.length) throw new Refusal('STAMP_REFUSED', `stamping refused for ${new Set(causes.map((c) => c.view)).size} view(s): fix or re-anchor first`, { causes });
@@ -647,6 +765,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     for (const u of first.uses) {
       const loc = first.resolved.get(u.key);
       if (loc.state !== 'resolved') continue;
+      if (isClassOwner(u.owner)) continue; // structure only: a class view's conformance is its staleness check, so no hash or blob is written
       anchors++;
       if (u.viewAnchor) {
         const v = ctx.model.views.get(u.viewAnchor.owner.view).doc;
@@ -727,8 +846,63 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     return { atlas, view, canvas, side: null, tier };
   }
 
+  /**
+   * Drafts a class view from code (docs/class-views.md → The draft tool). Read-only: it returns the document and writes nothing;
+   * the agent stores it with put_view. `paths` or `element` (its anchors' files in the target checkout) name the files.
+   */
+  async function draftClassView(args, caller) {
+    checkCommon(args);
+    if (args.atlas === 'cross') throw invalid('draft from a project checkout: a class view drafts from code, and the cross atlas has none');
+    if (!isId(args.view)) throw invalid('view must be a view id');
+    if (args.title !== undefined && (typeof args.title !== 'string' || args.title.trim() === '')) throw invalid('title must be a non-empty string');
+    if (args.paths === undefined && args.element === undefined) throw invalid('name the code to draft from: paths (files of the checkout) or element (an element whose anchors name them)');
+    if (args.paths !== undefined) {
+      if (!Array.isArray(args.paths) || args.paths.length === 0) throw invalid('paths must be a non-empty array of file paths');
+      if (args.paths.length > SOURCES_PER_READ_MAX) throw invalid(`at most ${SOURCES_PER_READ_MAX} paths per call`);
+      args.paths.forEach((p, i) => { const why = anchorPathProblem(p); if (why) throw invalid(`paths[${i}] ${why}`); });
+    }
+    if (args.types !== undefined && (!Array.isArray(args.types) || args.types.some((x) => typeof x !== 'string'))) throw invalid('types must be an array of type symbols');
+    const ctx = await open(args, caller);
+    let paths = args.paths ? [...new Set(args.paths)] : [];
+    let element = null;
+    if (args.element !== undefined) {
+      if (!isId(args.element)) throw invalid('element must be an element id');
+      element = ctx.model.elements.get(args.element)?.doc;
+      if (!element) throw new Refusal('ELEMENT_UNKNOWN', `no element '${args.element}' in this atlas`);
+      const own = (Array.isArray(element.anchors) ? element.anchors : []).filter((a) => isObj(a) && !anchorPathProblem(a.path) && sourceOf(ctx.info, a) === 'self').map((a) => a.path);
+      paths = [...new Set([...paths, ...own])];
+      if (!paths.length) throw invalid(`element '${args.element}' has no anchor that reads this checkout's code`);
+    }
+    const read = await ctx.store.readSources(paths);
+    const files = [];
+    const facts = [];
+    const ambiguous = new Set();
+    for (const p of paths) {
+      const r = read.results.get(p);
+      let f = null;
+      let skipped = null;
+      if (r.status === 'ok') {
+        const text = r.bytes.toString('utf8');
+        f = await codeFacts(text, p);
+        if (f.unsupported) { skipped = f.unsupported; f = null; } else {
+          const counts = new Map();
+          for (const d of (await readDefinitions(text, p)).defs ?? []) counts.set(d.qname, (counts.get(d.qname) ?? 0) + 1);
+          for (const [q, n] of counts) if (n > 1) ambiguous.add(`${p}\u0000${q}`);
+        }
+      } else skipped = r.status === 'too-large' ? `the file is larger than ${SOURCE_MAX_BYTES} bytes (SOURCE_MAX_BYTES)` : r.status === 'missing' ? 'no such file' : `cannot be read (${r.status})`;
+      files.push({ path: p, language: f ? f.language : null, approximate: f?.approximate === true, skipped });
+      if (f) facts.push({ path: p, facts: f });
+    }
+    const title = args.title ?? (element ? `Classes of ${element.name}` : `Classes in ${paths[0]}`);
+    const { view, notes } = draft({ view: args.view, title, files: facts, types: args.types, ambiguous });
+    if (view.types.length > VIEW_ITEMS_MAX) throw invalid(`${view.types.length} types; a view holds at most ${VIEW_ITEMS_MAX}: narrow the draft with types or paths`);
+    const bytes = Buffer.byteLength(serialize.view(view));
+    if (bytes > VIEW_BYTES_MAX) throw invalid(`the draft is ${bytes} bytes; a view file holds at most ${VIEW_BYTES_MAX}: narrow the draft with types or paths`);
+    return { atlas: ctx.info, view, files, notes };
+  }
+
   return {
-    readAtlas, getView, putElements, putView, remove, check, listAtlases, viewSource, renderSnapshot,
+    draftClassView, readAtlas, getView, putElements, putView, remove, check, listAtlases, viewSource, renderSnapshot,
     putTransition: transitions.putTransition, importTransition: transitions.importTransition, applyTransition: transitions.applyTransition, discardTransition: transitions.discardTransition,
   };
 }

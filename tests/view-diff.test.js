@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CHANGE_KINDS as SCHEMA_KINDS } from '../src/model/schema.js';
-import { CHANGE_KINDS, diffFlow, diffMap } from '../src/model/viewDiff.js';
+import { CHANGE_KINDS, diffClass, diffFlow, diffMap } from '../src/model/viewDiff.js';
 
 const MAP = {
   id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['a', 'b', 'c'],
@@ -100,4 +100,69 @@ test('diffFlow pairs repeated step keys by sequence, not by first occurrence', (
   assert.deepEqual(d.doc.steps.map((s) => `${s.label}${s.note ? `/${s.note}` : ''}`), ['ping', 'fwd', 'ping/retry']);
   assert.deepEqual(d.steps, ['removed', null, null], 'a first-occurrence pairing would call the retry ping changed');
   assert.deepEqual(d.afterIndex, [null, 0, 1]);
+});
+
+// ── class views ─────────────────────────────────────────────────────────────────────────────────────────────────
+// Invariants (diffClass): identity marks nothing; types, members and relations are marked added, removed or changed with removed
+// members at their before place; overloads pair by signature; a whitespace-only signature edit is unmarked.
+const CLS = {
+  id: 'c', title: 'C', tier: 'schema', type: 'class',
+  types: [
+    { id: 'a', name: 'A', kind: 'class', anchor: { path: 'a.ts', symbol: 'A' }, members: [{ name: 'f', kind: 'method', signature: 'f(x: string): void' }, { name: 'f', kind: 'method', signature: 'f(x: number): void' }, { name: 'g', kind: 'method' }] },
+    { id: 'b', name: 'B', kind: 'interface', members: [] },
+  ],
+  relations: [{ from: 'a', to: 'b', kind: 'implements' }],
+};
+const clone = (v) => structuredClone(v);
+
+test('diffClass of a view against itself marks nothing and keeps the document', () => {
+  const d = diffClass(CLS, CLS);
+  assert.deepEqual(d.doc, CLS);
+  assert.ok(values(d.types).every((c) => c === null) && d.relations.every((c) => c === null) && values(d.members).flat().every((c) => c === null));
+});
+
+test('diffClass: added, removed and changed types, members and relations', () => {
+  const after = clone(CLS);
+  after.types[0].members = [after.types[0].members[0], { name: 'h', kind: 'method' }, { ...after.types[0].members[2], visibility: 'private' }];
+  after.types[0].members[0] = { ...after.types[0].members[0] };
+  after.types.splice(1, 1, { id: 'n', name: 'N', kind: 'class', members: [{ name: 'x', kind: 'field' }] });
+  after.relations = [{ from: 'a', to: 'n', kind: 'uses' }];
+  const d = diffClass(CLS, after);
+  assert.deepEqual(d.types, { a: 'changed', n: 'added', b: 'removed' });
+  assert.deepEqual(d.doc.types.map((t) => t.id), ['a', 'n', 'b']);
+  assert.deepEqual(d.doc.types[0].members.map((m) => `${m.name}:${m.signature ?? ''}`), ['f:f(x: string): void', 'f:f(x: number): void', 'h:', 'g:']);
+  assert.deepEqual(d.members.a, [null, 'removed', 'added', 'changed'], 'the removed overload keeps its place, g changed visibility');
+  assert.deepEqual(d.members.n, [null], 'an added type carries the change itself');
+  assert.deepEqual(d.relations, ['added', 'removed']);
+  assert.deepEqual(d.doc.relations.map((r) => r.kind), ['uses', 'implements']);
+  const label = clone(CLS);
+  label.relations[0].label = 'x';
+  assert.deepEqual(diffClass(CLS, label).relations, ['changed']);
+  assert.deepEqual(diffClass(null, CLS).types, { a: 'added', b: 'added' });
+  assert.deepEqual(diffClass(CLS, null).types, { a: 'removed', b: 'removed' });
+});
+
+test('diffClass pairs overloads by signature and ignores whitespace-only edits', () => {
+  const after = clone(CLS);
+  after.types[0].members = [{ name: 'f', kind: 'method', signature: 'f( x : number ) : void' }, { name: 'f', kind: 'method', signature: 'f(x: string): void' }, { name: 'g', kind: 'method' }];
+  const d = diffClass(CLS, after);
+  assert.deepEqual(d.members.a, [null, null, null]);
+  assert.equal(d.types.a, null);
+  after.types[0].members[1].signature = 'f(x: boolean): void';
+  assert.deepEqual(diffClass(CLS, after).members.a, [null, 'changed', null], 'the unmatched overload pairs in order and reads changed');
+});
+
+// Invariant (diffClass): a change of an anchor (path or symbol) on a type, a member or a relation, and of a type's description,
+// each reads `changed`, and the type carries a changed member.
+test('diffClass: an anchor change on a type, member or relation, and a description change, each read changed', () => {
+  const base = { id: 'c', title: 'C', tier: 'schema', type: 'class', types: [{ id: 'a', name: 'A', kind: 'class', description: 'one', anchor: { path: 'a.ts', symbol: 'A' }, members: [{ name: 'f', kind: 'method', anchor: { path: 'a.ts', symbol: 'A.f' } }] }, { id: 'b', name: 'B', kind: 'class' }], relations: [{ from: 'a', to: 'b', kind: 'uses', anchor: { path: 'a.ts', symbol: 'A' } }] };
+  const mod = (fn) => { const x = clone(base); fn(x); return diffClass(base, x); };
+  assert.equal(mod((x) => { x.types[0].anchor.symbol = 'A2'; }).types.a, 'changed', 'type anchor symbol');
+  assert.equal(mod((x) => { x.types[0].anchor.path = 'b.ts'; }).types.a, 'changed', 'type anchor path');
+  assert.equal(mod((x) => { x.types[0].description = 'two'; }).types.a, 'changed', 'type description');
+  const m = mod((x) => { x.types[0].members[0].anchor.path = 'c.ts'; });
+  assert.deepEqual(m.members.a, ['changed'], 'member anchor');
+  assert.equal(m.types.a, 'changed', 'the type carries its changed member');
+  assert.deepEqual(mod((x) => { x.relations[0].anchor.symbol = 'A2'; }).relations, ['changed'], 'relation anchor');
+  assert.equal(mod(() => {}).types.a, null);
 });

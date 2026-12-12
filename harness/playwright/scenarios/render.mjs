@@ -4,12 +4,13 @@
 // The shop canvas renders at 1920×1080 and 3440×1440, copied to out/render-<view>-<viewport>-<theme>.png. Compare them
 // with the viewer's own screenshots (golden, widescreen). In transition mode (shop's TRANSITION): the map and the flow
 // after, the sketch on both sides, and the canvas after at both viewports, each `state: ready`, copied to
-// out/render-<view>-<side>[-<viewport>]-<theme>.png.
+// out/render-<view>-<side>[-<viewport>]-<theme>.png. The classes project's class view renders plain and after its transition.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { RENDER_MAX_EDGE, RENDER_MAX_TOKENS } from '../../../src/limits.js';
 import { visualTokens } from '../../../src/render/budget.js';
+import { CLASS_TRANSITION } from '../fixtures/classes.mjs';
 import { TRANSITION } from '../seed.mjs';
 
 const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'out');
@@ -20,6 +21,7 @@ const DIAGRAMS = [
   ['samples', 'sample-class'],
   ['conductor', 'system-map'],
   ['conductor', 'session-flow'],
+  ['classes', 'class-model'],
 ];
 const CANVASES = [['shop', 'release-board']];
 // [view, side, viewport?] of shop in TRANSITION.
@@ -63,4 +65,8 @@ export default async function render(ctx) {
     check(r.state === 'ready', `${view} ${side}${viewport ? ` ${viewport}` : ''} in ${TRANSITION.id}: state ready (fonts ${r.fonts}, ${r.width}×${r.height}, scale ${r.scale})`);
     keep(r, [view, side, viewport].filter(Boolean).join('-'));
   }
+  // The class view after its transition: its marks render too.
+  const cr = await call({ project: 'classes', view: 'class-model', theme, transition: CLASS_TRANSITION.id, side: 'after' });
+  check(cr.state === 'ready', `class-model after in ${CLASS_TRANSITION.id}: state ready (fonts ${cr.fonts}, ${cr.width}×${cr.height}, scale ${cr.scale})`);
+  keep(cr, 'class-model-after');
 }
