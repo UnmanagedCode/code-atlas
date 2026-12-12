@@ -268,3 +268,88 @@ test('render_view reads like the other read tools: @main is accepted', async (t)
   const r = await render({ worktree: '@main' });
   assert.equal(r.structured?.view, 'sk', JSON.stringify(r));
 });
+
+/** setupPlayed plus transition `t` of the app atlas: the canvas's source changed, the sketch removed, a new map added. */
+async function setupTransition(t) {
+  const s = await setupPlayed(t);
+  const caller = { caller: { project: 'app' } };
+  await s.app.call('put_transition', { id: 't', title: 'T' }, caller);
+  await s.app.call('put_view', { view: CANVAS, source: '<p>board after</p>', transition: 't' }, caller);
+  await s.app.call('delete', { views: ['sk'], transition: 't' }, caller);
+  await s.app.call('put_view', { view: { ...MAP, id: 'fresh' }, transition: 't' }, caller);
+  const render = (args) => s.app.call('render_view', args, caller);
+  return { ...s, render };
+}
+
+/** The page a transition render plays: what playPage asks, plus the transition's own requests and those of another transition. */
+function playTransitionPage(app, seen) {
+  return async (a) => {
+    const u = new URL(a.url);
+    const target = new URLSearchParams([...u.searchParams].filter(([k]) => ['project', 'worktree', 'atlas'].includes(k)));
+    const view = u.searchParams.get('view');
+    const side = u.searchParams.get('side');
+    const tq = `transition=${u.searchParams.get('transition')}`;
+    seen.url = a.url;
+    const asks = [
+      `/api/atlas?${target}&${tq}`, `/api/view?${target}&view=${view}&${tq}`, `/canvas?${target}&view=${view}&${tq}${side ? `&side=${side}` : ''}`,
+      `/api/atlas?${target}`, `/api/view?${target}&view=${view}`, `/api/atlas?${target}&transition=other`, `/canvas?${target}&view=${view}&${tq}&side=${side ? 'after' : 'before'}`,
+    ];
+    for (const ask of asks) seen[ask] = a.respond(`${u.origin}${ask}`);
+    return SHOT;
+  };
+}
+
+// Invariant: a transition render shows the requested side: its URL carries transition (and side=before), in the viewer's key order.
+test('a transition render carries transition and side in the capture URL; side alone or a bad side is refused', async (t) => {
+  const seen = {};
+  const repo = makeRepo(t);
+  const app = await startApp(t, { projects: { app: { dir: repo } }, dataDir: mkTmp(t), capture: (a) => playTransitionPage(app, seen)(a) });
+  const caller = { caller: { project: 'app' } };
+  await app.call('put_elements', { elements: [{ id: 'api', kind: 'module', name: 'API' }] }, caller);
+  await app.call('put_view', { view: MAP }, caller);
+  await app.call('put_transition', { id: 't', title: 'T' }, caller);
+  await app.call('put_view', { view: { ...MAP, title: 'After' }, transition: 't' }, caller);
+  const r = await app.call('render_view', { view: 'main', transition: 't', side: 'before' }, caller);
+  assert.deepEqual(validate(OUTPUT, r.structured), []);
+  assert.equal(new URL(seen.url).search, '?project=app&view=main&transition=t&side=before&snapshot=1&render=1');
+  await app.call('render_view', { view: 'main', transition: 't' }, caller);
+  assert.equal(new URL(seen.url).search, '?project=app&view=main&transition=t&snapshot=1&render=1', 'after is the default and not written');
+  for (const args of [{ side: 'before' }, { transition: 't', side: 'sideways' }, { transition: 'Bad' }]) {
+    assert.equal((await app.call('render_view', { view: 'main', ...args }, caller)).code, 'INVALID_ARGUMENT', JSON.stringify(args));
+  }
+  assert.equal((await app.call('render_view', { view: 'main', transition: 'nope' }, caller)).code, 'TRANSITION_UNKNOWN');
+});
+
+// Invariant: the snapshot answers the transition's requests exactly as the live routes do, and aborts the base's and another transition's.
+test('a transition snapshot answers its own requests as the live routes do, and aborts the others', async (t) => {
+  const seen = {};
+  const repo = makeRepo(t);
+  const app = await startApp(t, { projects: { app: { dir: repo } }, dataDir: mkTmp(t), capture: (a) => playTransitionPage(app, seen)(a) });
+  const caller = { caller: { project: 'app' } };
+  await app.call('put_elements', { elements: [{ id: 'api', kind: 'module', name: 'API' }] }, caller);
+  await app.call('put_view', { view: CANVAS, source: '<p>board</p>' }, caller);
+  await app.call('put_transition', { id: 't', title: 'T' }, caller);
+  await app.call('put_view', { view: CANVAS, source: '<p>board after</p>', transition: 't' }, caller);
+  for (const side of [undefined, 'before']) {
+    assert.equal((await app.call('render_view', { view: 'board', transition: 't', ...(side ? { side } : {}) }, caller)).structured?.tier, 'canvas');
+    const s = side ? '&side=before' : '';
+    const own = [`/api/atlas?project=app&transition=t`, `/api/view?project=app&view=board&transition=t`, `/canvas?project=app&view=board&transition=t${s}`];
+    for (const ask of own) {
+      const live = await app.raw('GET', ask);
+      assert.equal(seen[ask]?.body, typeof live.body === 'string' ? live.body : JSON.stringify(live.body), `${ask} answered as live`);
+    }
+    assert.match(seen[own[2]].body, side ? /<p>board<\/p>/ : /<p>board after<\/p>/, 'the canvas side drawn');
+    for (const ask of ['/api/atlas?project=app', '/api/view?project=app&view=board', '/api/atlas?project=app&transition=other', `/canvas?project=app&view=board&transition=t&side=${side ? 'after' : 'before'}`]) {
+      assert.equal(seen[ask], null, `${ask} aborted`);
+    }
+  }
+});
+
+// Invariant: a view a transition adds has no before side, one it removes no after side: render refuses rather than drawing an empty state.
+test('a transition render of a side the view lacks is VIEW_UNKNOWN', async (t) => {
+  const { render } = await setupTransition(t);
+  assert.equal((await render({ view: 'fresh', transition: 't', side: 'before' })).code, 'VIEW_UNKNOWN');
+  assert.equal((await render({ view: 'sk', transition: 't' })).code, 'VIEW_UNKNOWN');
+  assert.equal((await render({ view: 'sk', transition: 't', side: 'before' })).structured?.tier, 'sketch');
+  assert.equal((await render({ view: 'fresh', transition: 't' })).structured?.tier, 'schema');
+});

@@ -55,7 +55,7 @@ export function restHandler(ops, send) {
     }
     try {
       if (isCanvas) {
-        const v = await ops.viewSource(argsOf(url.searchParams, [...COMMON, 'view']));
+        const v = await ops.viewSource(argsOf(url.searchParams, [...COMMON, 'view', 'transition', 'side']));
         reply(res, canvasReply(v));
       } else {
         json(res, 200, await answer(url.pathname, url.searchParams));

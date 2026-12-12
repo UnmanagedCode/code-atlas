@@ -466,7 +466,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   const transitions = createTransitionOps({
     open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf: (ctx, view) => viewReplyOf(ctx, view),
     commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo, pictureOf,
-    checkElementsInput, checkViewInput, deleteLists,
+    checkElementsInput, checkViewInput, deleteLists, canvasOf,
   });
 
   /** The `read_atlas` reply for an opened atlas: the base picture, and a summary of each transition. */
@@ -705,19 +705,23 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   /** A canvas view's title and HTML source, for the composed document. */
   async function viewSource(args) {
     if (!isId(args.view)) throw invalid('view must be a view id');
+    if (args.transition !== undefined || args.side !== undefined) return transitions.viewSource(args);
     return canvasOf(await open(args, {}), args.view);
   }
 
   /**
    * What one render's page shows, from one read of the atlas: the `read_atlas` reply, the `get_view` reply of `viewId`, and for
-   * a canvas its `viewSource` (null otherwise). Refuses VIEW_UNKNOWN as `get_view` does.
+   * a canvas its `viewSource` (null otherwise); `tier` is the drawn view's. Refuses VIEW_UNKNOWN as `get_view` does. With
+   * `transition`, the transition's replies and the source of the `side` drawn (transitionOps).
    */
   async function renderSnapshot(args, caller, viewId) {
+    if (args.transition !== undefined || args.side !== undefined) return transitions.renderSnapshot(args, caller, viewId);
     const ctx = await open(args, caller);
     const atlas = await atlasReplyOf(ctx);
     const view = await viewReplyOf(ctx, viewId);
-    const canvas = ctx.model.views.get(viewId).doc?.tier === 'canvas' ? canvasOf(ctx, viewId) : null;
-    return { atlas, view, canvas };
+    const tier = ctx.model.views.get(viewId).doc?.tier ?? null;
+    const canvas = tier === 'canvas' ? canvasOf(ctx, viewId) : null;
+    return { atlas, view, canvas, side: null, tier };
   }
 
   return {

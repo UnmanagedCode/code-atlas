@@ -41,7 +41,7 @@ export function transitionArg(args, name = 'transition') {
 /**
  * `core` is createOps's: `{open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf,
  * commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo,
- * pictureOf, checkElementsInput, checkViewInput, deleteLists}`.
+ * pictureOf, checkElementsInput, checkViewInput, deleteLists, canvasOf}`.
  */
 export function createTransitionOps(core) {
   /** The atlas with transition `tid` loaded: `ctx.tid`, `ctx.tentry` (`{file, doc, problems}`). A write refuses a transition file that does not parse. */
@@ -162,7 +162,11 @@ export function createTransitionOps(core) {
 
   /** read_atlas with `transition`: the after picture, its problems, every transition's summary, and this one's detail. */
   async function readAtlas(args, caller) {
-    const ctx = await openTransition(args, caller);
+    return readAtlasOf(await openTransition(args, caller));
+  }
+
+  /** read_atlas's transition-mode reply for an opened transition. */
+  async function readAtlasOf(ctx) {
     const memo = new Map();
     const baseProblems = await core.atlasProblems(ctx.model, { scope: ctx.info.scope, memo });
     const ev = await evaluate(ctx, ctx.tentry.doc, { fileProblems: ctx.tentry.problems, memo, externals: false });
@@ -183,7 +187,11 @@ export function createTransitionOps(core) {
 
   /** get_view with `transition`: the after picture of the view (the before one for a view the transition removes), and its base reply. */
   async function getView(args, caller, view) {
-    const ctx = await openTransition(args, caller);
+    return getViewOf(await openTransition(args, caller), view);
+  }
+
+  /** get_view's transition-mode reply of `view` for an opened transition. */
+  async function getViewOf(ctx, view) {
     const ev = await evaluate(ctx, ctx.tentry.doc, { fileProblems: ctx.tentry.problems });
     const actx = afterContext(ctx, ev);
     const inBase = ctx.model.views.has(view);
@@ -198,6 +206,44 @@ export function createTransitionOps(core) {
     if (!inAfter) return { atlas: ctx.info, ...await baseReply(), transition };
     const r = await core.viewReplyOf(actx, view);
     return { ...r, status: remapStatus(ev, r.status), transition: { ...transition, before: inBase ? await baseReply() : null } };
+  }
+
+  /** `side` (render_view, the canvas route): `before` or `after` (the default), only with a transition. */
+  function sideArg(args) {
+    if (args.side === undefined) return 'after';
+    if (args.transition === undefined) throw invalid('side picks a side of a transition: pass transition too');
+    if (args.side !== 'before' && args.side !== 'after') throw invalid('side must be before or after');
+    return args.side;
+  }
+
+  /** A canvas view's title and source on `side` of an opened transition (core.canvasOf on that side's model). */
+  async function canvasOfSide(ctx, view, side) {
+    if (side === 'before') return core.canvasOf(ctx, view);
+    const ev = await evaluate(ctx, ctx.tentry.doc, { fileProblems: ctx.tentry.problems, externals: false });
+    return core.canvasOf({ model: ev.model, info: ctx.info }, view);
+  }
+
+  /** The canvas route's document source in transition mode: `side` of the transition's canvas view. */
+  async function viewSource(args) {
+    const side = sideArg(args);
+    return canvasOfSide(await openTransition(args, {}), args.view, side);
+  }
+
+  /**
+   * render_view's snapshot in transition mode, from one read: the transition's read_atlas and get_view replies, and for
+   * a canvas the source of the side drawn. Refuses VIEW_UNKNOWN when that side has no such view.
+   */
+  async function renderSnapshot(args, caller, viewId) {
+    const side = sideArg(args);
+    const ctx = await openTransition(args, caller);
+    const atlas = await readAtlasOf(ctx);
+    const view = await getViewOf(ctx, viewId);
+    const t = view.transition;
+    const doc = side === 'before' ? (t.change === 'removed' ? view.view : t.before?.view ?? null) : (t.change === 'removed' ? null : view.view);
+    const exists = side === 'before' ? t.change !== 'added' : t.change !== 'removed';
+    if (!exists) throw new Refusal('VIEW_UNKNOWN', `view '${viewId}' is ${t.change} by transition '${ctx.tid}', so it has no ${side} side`);
+    const canvas = doc?.tier === 'canvas' ? await canvasOfSide(ctx, viewId, side) : null;
+    return { atlas, view, canvas, side, tier: isObj(doc) && typeof doc.tier === 'string' ? doc.tier : null };
   }
 
   /** check with `transition`: the after picture's statuses, and the transition's conformance. */
@@ -467,6 +513,7 @@ export function createTransitionOps(core) {
 
   return {
     openTransition, evaluate, afterContext, conformance, summaries, readAtlas, getView, check, checkDraft, putElements, putView, remove,
+    viewSource, renderSnapshot,
     putTransition, importTransition, applyTransition, discardTransition, transitionText,
   };
 }

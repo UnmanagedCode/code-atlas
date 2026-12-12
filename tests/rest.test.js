@@ -188,3 +188,21 @@ test('api/check on a changed anchor leaves the atlas byte-identical and answers 
   assert.deepEqual(r.body, await mcp('check', { project: 'app', views: ['main'] }));
   assert.deepEqual(snapshot(), before);
 });
+
+// Invariant: the canvas route serves the side of a transition it names: after by default, before on side=before; side needs a transition.
+test('canvas with a transition serves its after source, or its before source on side=before', async (t) => {
+  const { mcp, get } = await setup(t);
+  await mcp('put_transition', { project: 'app', id: 'redo', title: 'Redo' });
+  await mcp('put_view', { project: 'app', view: CANVAS, source: '<div data-atlas-el="api">api</div>', transition: 'redo' });
+  const after = await get('/canvas?project=app&view=cv&transition=redo');
+  assert.equal(after.status, 200);
+  assert.match(after.body, /data-atlas-el="api"/);
+  for (const p of ['/canvas?project=app&view=cv&transition=redo&side=before', '/canvas?project=app&view=cv']) {
+    const r = await get(p);
+    assert.equal(r.status, 200, p);
+    assert.match(r.body, /data-atlas-el="svc"/, p);
+  }
+  assert.equal((await get('/canvas?project=app&view=cv&side=before')).status, 400);
+  assert.equal((await get('/canvas?project=app&view=cv&transition=redo&side=sideways')).status, 400);
+  assert.equal((await get('/canvas?project=app&view=cv&transition=nope')).status, 404);
+});

@@ -8,6 +8,7 @@ import { formatAnchor } from '../src/model/anchorString.js';
 import { parseRef } from '../src/model/refs.js';
 import { EDGE_FAMILIES } from '../src/sketch/families.js';
 import { ATLAS_SCOPES, CANONICAL_KEYS, CHANGE_KINDS, FLOW_STYLES, FRAGMENT_KINDS, GROUP_KINDS, ID_RE, KINDS, MODES, PROJECT_RE, STEP_KINDS, TIERS, VIEW_TYPES } from '../src/model/schema.js';
+import { RENDER_SIDES } from '../src/render/renderView.js';
 import { VERDICTS } from '../src/transitionOps.js';
 import { checkSchema } from './_jsonSchemaSubset.js';
 
@@ -302,9 +303,11 @@ test('every owner schema has the same properties, including edge', () => {
 });
 
 // Invariant: transition mode is an input of exactly the tools that answer or write a transition, with the transition id rule.
-test('transition is an input of the read, write and check tools, with the id pattern; check takes a draft and import a text', () => {
+test('transition is an input of the read, write, check and render tools, with the id pattern; check takes a draft and import a text', () => {
   const takes = manifest.mcp.tools.filter((t) => 'transition' in t.inputSchema.properties).map((t) => t.name).sort();
-  assert.deepEqual(takes, ['apply_transition', 'check', 'delete', 'discard_transition', 'get_view', 'put_elements', 'put_view', 'read_atlas']);
+  assert.deepEqual(takes, ['apply_transition', 'check', 'delete', 'discard_transition', 'get_view', 'put_elements', 'put_view', 'read_atlas', 'render_view']);
+  assert.deepEqual(manifest.mcp.tools.filter((t) => 'side' in t.inputSchema.properties).map((t) => t.name), ['render_view']);
+  assert.deepEqual(tool('render_view').inputSchema.properties.side.enum, RENDER_SIDES);
   for (const name of takes) assert.equal(new RegExp(tool(name).inputSchema.properties.transition.pattern).source, ID_RE.source, name);
   for (const name of ['apply_transition', 'discard_transition']) assert.deepEqual(tool(name).inputSchema.required, ['transition']);
   assert.deepEqual(tool('put_transition').inputSchema.required, ['id', 'title']);
