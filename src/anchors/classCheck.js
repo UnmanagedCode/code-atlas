@@ -111,6 +111,8 @@ export function checkClassView(view, deps) {
 
     members.forEach((m, j) => {
       const [anchor, symbol] = memberRef(m);
+      // A base version whose own anchor's file is unsupported or unreachable cannot vouch for the code.
+      const readable = (version) => { const f = version.anchor?.symbol ? factsOf(version.anchor) : null; return !f || !(f.unsupported || f.unreachable); };
       const evalOne = (version) => evalMember(version, t, tfs, factsOf, approximate);
       let r;
       if (m.anchor?.symbol) {
@@ -124,7 +126,7 @@ export function checkClassView(view, deps) {
       if (pairing && (r.status === 'missing' || r.status === 'differs')) {
         const was = pairing.members[t.id]?.[j] ?? null;
         if (!was) r = { status: 'planned', reason: 'not built yet' };
-        else if (evalOne(was).status === 'ok') r = { status: 'planned', reason: 'still as before: to change' };
+        else if (readable(was) && evalOne(was).status === 'ok') r = { status: 'planned', reason: 'still as before: to change' };
       }
       add(memberOwner(j), anchor, symbol, r.status, r.reason, { line: r.candidate?.line, endLine: r.candidate?.endLine, approximate: r.approximate ?? approximate, evidence: r.evidence });
     });

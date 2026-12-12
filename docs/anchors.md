@@ -108,7 +108,7 @@ A code file with no grammar is read by `textDefinitions.js` ([languages.md → T
 
 ## Planned anchors
 
-Class-view items (types, members, relations) follow their own rule in a transition, against the same view's base version, ([class-views.md](class-views.md#in-a-transition)).
+Class-view items (types, members, relations) follow their own rule in a transition, against the same view's base version ([class-views.md](class-views.md#in-a-transition)).
 
 `planned` is inferred, never written: an anchor carries no flag. It exists only in a transition's after picture (a base reply never contains it).
 

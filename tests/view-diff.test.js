@@ -169,17 +169,17 @@ test('diffClass: an anchor change on a type, member or relation, and a descripti
 
 // Invariant (pairClass): the pairing diffClass marks from, exposed: a member pairs by name (an equal normalised signature first, then in
 // order), a relation by from|to|kind, a type by id; null ⇔ diffClass marks the item added; an added type's members are all unpaired;
-// unpaired base relations come back in diffClass's order.
+// unpaired base relations come back in diffClass's order; the fallback never re-takes a base member the exact pass took.
 test('pairClass is diffClass\'s pairing', () => {
   const m = (name, signature) => ({ name, kind: 'method', signature });
   const before = {
     id: 'c', title: 'C', tier: 'schema', type: 'class',
-    types: [{ id: 'a', name: 'A', kind: 'class', members: [m('f', 'f(x)'), m('f', 'f(y)'), m('g', 'g()'), m('gone', 'gone()')] }, { id: 'x', name: 'X', kind: 'class' }],
-    relations: [{ from: 'a', to: 'x', kind: 'uses' }, { from: 'a', to: 'x', kind: 'uses' }, { from: 'x', to: 'a', kind: 'uses' }],
+    types: [{ id: 'a', name: 'A', kind: 'class', members: [m('f', 'f(x)'), m('f', 'f(y)'), m('g', 'g()'), m('gone', 'gone()')] }, { id: 'x', name: 'X', kind: 'class' }, { id: 'o', name: 'O', kind: 'class', members: [m('f', 'f(a)'), m('f', 'f(b)')] }],
+    relations: [{ from: 'a', to: 'x', kind: 'uses', label: 'one' }, { from: 'a', to: 'x', kind: 'uses', label: 'two' }, { from: 'x', to: 'a', kind: 'uses' }],
   };
   const after = {
     ...before,
-    types: [{ id: 'a', name: 'A', kind: 'class', members: [m('f', 'f(y)'), m('f', 'f(z)'), m('g', 'g()'), m('fresh', 'fresh()')] }, { id: 'n', name: 'N', kind: 'class', members: [m('k', 'k()')] }],
+    types: [{ id: 'a', name: 'A', kind: 'class', members: [m('f', 'f(y)'), m('f', 'f(z)'), m('g', 'g()'), m('fresh', 'fresh()')] }, { id: 'n', name: 'N', kind: 'class', members: [m('k', 'k()')] }, { id: 'o', name: 'O', kind: 'class', members: [m('f', 'f(a)'), m('f', 'f(c)')] }],
     relations: [{ from: 'a', to: 'x', kind: 'uses' }, { from: 'a', to: 'n', kind: 'uses' }],
   };
   const p = pairClass(before, after);
@@ -187,9 +187,12 @@ test('pairClass is diffClass\'s pairing', () => {
   assert.deepEqual(p.members.a, [bm[1], bm[0], bm[2], null], 'exact signature first, then the rest in order');
   assert.equal(p.members.a[0], bm[1]);
   assert.deepEqual(p.members.n, [null]);
+  const bo = before.types[2].members;
+  assert.deepEqual(p.members.o, [bo[0], bo[1]], 'the fallback takes the base member the exact pass left, not the one it took');
   assert.equal(p.types.a, before.types[0]);
   assert.equal(p.types.n, null);
   assert.deepEqual(p.relations, [before.relations[0], null]);
+  assert.equal(p.relations[0], before.relations[0], 'the first base relation of a repeated key is taken first');
   assert.deepEqual(p.removedRelations, [before.relations[1], before.relations[2]]);
   const d = diffClass(before, after);
   assert.deepEqual(p.relations.map((r) => r === null), d.relations.slice(0, 2).map((c) => c === 'added'));

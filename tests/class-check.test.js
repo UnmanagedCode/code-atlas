@@ -148,7 +148,6 @@ test('unanchored types and types whose anchor is not resolved emit no items; a p
 test('transition: new keys and still-as-before code read planned; a base key matching neither stays missing or differs', () => {
   const view = VIEW([T({ members: [{ name: 'save', kind: 'method', signature: 'save(a, b)' }, { name: 'extra', kind: 'method' }, { name: 'gone', kind: 'method', signature: 'gone()' }] }), BASE_T],
     [{ from: 'store', to: 'base', kind: 'inherits' }, { from: 'store', to: 'base', kind: 'uses' }]);
-  const keyOf = (a) => `self\0${a.path}#${a.symbol}`;
   const baseView = VIEW([T({ members: [{ name: 'save', kind: 'method', signature: 'save(a)' }, { name: 'gone', kind: 'method', signature: 'gone()' }] }), BASE_T], [{ from: 'store', to: 'base', kind: 'uses' }]);
   const pairing = pairClass(baseView, view);
   const facts = FACTS([TF({ members: [M('save', { signature: 'save(a)' }), M('gone', { signature: 'gone(zzz)' })] })]);
@@ -259,7 +258,7 @@ test('evidencePath compares the source as well as the path; a relation item carr
   const theirs = FACTS([TF({ kind: 'struct', members: [M('Get', { signature: 'Get(o Other)' })] })]);
   const items = checkClassView(view, {
     locationOf: () => ({ state: 'resolved', planned: false }), factsOf: (x) => (x.project ? theirs : self), linesOf: () => [],
-    sourceOf: (x) => (x.project ? `p:${x.project}` : 'self'), keyOf: (x) => `${x.project ?? 'self'}:${x.path}`, base: null,
+    sourceOf: (x) => (x.project ? `p:${x.project}` : 'self'), keyOf: (x) => `${x.project ?? 'self'}:${x.path}`,
   });
   assert.equal(items.find((i) => i.owner.member === 0).evidencePath, undefined, 'the member\'s own anchor is its evidence: same source, same path as itself');
   const rel = items.find((i) => i.owner.relation === 0);
@@ -276,7 +275,7 @@ test('evidencePath is a plain path when the evidence is in the same checkout', (
   const files = { 'a.go': FACTS([TF({ kind: 'struct', members: [] })]), 'b.go': FACTS([TF({ kind: 'struct', members: [M('Get', { signature: 'Get(o Other)' })] })]) };
   const items = checkClassView(view, {
     locationOf: () => ({ state: 'resolved', planned: false }), factsOf: (x) => files[x.path], linesOf: () => [],
-    sourceOf: (x) => `p:${x.project}`, keyOf: (x) => `${x.project}:${x.path}`, base: null,
+    sourceOf: (x) => `p:${x.project}`, keyOf: (x) => `${x.project}:${x.path}`,
   });
   assert.equal(items.find((i) => i.owner.relation === 0).evidencePath, 'b.go');
 });
