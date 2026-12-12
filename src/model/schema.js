@@ -50,13 +50,25 @@ export const MERMAID_ID_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export const KINDS = ['actor', 'ui', 'service', 'module', 'store', 'queue', 'external'];
 export const TIERS = ['schema', 'sketch', 'canvas'];
-export const VIEW_TYPES = ['map', 'flow'];
+export const VIEW_TYPES = ['map', 'flow', 'class'];
 export const FLOW_STYLES = ['sequence', 'swimlane'];
 export const STEP_KINDS = ['sync', 'async', 'reply'];
 export const FRAGMENT_KINDS = ['alt', 'opt', 'loop'];
 export const GROUP_KINDS = ['boundary', 'layer'];
 export const ATLAS_SCOPES = ['project', 'cross'];
 export const MODES = ['in-tree', 'out-of-tree', 'absent'];
+/** What a definition is, as `MemberFact.kind` and `TypeFact.kind` say it (docs/code-facts.md). */
+export const DEFINITION_KINDS = [
+  'class', 'interface', 'struct', 'enum', 'trait', 'protocol', 'record', 'union', 'module', 'namespace', 'delegate',
+  'type-alias', 'function', 'method', 'constructor', 'field', 'property', 'constant', 'event', 'variable', 'macro',
+];
+/** The kinds that are types: their definitions own members. */
+export const TYPE_KINDS = ['class', 'interface', 'struct', 'enum', 'trait', 'protocol', 'record', 'union', 'module'];
+/** The kinds a class-view member may have: every kind facts reports for a member of a type. */
+export const MEMBER_KINDS = DEFINITION_KINDS.filter((k) => !TYPE_KINDS.includes(k) && k !== 'namespace');
+export const VISIBILITIES = ['public', 'protected', 'private', 'internal', 'package'];
+/** How one class-view type relates to another (docs/class-views.md); `uses` is the uses/depends relation. */
+export const RELATION_KINDS = ['inherits', 'implements', 'composes', 'aggregates', 'uses'];
 /** The kinds of change a transition makes to an element, a view or a piece of one, as replies and the viewer name them. */
 export const CHANGE_KINDS = ['added', 'removed', 'changed'];
 
@@ -81,13 +93,16 @@ export const CANONICAL_KEYS = {
   meta: ['atlas', 'title'],
   element: ['id', 'kind', 'name', 'description', 'technology', 'tags', 'anchors', 'drill'],
   anchor: ['project', 'path', 'symbol', 'hash', 'blob'],
-  view: ['id', 'title', 'description', 'tier', 'type', 'style', 'verifiedAt', 'nodes', 'groups', 'edges', 'participants', 'steps', 'fragments', 'anchorHashes', 'anchorBlobs'],
+  view: ['id', 'title', 'description', 'tier', 'type', 'style', 'verifiedAt', 'nodes', 'groups', 'edges', 'participants', 'steps', 'fragments', 'types', 'relations', 'anchorHashes', 'anchorBlobs'],
   verifiedAt: ['commit', 'at', 'dirty', 'worktree', 'arrangement'],
   group: ['id', 'label', 'kind', 'members', 'groups'],
   edge: ['from', 'to', 'label', 'technology'],
   step: ['from', 'to', 'label', 'kind', 'note', 'anchor'],
   fragment: ['kind', 'label', 'first', 'last', 'else'],
   fragmentElse: ['at', 'label'],
+  classType: ['id', 'name', 'kind', 'description', 'anchor', 'members'],
+  member: ['name', 'kind', 'visibility', 'signature', 'anchor'],
+  relation: ['from', 'to', 'kind', 'label', 'anchor'],
   sketchNode: ['element', 'anchor'],
   sketchEdge: ['from', 'to', 'label', 'anchor'],
   transition: ['id', 'title', 'description', 'links', 'elements', 'views'],
@@ -100,6 +115,7 @@ export const VIEW_COMMON_KEYS = ['id', 'title', 'description', 'tier', 'verified
 export const VIEW_TIER_KEYS = {
   map: ['type', 'nodes', 'groups', 'edges'],
   flow: ['type', 'style', 'participants', 'steps', 'fragments'],
+  class: ['type', 'types', 'relations'],
   sketch: ['nodes', 'edges'],
   canvas: ['anchorHashes', 'anchorBlobs'],
 };

@@ -1,17 +1,11 @@
 // Which syntax nodes are definitions and what they are called (docs/anchors.md → Qualified names, docs/languages.md). One
 // walk over the tree; the classifier is either a hand-written rule (JavaScript, TypeScript, Python: their scope rules do not
 // fit a query) or the family's tree-sitter `definitions` query.
-import { SYMBOL_SEGMENT_RE } from '../model/schema.js';
+import { DEFINITION_KINDS, SYMBOL_SEGMENT_RE, TYPE_KINDS } from '../model/schema.js';
 import { DEFINITION_TYPES, FAMILIES, LOCAL_DEFINITION_VALUES } from './languages.js';
 import { queryFor } from './parser.js';
 
-/** What a definition is, as `MemberFact.kind` and `TypeFact.kind` say it. */
-export const DEFINITION_KINDS = [
-  'class', 'interface', 'struct', 'enum', 'trait', 'protocol', 'record', 'union', 'module', 'namespace', 'delegate',
-  'type-alias', 'function', 'method', 'constructor', 'field', 'property', 'constant', 'event', 'variable', 'macro',
-];
-/** The kinds that are types: their definitions own members. */
-export const TYPE_KINDS = ['class', 'interface', 'struct', 'enum', 'trait', 'protocol', 'record', 'union', 'module'];
+export { DEFINITION_KINDS, TYPE_KINDS };
 
 const NAME_RE = /^#?[A-Za-z_$][\w$]*$/;
 const DOTTED_RE = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;

@@ -5,9 +5,10 @@ import {
 import { parseAnchor } from './anchorString.js';
 import { analyzeFragments } from './fragments.js';
 import { parseRef, scanCanvas } from './refs.js';
+import { normalizeSignature } from './signature.js';
 import {
-  BLOB_RE, CANONICAL_KEYS, FLOW_STYLES, GROUP_KINDS, HASH_RE, KINDS, MERMAID_ID_RE, STEP_KINDS, TIERS, VIEW_COMMON_KEYS,
-  VIEW_TIER_KEYS, VIEW_TYPES, anchorPathProblem, cleanVerifiedAt, isId, isProjectName, isSymbol,
+  BLOB_RE, CANONICAL_KEYS, FLOW_STYLES, GROUP_KINDS, HASH_RE, KINDS, MEMBER_KINDS, MERMAID_ID_RE, RELATION_KINDS, STEP_KINDS, TIERS,
+  TYPE_KINDS, VIEW_COMMON_KEYS, VIEW_TIER_KEYS, VIEW_TYPES, VISIBILITIES, anchorPathProblem, cleanVerifiedAt, isId, isProjectName, isSymbol,
 } from './schema.js';
 
 /** Every problem code and its severity. docs/schema.md → Problems says what each means. */
@@ -33,6 +34,7 @@ export const PROBLEM_CODES = {
   REF_SCOPE: 'error',
   REF_DUPLICATE: 'error',
   NOT_IN_VIEW: 'error',
+  CLASS_ITEM_DUPLICATE: 'error',
   GROUP_OVERLAP: 'error',
   GROUP_DUPLICATE: 'error',
   FRAGMENT_OVERLAP: 'error',
@@ -224,6 +226,55 @@ function checkFlow(c, v, ctx) {
   for (const p of analyzeFragments(fragments, steps.length).problems) c.add(p.code, p.path, p.message);
 }
 
+function checkClass(c, v, ctx) {
+  const ids = new Set();
+  const types = c.list(v, 'types', '$', { required: true });
+  types.forEach((t, i) => {
+    const tp = `$.types[${i}]`;
+    if (!isObj(t)) { c.add('FIELD_INVALID', tp, 'a type must be an object'); return; }
+    c.keys(t, CANONICAL_KEYS.classType, tp);
+    if (t.id === undefined) c.add('FIELD_REQUIRED', `${tp}.id`, "'id' is required");
+    else if (!isId(t.id)) c.add('ID_INVALID', `${tp}.id`, "a type 'id' must be lowercase kebab starting with a letter");
+    else if (ids.has(t.id)) c.add('CLASS_ITEM_DUPLICATE', `${tp}.id`, `type id '${t.id}' is used twice`);
+    else ids.add(t.id);
+    c.str(t, 'name', tp, { required: true, max: NAME_MAX });
+    c.oneOf(t, 'kind', tp, TYPE_KINDS, { required: true, code: 'KIND_UNKNOWN' });
+    c.str(t, 'description', tp, { max: DESCRIPTION_MAX });
+    if (t.anchor !== undefined) checkAnchor(c, t.anchor, `${tp}.anchor`, ctx.scope);
+    const seen = new Set();
+    c.list(t, 'members', tp).forEach((m, j) => {
+      const mp = `${tp}.members[${j}]`;
+      if (!isObj(m)) { c.add('FIELD_INVALID', mp, 'a member must be an object'); return; }
+      c.keys(m, CANONICAL_KEYS.member, mp);
+      const named = c.str(m, 'name', mp, { required: true, max: NAME_MAX });
+      c.oneOf(m, 'kind', mp, MEMBER_KINDS, { required: true, code: 'KIND_UNKNOWN' });
+      c.oneOf(m, 'visibility', mp, VISIBILITIES);
+      const signed = c.str(m, 'signature', mp, { max: LABEL_MAX });
+      if (m.anchor !== undefined) checkAnchor(c, m.anchor, `${mp}.anchor`, ctx.scope);
+      if (!named || (m.signature !== undefined && !signed)) return;
+      const key = `${m.name}\u0000${normalizeSignature(m.signature)}`;
+      if (seen.has(key)) c.add('CLASS_ITEM_DUPLICATE', mp, `member '${m.name}' appears twice with the same signature in type '${t.id}'`);
+      seen.add(key);
+    });
+  });
+  const pairs = new Set();
+  c.list(v, 'relations', '$').forEach((r, i) => {
+    const rp = `$.relations[${i}]`;
+    if (!isObj(r)) { c.add('FIELD_INVALID', rp, 'a relation must be an object'); return; }
+    c.keys(r, CANONICAL_KEYS.relation, rp);
+    for (const end of ['from', 'to']) {
+      if (r[end] === undefined) c.add('FIELD_REQUIRED', `${rp}.${end}`, `'${end}' is required`);
+      else if (!ids.has(r[end])) c.add('NOT_IN_VIEW', `${rp}.${end}`, `'${r[end]}' is not a type of this view`);
+    }
+    c.oneOf(r, 'kind', rp, RELATION_KINDS, { required: true });
+    c.str(r, 'label', rp, { max: LABEL_MAX });
+    if (r.anchor !== undefined) checkAnchor(c, r.anchor, `${rp}.anchor`, ctx.scope);
+    const key = `${r.from}|${r.to}|${r.kind}`;
+    if (pairs.has(key)) c.add('CLASS_ITEM_DUPLICATE', rp, `relation ${key} appears twice`);
+    pairs.add(key);
+  });
+}
+
 const tokenIn = (source, id) => new RegExp(`(^|[^A-Za-z0-9_])${id}(?![A-Za-z0-9_])`, 'm').test(source);
 
 // An edge mapping's label: the edge's text as plain words. A '<' reads differently in the backend's DOM and the browser's.
@@ -330,6 +381,7 @@ function checkView(c, v, fileId, source, ctx, sc) {
   c.keys(v, [...VIEW_COMMON_KEYS, ...VIEW_TIER_KEYS[shape]], '$');
   if (shape === 'map') checkMap(c, v, ctx);
   else if (shape === 'flow') checkFlow(c, v, ctx);
+  else if (shape === 'class') checkClass(c, v, ctx);
   else if (shape === 'sketch') checkSketch(c, v, source, ctx, sc);
   else checkCanvas(c, v, source, ctx, sc);
 }

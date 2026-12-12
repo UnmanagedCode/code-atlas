@@ -1,14 +1,15 @@
 // The code-facts API (docs/code-facts.md): what a source file declares, read from its syntax tree. Pure: callers read the
 // bytes (resolve.js does it through the store's readSources) and pass the text.
 import { CALL_RECEIVER_MAX_CHARS, SIGNATURE_MAX_CHARS } from '../limits.js';
-import { DEFINITION_KINDS, TYPE_KINDS, walkDefinitions } from './definitions.js';
+import { TYPE_KINDS } from '../model/schema.js';
+import { walkDefinitions } from './definitions.js';
 import { FAMILIES, TEXT_FALLBACK_EXCLUDED, grammarFor } from './languages.js';
 import { parse, queryFor } from './parser.js';
 import { commentRanges } from './symbols.js';
 import { textFacts } from './textDefinitions.js';
 import path from 'node:path';
 
-export { DEFINITION_KINDS, TYPE_KINDS };
+export { DEFINITION_KINDS, TYPE_KINDS, VISIBILITIES } from '../model/schema.js';
 
 /**
  * `null` means "cannot know" (the language or the text fallback gives no reading, or the concept does not exist there); `[]`
