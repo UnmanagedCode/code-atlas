@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { CHANGE_KINDS as SCHEMA_KINDS } from '../src/model/schema.js';
+import { CHANGE_KINDS, diffFlow, diffMap } from '../src/model/viewDiff.js';
+
+const MAP = {
+  id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['a', 'b', 'c'],
+  groups: [{ id: 'g', label: 'G', kind: 'boundary', members: ['b', 'c'] }],
+  edges: [{ from: 'a', to: 'b', label: 'calls' }, { from: 'b', to: 'c', technology: 'http' }],
+};
+const values = (o) => Object.values(o);
+
+// Invariant: the change vocabulary is the schema's one list.
+test('CHANGE_KINDS is the schema list', () => assert.equal(CHANGE_KINDS, SCHEMA_KINDS));
+
+// Invariant: an identity map diff marks nothing, and keeps the document as it is.
+test('diffMap of a view against itself marks nothing', () => {
+  const d = diffMap(MAP, MAP, {});
+  assert.deepEqual(d.doc, MAP);
+  assert.ok(values(d.nodes).every((c) => c === null) && d.edges.every((c) => c === null));
+});
+
+// Invariant: a map diff shows every node and edge of either side, each with its change, removed ones kept in their group.
+test('diffMap: added and removed nodes and edges, element changes, edge identity and technology', () => {
+  const after = {
+    ...MAP, nodes: ['a', 'b', 'd'],
+    groups: [{ id: 'g', label: 'G', kind: 'boundary', members: ['b'] }],
+    edges: [{ from: 'a', to: 'b', label: 'calls' }, { from: 'a', to: 'b', label: 'polls' }, { from: 'b', to: 'd' }],
+  };
+  const d = diffMap(MAP, after, { a: 'changed', d: 'added' });
+  assert.deepEqual(d.doc.nodes, ['a', 'b', 'd', 'c'], 'after order, then the removed');
+  assert.deepEqual(d.nodes, { a: 'changed', b: null, d: 'added', c: 'removed' });
+  assert.deepEqual(d.doc.groups[0].members, ['b', 'c'], 'a removed node sits in its before group');
+  assert.deepEqual(d.doc.edges.map((e) => `${e.from}>${e.to}:${e.label ?? ''}`), ['a>b:calls', 'a>b:polls', 'b>d:', 'b>c:']);
+  assert.deepEqual(d.edges, [null, 'added', 'added', 'removed'], 'a new label is a new edge; the old one is removed');
+  const tech = diffMap(MAP, { ...MAP, edges: [MAP.edges[0], { ...MAP.edges[1], technology: 'grpc' }] }, {});
+  assert.deepEqual(tech.edges, [null, 'changed'], 'same identity, other technology');
+  const gone = diffMap(MAP, { ...MAP, nodes: ['a', 'b'], groups: [], edges: [MAP.edges[0]] }, {});
+  assert.deepEqual(gone.doc.groups, [], 'a removed node whose group is gone stays outside any group');
+  assert.deepEqual(diffMap(null, MAP, {}).nodes, { a: 'added', b: 'added', c: 'added' }, 'an added view');
+  assert.deepEqual(diffMap(MAP, null, {}).nodes, { a: 'removed', b: 'removed', c: 'removed' }, 'a removed view');
+});
+
+const step = (from, to, label, extra = {}) => ({ from, to, label, ...extra });
+const FLOW = {
+  id: 'f', title: 'F', tier: 'schema', type: 'flow', participants: ['u', 'api', 'db'],
+  steps: [step('u', 'api', 'request'), step('api', 'db', 'query'), step('db', 'api', 'rows', { kind: 'reply' }), step('api', 'u', 'response', { kind: 'reply' })],
+  fragments: [{ kind: 'loop', label: 'each page', first: 1, last: 2 }],
+};
+
+// Invariant: an identity flow diff marks nothing, and maps every step to itself.
+test('diffFlow of a flow against itself marks nothing', () => {
+  const d = diffFlow(FLOW, FLOW, {});
+  assert.deepEqual(d.doc, FLOW);
+  assert.ok(d.steps.every((c) => c === null) && values(d.participants).every((c) => c === null));
+  assert.deepEqual(d.afterIndex, [0, 1, 2, 3]);
+});
+
+// Invariant: the merged flow keeps each removed step at its before place, remaps fragments over it, and maps only after steps to an index.
+test('diffFlow: LCS merge, ghosts in place, fragments enclosing them, afterIndex, participants', () => {
+  const after = {
+    ...FLOW, participants: ['u', 'api', 'retry'],
+    steps: [step('u', 'api', 'request'), step('api', 'retry', 'enqueue', { kind: 'async' }), step('api', 'u', 'response', { kind: 'reply', note: 'now 202' })],
+    fragments: [{ kind: 'loop', label: 'each page', first: 0, last: 1 }],
+  };
+  const d = diffFlow(FLOW, after, { api: 'changed', retry: 'added' });
+  assert.deepEqual(d.doc.steps.map((s) => s.label), ['request', 'query', 'rows', 'enqueue', 'response']);
+  assert.deepEqual(d.steps, [null, 'removed', 'removed', 'added', 'changed'], 'removed before added in a gap; a new note is a change');
+  assert.deepEqual(d.afterIndex, [0, null, null, 1, 2]);
+  assert.deepEqual(d.doc.fragments, [{ kind: 'loop', label: 'each page', first: 0, last: 3 }], 'the range spans the ghosts inside it');
+  assert.deepEqual(d.doc.participants, ['u', 'api', 'db', 'retry'], 'the removed participant at its before place');
+  assert.deepEqual(d.participants, { u: null, api: 'changed', db: 'removed', retry: 'added' });
+  const alt = diffFlow(FLOW, { ...FLOW, steps: [FLOW.steps[0], FLOW.steps[3]], fragments: [{ kind: 'alt', label: 'ok', first: 0, last: 1, else: [{ at: 1, label: 'error' }] }] }, {});
+  assert.deepEqual(alt.doc.fragments[0], { kind: 'alt', label: 'ok', first: 0, last: 3, else: [{ at: 3, label: 'error' }] }, 'else boundaries remap too');
+  const anchored = diffFlow(FLOW, { ...FLOW, steps: FLOW.steps.map((s, i) => (i === 0 ? { ...s, anchor: { path: 'a.js', symbol: 'f' } } : s)) }, {});
+  assert.deepEqual(anchored.steps, ['changed', null, null, null], 'a new anchor is a change');
+  const restamped = diffFlow({ ...FLOW, steps: [{ ...FLOW.steps[0], anchor: { path: 'a.js', hash: 'x' } }] }, { ...FLOW, steps: [{ ...FLOW.steps[0], anchor: { path: 'a.js' } }] }, {});
+  assert.deepEqual(restamped.steps, [null], 'stamps are not a change');
+});
+
+// Invariant: edges sharing one from|to|label pair by content first: an after edge identical to a later before edge
+// is that edge, unchanged, and only the edges left over pair by key (a change) or stand alone (added, removed).
+test('diffMap pairs repeated edge keys by content before position', () => {
+  const ab = (technology) => ({ from: 'a', to: 'b', label: 'calls', technology });
+  const before = { ...MAP, edges: [ab('http'), ab('grpc')] };
+  const kept = diffMap(before, { ...MAP, edges: [ab('grpc')] }, {});
+  assert.deepEqual(kept.doc.edges.map((e) => `${e.technology} ${kept.edges[kept.doc.edges.indexOf(e)]}`), ['grpc null', 'http removed']);
+  const swapped = diffMap(before, { ...MAP, edges: [ab('grpc'), ab('ws')] }, {});
+  assert.deepEqual(swapped.edges, [null, 'changed'], 'grpc is unchanged; ws replaces http');
+  assert.equal(swapped.doc.edges.length, 2, 'nothing is left over as removed');
+});
+
+// Invariant: steps sharing one from|to|label merge in order: a before step whose key recurs later pairs with the
+// occurrence that keeps the sequence, so an identical later step is unchanged and the earlier one is removed.
+test('diffFlow pairs repeated step keys by sequence, not by first occurrence', () => {
+  const ping = (note) => step('x', 'y', 'ping', note ? { note } : {});
+  const before = { ...FLOW, participants: ['x', 'y', 'z'], steps: [ping(), step('y', 'z', 'fwd'), ping('retry')], fragments: [] };
+  const after = { ...before, steps: [step('y', 'z', 'fwd'), ping('retry')] };
+  const d = diffFlow(before, after, {});
+  assert.deepEqual(d.doc.steps.map((s) => `${s.label}${s.note ? `/${s.note}` : ''}`), ['ping', 'fwd', 'ping/retry']);
+  assert.deepEqual(d.steps, ['removed', null, null], 'a first-occurrence pairing would call the retry ping changed');
+  assert.deepEqual(d.afterIndex, [null, 0, 1]);
+});

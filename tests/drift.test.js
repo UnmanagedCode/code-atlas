@@ -39,3 +39,13 @@ test('a legacy stored hash is ok only when it equals the old-scheme hash of the 
   assert.equal(anchorStatus(loc, 'bbbbbbbbbbbbbbbb'), 'changed', 'the v2 digits do not match an unmarked hash');
   assert.equal(anchorStatus({ ...resolved, hash: 'v2:aaaaaaaaaaaaaaaa' }, 'aaaaaaaaaaaaaaaa'), 'changed', 'no legacyHash computed: never ok');
 });
+
+test('planned is calm: after unsupported, before unverified, never stale or unstampable', () => {
+  // Invariant: a `planned` anchor never blocks a stamp, never reads stale, and loses to every non-calm status in `worst`.
+  assert.equal(STATUS_ORDER.indexOf('planned'), STATUS_ORDER.indexOf('unsupported') + 1);
+  assert.equal(STATUS_ORDER.indexOf('planned') + 1, STATUS_ORDER.indexOf('unverified'));
+  assert.ok(!STALE.includes('planned') && !UNSTAMPABLE.includes('planned'));
+  assert.equal(worst(['planned', 'unsupported']), 'unsupported');
+  assert.equal(worst(['ok', 'unverified', 'planned']), 'planned');
+  assert.equal(anchorStatus({ state: 'planned', reason: 'x' }, undefined), 'planned');
+});

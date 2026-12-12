@@ -1,5 +1,6 @@
 // The viewer's data: the atlas list, a per-session probe of each atlas (its read), and the current atlas's check and
-// view. Nothing polls: a re-check (the button, or a route arriving from cc) reloads what is shown.
+// view. Nothing polls: a re-check (the button, or a route arriving from cc) reloads what is shown. A transition's after
+// picture is cached apart from the base, under `dataKey` (`<atlas key>~<transition>`); epochs stay per atlas.
 import { useSyncExternalStore } from 'react';
 import { ApiError, api } from '@/lib/api';
 import { targetKey } from '@/lib/route';
@@ -9,11 +10,11 @@ export interface Load<T> { status: 'loading' | 'ready' | 'error'; data?: T; erro
 
 export interface StoreState {
   atlases: Load<AtlasesReply>;
-  /** atlas key → its read (the probe). */
+  /** data key (`dataKey`) → its read (the probe, for an atlas key). */
   reads: Record<string, Load<AtlasReply>>;
-  /** atlas key → its check (drift of every view). */
+  /** data key → its check (drift of every view; a transition's conformance). */
   checks: Record<string, Load<CheckReply>>;
-  /** `<atlas key>#<view id>` → the view. */
+  /** `<data key>#<view id>` → the view. */
   views: Record<string, Load<ViewReply>>;
   /** Projects whose worktree rows are expanded. */
   expanded: Record<string, boolean>;
@@ -23,7 +24,9 @@ const PROBE_CONCURRENCY = 3;
 
 const asError = (e: unknown): ApiError => (e instanceof ApiError ? e : new ApiError(String((e as Error)?.message ?? e), 0, null));
 
-export const viewKey = (t: Target, view: string) => `${targetKey(t)}#${view}`;
+/** The cache key of `t`'s data: its atlas key, or `<atlas key>~<transition>` for a transition's after picture. */
+export const dataKey = (t: Target, transition?: string) => (transition ? `${targetKey(t)}~${transition}` : targetKey(t));
+export const viewKey = (t: Target, view: string, transition?: string) => `${dataKey(t, transition)}#${view}`;
 
 export class AtlasStore {
   private state: StoreState = { atlases: { status: 'loading' }, reads: {}, checks: {}, views: {}, expanded: {} };
@@ -34,7 +37,7 @@ export class AtlasStore {
   /** Loads of what the page shows (a read, a view) under way: background probes wait for them. */
   private foreground = 0;
   /** The atlas and view the route names, set by `select` and `ensureView`: a refresh reloads these rather than dropping them. */
-  private shown: { t: Target; view?: string } | null = null;
+  private shown: { t: Target; view?: string; transition?: string; check: boolean } | null = null;
   /** atlas key → how many times its cached data was dropped: a load that began before a drop must not write back what it fetched. */
   private epochs = new Map<string, number>();
   private generation = 0;
@@ -79,11 +82,22 @@ export class AtlasStore {
     }
   }
 
-  /** Forgets every probe, check and view and reloads the list (the header's Reload atlases). */
+  /**
+   * Forgets every probe, check and view and reloads the list (the header's Reload atlases), and what the page shows: its
+   * read (a transition's after picture is never probed), its check when it asked for one, and its view.
+   */
   reload(): Promise<void> {
     this.queue = [];
     this.set({ reads: {}, checks: {}, views: {} });
-    return this.loadAtlases();
+    // The list first: it starts a new generation, which the loads below must belong to.
+    const list = this.loadAtlases();
+    const shown = this.shown;
+    if (shown) {
+      void this.loadRead(shown.t, shown.transition);
+      if (shown.check) void this.loadCheck(shown.t, shown.transition);
+      if (shown.view) void this.loadView(shown.t, shown.view, shown.transition);
+    }
+    return list;
   }
 
   /** Queues a read of `t` unless one is cached or under way (`force`: even then, keeping the cached data until the new read lands). */
@@ -115,7 +129,7 @@ export class AtlasStore {
       const k = targetKey(t);
       const ep = this.epochOf(k);
       const live = () => gen === this.generation && ep === this.epochOf(k);
-      api.atlas(t).then(
+      api.atlas(t, undefined).then(
         (data) => { if (live()) this.setIn('reads', k, { status: 'ready', data }); },
         (e) => { if (live()) this.setIn('reads', k, { status: 'error', error: asError(e), data: this.state.reads[k]?.data }); },
       ).finally(() => {
@@ -133,27 +147,31 @@ export class AtlasStore {
     for (const w of row?.worktrees ?? []) this.probe({ scope: 'project', project, worktree: w });
   }
 
-  /** Selecting an atlas: its read (from the probe cache, else now, ahead of the queue) and, unless `check` is false, its check. */
-  select(t: Target, { check = true }: { check?: boolean } = {}): void {
-    this.shown = { t };
-    const k = targetKey(t);
-    if (!this.state.reads[k] || this.state.reads[k].status === 'error') this.loadRead(t);
-    if (check && !this.state.checks[k]) this.loadCheck(t);
+  /**
+   * Selecting an atlas: its read (from the probe cache, else now, ahead of the queue) and, unless `check` is false, its
+   * check. With `transition`, those of its after picture, and the base read is probed too (the titles of removed views).
+   */
+  select(t: Target, { check = true, transition }: { check?: boolean; transition?: string } = {}): void {
+    this.shown = { t, transition, check };
+    const k = dataKey(t, transition);
+    if (!this.state.reads[k] || this.state.reads[k].status === 'error') this.loadRead(t, transition);
+    if (check && !this.state.checks[k]) this.loadCheck(t, transition);
+    if (transition && check) this.probe(t);
   }
 
   /**
    * Reads `t`. A shared atlas (one `.atlas` for every checkout of the project) just changed for all of them, so
    * the project's other cached checkouts that share it are refreshed.
    */
-  private loadRead(t: Target): Promise<void> {
+  private loadRead(t: Target, transition?: string): Promise<void> {
     return this.inForeground(async () => {
-      const k = targetKey(t);
+      const k = dataKey(t, transition);
       const gen = this.generation;
-      const ep = this.epochOf(k);
-      const live = () => gen === this.generation && ep === this.epochOf(k);
+      const ep = this.epochOf(targetKey(t));
+      const live = () => gen === this.generation && ep === this.epochOf(targetKey(t));
       this.setIn('reads', k, { status: 'loading', data: this.state.reads[k]?.data });
       try {
-        const data = await api.atlas(t);
+        const data = await api.atlas(t, transition);
         if (!live()) return;
         this.setIn('reads', k, { status: 'ready', data });
         if (t.scope === 'project' && data.atlas.shared) this.refreshSiblings(t);
@@ -167,7 +185,7 @@ export class AtlasStore {
    * Brings the other cached checkouts of `t`'s project that share its atlas up to date. Their epoch is bumped first, so
    * a load of theirs still in flight is discarded rather than cached. The one the route shows (the route can have moved
    * here while `t`'s read was in flight) is reloaded in place, read, check and view, keeping what it shows meanwhile;
-   * the others drop their check and views and are re-probed.
+   * the others drop their check and views and are re-probed. Every transition-keyed entry of a sibling is dropped.
    */
   private refreshSiblings(t: Extract<Target, { scope: 'project' }>) {
     const k = targetKey(t);
@@ -176,48 +194,53 @@ export class AtlasStore {
       if (sk === k || !a?.shared || a.scope !== 'project' || a.project !== t.project) continue;
       const sibling: Target = { scope: 'project', project: t.project, worktree: a.worktree };
       this.epochs.set(sk, this.epochOf(sk) + 1);
-      if (this.shown && targetKey(this.shown.t) === sk) {
+      const shown = this.shown && targetKey(this.shown.t) === sk ? this.shown : null;
+      // The sibling's transition entries, except the one it shows (reloaded in place below).
+      const keep = shown?.transition ? dataKey(sibling, shown.transition) : null;
+      const transitionKey = (key: string) => key.startsWith(`${sk}~`) && !(keep && (key === keep || key.startsWith(`${keep}#`)));
+      const drop = <T,>(rec: Record<string, T>, also: (key: string) => boolean) => Object.fromEntries(Object.entries(rec).filter(([key]) => !transitionKey(key) && !also(key)));
+      if (shown) {
+        this.set({ reads: drop(this.state.reads, () => false), checks: drop(this.state.checks, () => false), views: drop(this.state.views, () => false) });
         this.probe(sibling, true);
-        void this.loadCheck(sibling);
-        if (this.shown.view) void this.loadView(sibling, this.shown.view);
+        if (shown.transition) void this.loadRead(sibling, shown.transition);
+        void this.loadCheck(sibling, shown.transition);
+        if (shown.view) void this.loadView(sibling, shown.view, shown.transition);
         continue;
       }
-      const views = Object.fromEntries(Object.entries(this.state.views).filter(([vk]) => !vk.startsWith(`${sk}#`)));
-      const { [sk]: _check, ...checks } = this.state.checks;
-      this.set({ checks, views });
+      this.set({ reads: drop(this.state.reads, () => false), checks: drop(this.state.checks, (key) => key === sk), views: drop(this.state.views, (key) => key.startsWith(`${sk}#`)) });
       this.probe(sibling, true);
     }
   }
 
-  private async loadCheck(t: Target) {
-    const k = targetKey(t);
+  private async loadCheck(t: Target, transition?: string) {
+    const k = dataKey(t, transition);
     const gen = this.generation;
-    const ep = this.epochOf(k);
-    const live = () => gen === this.generation && ep === this.epochOf(k);
+    const ep = this.epochOf(targetKey(t));
+    const live = () => gen === this.generation && ep === this.epochOf(targetKey(t));
     this.setIn('checks', k, { status: 'loading', data: this.state.checks[k]?.data });
     try {
-      const data = await api.check(t);
+      const data = await api.check(t, transition);
       if (live()) this.setIn('checks', k, { status: 'ready', data });
     } catch (e) {
       if (live()) this.setIn('checks', k, { status: 'error', error: asError(e), data: this.state.checks[k]?.data });
     }
   }
 
-  /** Loads view `view` of `t` unless it is cached. */
-  ensureView(t: Target, view: string): void {
-    this.shown = { t, view };
-    if (!this.state.views[viewKey(t, view)]) void this.loadView(t, view);
+  /** Loads view `view` of `t` (of its transition's after picture, with `transition`) unless it is cached. */
+  ensureView(t: Target, view: string, transition?: string): void {
+    this.shown = { t, view, transition, check: this.shown?.check ?? true };
+    if (!this.state.views[viewKey(t, view, transition)]) void this.loadView(t, view, transition);
   }
 
-  private loadView(t: Target, view: string): Promise<void> {
+  private loadView(t: Target, view: string, transition?: string): Promise<void> {
     return this.inForeground(async () => {
-      const k = viewKey(t, view);
+      const k = viewKey(t, view, transition);
       const gen = this.generation;
       const ep = this.epochOf(targetKey(t));
       const live = () => gen === this.generation && ep === this.epochOf(targetKey(t));
       this.setIn('views', k, { status: 'loading', data: this.state.views[k]?.data });
       try {
-        const data = await api.view(t, view);
+        const data = await api.view(t, view, transition);
         if (live()) this.setIn('views', k, { status: 'ready', data });
       } catch (e) {
         if (live()) this.setIn('views', k, { status: 'error', error: asError(e), data: this.state.views[k]?.data });
@@ -225,9 +248,9 @@ export class AtlasStore {
     });
   }
 
-  /** Reloads the atlas `t` (read and check) and, when given, its view `view`; then tells every onUpdate listener. */
-  async recheck(t: Target, view?: string): Promise<void> {
-    await Promise.all([this.loadRead(t), this.loadCheck(t), view ? this.loadView(t, view) : null]);
+  /** Reloads the atlas `t` (read and check; of its transition's after picture, with `transition`) and, when given, its view `view`; then tells every onUpdate listener. */
+  async recheck(t: Target, view?: string, transition?: string): Promise<void> {
+    await Promise.all([this.loadRead(t, transition), this.loadCheck(t, transition), view ? this.loadView(t, view, transition) : null]);
     this.updateListeners.forEach((fn) => fn());
   }
 }

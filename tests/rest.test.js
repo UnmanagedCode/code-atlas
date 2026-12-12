@@ -62,6 +62,22 @@ test('api/atlas, api/view and api/check answer exactly what the MCP tools answer
   assert.deepEqual((await get('/api/check?project=app&view=main&view=cv')).body, await mcp('check', { project: 'app', views: ['main', 'cv'] }));
 });
 
+// Invariant: the transition-mode REST replies are the MCP tools' own; `draft` is not a REST argument.
+test('api/atlas, api/view and api/check with a transition answer exactly what the MCP tools answer', async (t) => {
+  const { mcp, get } = await setup(t);
+  await mcp('put_transition', { project: 'app', id: 'retry', title: 'Retry' });
+  await mcp('put_elements', { project: 'app', transition: 'retry', elements: [{ id: 'retry', kind: 'queue', name: 'Q', anchors: [{ path: 'src/retry.js' }] }] });
+  await mcp('put_view', { project: 'app', transition: 'retry', view: { ...MAP, nodes: ['api', 'svc', 'retry'] } });
+  const T = { project: 'app', transition: 'retry' };
+  assert.deepEqual((await get('/api/atlas?project=app&transition=retry')).body, await mcp('read_atlas', T));
+  assert.deepEqual((await get('/api/view?project=app&view=main&transition=retry')).body, await mcp('get_view', { ...T, view: 'main' }));
+  const checked = (await get('/api/check?project=app&transition=retry')).body;
+  assert.deepEqual(checked, await mcp('check', T));
+  assert.equal(checked.transition.counts.pending, 1);
+  assert.deepEqual((await get('/api/check?project=app&draft=x')).body, await mcp('check', { project: 'app' }), 'draft is ignored over REST');
+  assert.equal((await get('/api/atlas?project=app&transition=nope')).status, 404);
+});
+
 test('api/check never stamps: any stamp key is refused and nothing is written', async (t) => {
   const { repo, get } = await setup(t);
   const snapshot = () => Object.fromEntries(fs.readdirSync(path.join(repo, '.atlas'), { recursive: true }).sort().map((f) => {
@@ -171,4 +187,22 @@ test('api/check on a changed anchor leaves the atlas byte-identical and answers 
   assert.equal(r.body.views[0].anchors.find((a) => a.status === 'changed').change.added, 1);
   assert.deepEqual(r.body, await mcp('check', { project: 'app', views: ['main'] }));
   assert.deepEqual(snapshot(), before);
+});
+
+// Invariant: the canvas route serves the side of a transition it names: after by default, before on side=before; side needs a transition.
+test('canvas with a transition serves its after source, or its before source on side=before', async (t) => {
+  const { mcp, get } = await setup(t);
+  await mcp('put_transition', { project: 'app', id: 'redo', title: 'Redo' });
+  await mcp('put_view', { project: 'app', view: CANVAS, source: '<div data-atlas-el="api">api</div>', transition: 'redo' });
+  const after = await get('/canvas?project=app&view=cv&transition=redo');
+  assert.equal(after.status, 200);
+  assert.match(after.body, /data-atlas-el="api"/);
+  for (const p of ['/canvas?project=app&view=cv&transition=redo&side=before', '/canvas?project=app&view=cv']) {
+    const r = await get(p);
+    assert.equal(r.status, 200, p);
+    assert.match(r.body, /data-atlas-el="svc"/, p);
+  }
+  assert.equal((await get('/canvas?project=app&view=cv&side=before')).status, 400);
+  assert.equal((await get('/canvas?project=app&view=cv&transition=redo&side=sideways')).status, 400);
+  assert.equal((await get('/canvas?project=app&view=cv&transition=nope')).status, 404);
 });

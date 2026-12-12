@@ -34,12 +34,15 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return body as T;
 }
 
+/** The `transition` query pair, when one is given. */
+const tq = (transition?: string): [string, string][] => (transition ? [['transition', transition]] : []);
+
 export const api = {
   atlases: (signal?: AbortSignal) => getJson<AtlasesReply>('api/atlases', signal),
-  atlas: (t: Target, signal?: AbortSignal) => getJson<AtlasReply>(`api/atlas?${targetQuery(t)}`, signal),
-  view: (t: Target, view: string, signal?: AbortSignal) => getJson<ViewReply>(`api/view?${targetQuery(t, [['view', view]])}`, signal),
-  check: (t: Target, signal?: AbortSignal) => getJson<CheckReply>(`api/check?${targetQuery(t)}`, signal),
+  atlas: (t: Target, transition?: string, signal?: AbortSignal) => getJson<AtlasReply>(`api/atlas?${targetQuery(t, tq(transition))}`, signal),
+  view: (t: Target, view: string, transition?: string, signal?: AbortSignal) => getJson<ViewReply>(`api/view?${targetQuery(t, [['view', view], ...tq(transition)])}`, signal),
+  check: (t: Target, transition?: string, signal?: AbortSignal) => getJson<CheckReply>(`api/check?${targetQuery(t, tq(transition))}`, signal),
 };
 
-/** The canvas document's URL for view `view` of `t` (the iframe's src). */
-export const canvasUrl = (t: Target, view: string) => `canvas?${targetQuery(t, [['view', view]])}`;
+/** The canvas document's URL for view `view` of `t` (the iframe's src); in transition mode, that side's source. */
+export const canvasUrl = (t: Target, view: string, transition?: string, side?: 'before') => `canvas?${targetQuery(t, [['view', view], ...tq(transition), ...(transition && side ? [['side', side]] as [string, string][] : [])])}`;

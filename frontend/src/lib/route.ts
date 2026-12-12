@@ -1,5 +1,6 @@
 // The viewer's state is its own query string (docs/protocol.md → Deep links): `atlas=cross` | `project` [+ `worktree`],
-// then `view`, then the drill `trail` (one param per ancestor), then `el`, then `focus`, then `render`, then `snapshot`. Written with pushState (cc's bridge demotes it to replaceState); read on load and on popstate,
+// then `view`, then the drill `trail` (one param per ancestor), then `el`, then `focus`, then `transition`, then `side`, then
+// `render`, then `snapshot`. Written with pushState (cc's bridge demotes it to replaceState); read on load and on popstate,
 // which is how cc's `navigate` arrives. The hash is never touched.
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Target } from './types';
@@ -12,8 +13,10 @@ export interface Step { atlas: string; view: string }
  * `trail`: the drill ancestors of `view`, root first; unique, never containing the current view, kept only with `view`.
  * `render`: headless render mode (`render=1`, set only by render_view): the page draws the view's stage alone; kept only with `view`.
  * `snapshot`: (`snapshot=1`, set only by render_view): the page's data is the render's own read, so it loads only the shown atlas's read and view (no atlas list, probes or check); kept only with `view`.
+ * `transition`: transition mode: the atlas's transition with this id, shown as its after picture; kept with an atlas.
+ * `side`: `before` shows the base picture of the transition's views; kept only with `transition` (after, the default, is never written).
  */
-export interface Route { atlas?: 'cross'; project?: string; worktree?: string; view?: string; trail?: Step[]; el?: string; focus?: true; render?: true; snapshot?: true }
+export interface Route { atlas?: 'cross'; project?: string; worktree?: string; view?: string; trail?: Step[]; el?: string; focus?: true; transition?: string; side?: 'before'; render?: true; snapshot?: true }
 
 const val = (p: URLSearchParams, k: string) => {
   const v = p.get(k);
@@ -68,6 +71,9 @@ export function parseRoute(search: string): Route {
   const el = val(p, 'el');
   if (el && (r.atlas || r.project)) r.el = el;
   if (r.el && p.get('focus') === '1') r.focus = true;
+  const transition = val(p, 'transition');
+  if (transition && (r.atlas || r.project)) r.transition = transition;
+  if (r.transition && p.get('side') === 'before') r.side = 'before';
   if (r.view && p.get('render') === '1') r.render = true;
   if (r.view && p.get('snapshot') === '1') r.snapshot = true;
   return r;
@@ -89,6 +95,8 @@ export function buildSearch(r: Route): string {
     }
     if (r.el) p.set('el', r.el);
     if (r.el && r.focus) p.set('focus', '1');
+    if (r.transition) p.set('transition', r.transition);
+    if (r.transition && r.side === 'before') p.set('side', 'before');
     if (r.view && r.render) p.set('render', '1');
     if (r.view && r.snapshot) p.set('snapshot', '1');
   }
@@ -126,6 +134,13 @@ export function targetOf(r: Route): Target | null {
 /** The route fields that name `t` (no view, no element). */
 export function routeOf(t: Target): Route {
   return t.scope === 'cross' ? { atlas: 'cross' } : { project: t.project, ...(t.worktree ? { worktree: t.worktree } : {}) };
+}
+
+/** The route fields that name `r`'s atlas and its transition mode (`transition`, `side`): where a list of the atlas's views or elements navigates. */
+export function atlasRoute(r: Route): Route {
+  const t = targetOf(r);
+  if (!t) return {};
+  return { ...routeOf(t), ...(r.transition ? { transition: r.transition, ...(r.side ? { side: r.side } : {}) } : {}) };
 }
 
 /** A stable key for an atlas: `cross`, `p:<project>` or `p:<project>/<worktree>`. */

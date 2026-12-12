@@ -2,7 +2,8 @@
 // (docs/canvas.md → Toolkit behaviour): drill if the element has a drill view, else open its primary anchor, else
 // just select it.
 import type { ViewContext } from './context';
-import { drillTo, type Route } from './route';
+import { atlasRoute, drillTo } from './route';
+import type { Route } from './route';
 
 export interface Nav {
   /** The current route. */
@@ -29,14 +30,15 @@ export function openLink(href: string): void {
   }
 }
 
-const atlasPart = (r: Route): Route => (r.atlas ? { atlas: r.atlas } : { project: r.project, ...(r.worktree ? { worktree: r.worktree } : {}) });
-
-/** Navigates to `ref`'s drill view, switching to its project's main checkout for a `<project>:<id>` element; the view left joins the trail. False when it has none. */
+/**
+ * Navigates to `ref`'s drill view, switching to its project's main checkout for a `<project>:<id>` element; the view left
+ * joins the trail. A drill within the atlas keeps its transition mode; one into another atlas leaves it. False when it has none.
+ */
 export function drill(ref: string, ctx: ViewContext, nav: Nav): boolean {
   const d = ctx.elements[ref]?.drill;
   if (!d) return false;
   const from = nav.route();
-  nav.go(drillTo(from, d.project ? { project: d.project, view: d.view } : { ...atlasPart(from), view: d.view }));
+  nav.go(drillTo(from, d.project ? { project: d.project, view: d.view } : { ...atlasRoute(from), view: d.view }));
   return true;
 }
 

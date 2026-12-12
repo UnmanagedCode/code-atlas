@@ -202,6 +202,64 @@ export const SAMPLE_SKETCHES = [
 // The samples view the wip worktree stamps in `seedWorld`: its anchors resolve in wip, which has the same code as samples.
 export const STAMPED_FROM_WIP = SAMPLE_SKETCHES[0].id;
 
+// The `payment-retry` transition of shop: a retry queue for declined charges. The map gains a node and an edge (added),
+// shows Orders changed (a description and a built anchor) and an edge whose technology changed, and drops the Notifier
+// with its edge (removed); the retry flow swaps a step inside its loop; the order-states sketch and the release board
+// change. The retry queue's anchor is code still to build (planned).
+export const TRANSITION = { id: 'payment-retry', title: 'Retry declined payments through a queue instead of failing the order at checkout', description: 'A declined charge goes to a retry queue with backoff; the order waits in Retrying.' };
+const RETRY_QUEUE = { id: 'retry-queue', kind: 'queue', name: 'Retry queue', technology: 'Redis Streams', description: 'Declined charges waiting for their next try.', anchors: [a('api/retry.js', 'RetryQueue')] };
+const ORDERS_AFTER = { ...SHOP_ELEMENTS.find((e) => e.id === 'orders'), description: 'Order validation, pricing, persistence, and the retry hand-off.', anchors: [a('api/orders.js', 'priceOrder'), a('api/orders.js', 'validateOrder'), a('api/orders.js', 'OrderRepo')] };
+const SYSTEM_MAP_AFTER = {
+  ...SYSTEM_MAP,
+  nodes: [...SYSTEM_MAP.nodes.filter((n) => n !== 'notifier'), 'retry-queue'],
+  groups: [{ ...SYSTEM_MAP.groups[0], members: ['web', 'api', 'events'], groups: [
+    { ...SYSTEM_MAP.groups[0].groups[0], members: ['orders', 'payments', 'retry-queue'] },
+    SYSTEM_MAP.groups[0].groups[1],
+  ] }],
+  edges: [
+    ...SYSTEM_MAP.edges.filter((e) => e.to !== 'notifier').map((e) => (e.from === 'web' && e.to === 'api' ? { ...e, technology: 'HTTP/2' } : e)),
+    { from: 'payments', to: 'retry-queue', label: 'enqueues declined charges' },
+  ],
+};
+export const RETRY_STEP_REMOVED = 'wait and back off';
+export const RETRY_STEP_ADDED = 'enqueue for retry';
+const CHECKOUT_RETRY_AFTER = {
+  ...CHECKOUT_RETRY,
+  participants: [...CHECKOUT_RETRY.participants, 'retry-queue'],
+  steps: CHECKOUT_RETRY.steps.map((s) => (s.label === RETRY_STEP_REMOVED ? { from: 'payments', to: 'retry-queue', label: RETRY_STEP_ADDED, kind: 'async', anchor: a('api/retry.js', 'RetryQueue') } : s)),
+};
+const ORDER_STATES_AFTER_SRC = ORDER_STATES_SRC.replace('  Pending --> Cancelled: timeout\n', '  Pending --> Retrying: declined\n  Retrying --> Paid: retry ok\n  Retrying --> Cancelled: three tries failed\n');
+const RELEASE_BOARD_AFTER_SRC = RELEASE_BOARD_SRC
+  .replace('3-D Secure retries', 'Declined-charge retries')
+  .replace('<span class="atlas-node-meta">Shipping mail</span></div>', '<span class="atlas-node-meta">Shipping mail</span></div>\n    <div class="atlas-node" data-kind="queue" data-atlas-el="retry-queue"><span class="atlas-node-name">Retry queue</span><span class="atlas-node-meta">New</span></div>');
+// The cross transition: the landscape gains shop's retry queue, which only feature-x's own transition adds.
+export const CROSS_TRANSITION = { id: 'retry-landscape', title: 'Retry queue in the landscape', description: 'Shows where declined charges wait, from the feature-x worktree.' };
+
+async function seedTransitions(ops) {
+  const t = { project: 'shop', transition: TRANSITION.id };
+  await ops.putTransition({ project: 'shop', ...TRANSITION }, {});
+  await ops.putElements({ ...t, elements: [RETRY_QUEUE, ORDERS_AFTER] }, {});
+  await ops.putView({ ...t, view: SYSTEM_MAP_AFTER }, {});
+  await ops.putView({ ...t, view: CHECKOUT_RETRY_AFTER }, {});
+  await ops.putView({ ...t, view: ORDER_STATES, source: ORDER_STATES_AFTER_SRC }, {});
+  await ops.putView({ ...t, view: RELEASE_BOARD, source: RELEASE_BOARD_AFTER_SRC }, {});
+
+  // feature-x builds the queue in its own transition; it also carries the landscape's other shop element.
+  const fx = { project: 'shop', worktree: 'feature-x', transition: TRANSITION.id };
+  await ops.putTransition({ project: 'shop', worktree: 'feature-x', ...TRANSITION }, {});
+  await ops.putElements({ ...fx, elements: [RETRY_QUEUE, SHOP_ELEMENTS.find((e) => e.id === 'orders-db')] }, {});
+
+  const ct = { atlas: 'cross', transition: CROSS_TRANSITION.id };
+  await ops.putTransition({ atlas: 'cross', ...CROSS_TRANSITION, links: { shop: { worktree: 'feature-x', transition: TRANSITION.id } } }, {});
+  const { view } = await ops.getView({ atlas: 'cross', view: 'landscape' }, {});
+  await ops.putView({ ...ct, view: {
+    ...view,
+    nodes: [...view.nodes, 'shop:retry-queue'],
+    groups: [{ ...view.groups[0], members: [...view.groups[0].members, 'shop:retry-queue'] }],
+    edges: [...view.edges, { from: 'shop:api', to: 'shop:retry-queue', label: 'enqueues declined charges' }],
+  } }, {});
+}
+
 /** Builds the world under `dir`; returns `{ccUrl, dataDir, fake, close}`. */
 export async function seedWorld(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -319,6 +377,7 @@ export async function seedWorld(dir) {
   await ops.check({ ...dr, views: ['moved-map'], stamp: true }, {});
   await ops.putView({ ...dr, view: { ...map('moved-map', 'Moved', ['audit']), groups: [{ id: 'logging', label: 'Logging', kind: 'layer', members: ['audit'] }] } }, {});
 
+  await seedTransitions(ops);
   await seedConductor(ops);
   await seedTrail(ops);
 

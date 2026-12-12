@@ -3,7 +3,7 @@
 #   read-atlas <max>            R <root> / M <mode> / I <0|1> / [L <d> <w> <main>: only when .atlas is absent and ignored in a linked worktree: <main> is the main checkout,
 #                               d 1 when its .atlas is a real directory, w 1 on Windows (Git Bash)] / then per layout file: F <size> <rel>\n<bytes>\n | B <size> <rel> | X <rel>
 #   read-files <max> <rel>...   R <root> / then one header per argument, in order: F <size> | M | X | B <size> | N / then the bytes of every F, concatenated in order
-#   write <rel>                 stdin = the bytes; atomic; creates .atlas, elements/, views/
+#   write <rel>                 stdin = the bytes; atomic; creates .atlas, elements/, views/, transitions/
 #   delete <rel>...             missing files are skipped
 #   head [<rel>...]             line 1: HEAD sha, then per argument D (uncommitted changes: staged, unstaged or untracked) | C; nothing outside git or without HEAD
 #   commits <sha>...            per argument: A (ancestor of HEAD) | U (exists, not an ancestor) | M (malformed or unknown) | N (no git)
@@ -94,6 +94,7 @@ check_rel() {
     views/*.json) _b=${1#views/}; _b=${_b%.json} ;;
     views/*.mmd) _b=${1#views/}; _b=${_b%.mmd} ;;
     views/*.html) _b=${1#views/}; _b=${_b%.html} ;;
+    transitions/*.json) _b=${1#transitions/}; _b=${_b%.json} ;;
     *) exit "$E_REFUSED" ;;
   esac
   safe_base "$_b" || exit "$E_REFUSED"
@@ -146,6 +147,10 @@ read_atlas_per_file() {
     _n=${_f##*/}
     if safe_base "${_n%.*}"; then emit_atlas_file "views/$_n"; fi
   done
+  for _f in "$ATLAS"/transitions/*.json; do
+    _n=${_f##*/}
+    if safe_base "${_n%.json}"; then emit_atlas_file "transitions/$_n"; fi
+  done
   return 0
 }
 
@@ -165,10 +170,14 @@ read_atlas_batch() {
     _n=${_f##*/}
     if safe_base "${_n%.*}" && { [ -e "$_f" ] || [ -L "$_f" ]; }; then _cands="$_cands views/$_n"; fi
   done
+  for _f in "$ATLAS"/transitions/*.json; do
+    _n=${_f##*/}
+    if safe_base "${_n%.json}" && { [ -e "$_f" ] || [ -L "$_f" ]; }; then _cands="$_cands transitions/$_n"; fi
+  done
   [ -n "$_cands" ] || return 0
 
-  mkdir -- "$TMP/c" "$TMP/c/elements" "$TMP/c/views" 2>/dev/null || return 1
-  _irr=' ' _i=0 _top= _els= _vws=
+  mkdir -- "$TMP/c" "$TMP/c/elements" "$TMP/c/views" "$TMP/c/transitions" 2>/dev/null || return 1
+  _irr=' ' _i=0 _top= _els= _vws= _trs=
   for _rel in $_cands; do
     _i=$((_i + 1))
     _reg=0
@@ -181,6 +190,7 @@ read_atlas_batch() {
       case $_rel in
         elements/*) _els="$_els $_rel" ;;
         views/*) _vws="$_vws $_rel" ;;
+        transitions/*) _trs="$_trs $_rel" ;;
         *) _top="$_top $_rel" ;;
       esac
     else
@@ -189,7 +199,7 @@ read_atlas_batch() {
     fi
   done
 
-  for _g in "$_top:" "$_els:elements/" "$_vws:views/"; do
+  for _g in "$_top:" "$_els:elements/" "$_vws:views/" "$_trs:transitions/"; do
     set --
     for _rel in ${_g%%:*}; do set -- "$@" "$ATLAS/$_rel"; done
     if [ $# -gt 0 ]; then cp -- "$@" "$TMP/c/${_g#*:}" 2>/dev/null || return 1; fi
@@ -382,7 +392,7 @@ case $op in
         _d=${rel%/*}
         [ -e "$ATLAS/$_d" ] || [ -L "$ATLAS/$_d" ] || mkdir -- "$ATLAS/$_d" 2>/dev/null || exit "$E_DENIED"
         _rd=$(realpath -e -- "$ATLAS/$_d" 2>/dev/null) || exit "$E_NOTDIR"
-        # A symlinked elements/ or views/ is refused, wherever it points.
+        # A symlinked elements/, views/ or transitions/ is refused, wherever it points.
         [ "$_rd" = "$ATLAS/$_d" ] || exit "$E_OUTSIDE"
         [ -d "$_rd" ] || exit "$E_NOTDIR"
         ;;

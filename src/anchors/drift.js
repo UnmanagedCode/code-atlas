@@ -1,8 +1,11 @@
 // Statuses (docs/anchors.md → Statuses): one anchor's, then the worst over an element or a view.
 import { isLegacyHash } from '../model/schema.js';
 
-/** Worst first. An element is the worst of its anchors; a view the worst over its elements and its own anchors. */
-export const STATUS_ORDER = ['missing', 'ambiguous', 'changed', 'unreachable', 'unsupported', 'unverified', 'ok'];
+/**
+ * Worst first. An element is the worst of its anchors; a view the worst over its elements and its own anchors. `planned`
+ * occurs only inside a transition (docs/anchors.md → Planned anchors): calm, so it never reads stale or blocks a stamp.
+ */
+export const STATUS_ORDER = ['missing', 'ambiguous', 'changed', 'unreachable', 'unsupported', 'planned', 'unverified', 'ok'];
 /** A view's status: `invalid` (it has error problems) or one of STATUS_ORDER. */
 export const VIEW_STATUSES = ['invalid', ...STATUS_ORDER];
 /** The statuses that mean the description no longer matches the code. */

@@ -20,9 +20,11 @@ interface Props {
   onReload: () => void;
   onMenu: () => void;
   tier: 'map' | 'flow' | null;
+  /** Transition mode: the legend explains its marks. */
+  transition?: boolean;
 }
 
-export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onRecheck, onReload, onMenu, tier }: Props) {
+export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onRecheck, onReload, onMenu, tier, transition = false }: Props) {
   const { lead, hidden, tail } = collapseCrumbs(crumbs);
   const items: (Crumb | { hidden: Crumb[] })[] = [...lead, ...(hidden.length ? [{ hidden }] : []), ...tail];
   return (
@@ -84,7 +86,7 @@ export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onReche
             <Button variant="ghost" size="sm" className="px-2 has-[>svg]:px-2 lg:has-[>svg]:px-2.5" aria-label="Legend"><Shapes /><span className="hidden lg:inline">Legend</span></Button>
           </PopoverTrigger>
           {/* Bounded by the viewport: narrower than the screen, no taller than the room below the trigger, scrolling inside. */}
-          <PopoverContent align="end" collisionPadding={8} className="max-h-(--radix-popover-content-available-height) w-[22rem] max-w-[calc(100vw-1rem)] overflow-y-auto"><LegendContent tier={tier} /></PopoverContent>
+          <PopoverContent align="end" collisionPadding={8} className="max-h-(--radix-popover-content-available-height) w-[22rem] max-w-[calc(100vw-1rem)] overflow-y-auto"><LegendContent tier={tier} transition={transition} /></PopoverContent>
         </Popover>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

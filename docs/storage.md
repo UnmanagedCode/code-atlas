@@ -11,9 +11,11 @@ Where an atlas lives and which one a call means. Model: [schema.md](schema.md). 
   views/<id>.json       one file per view
   views/<id>.mmd        sketch source
   views/<id>.html       canvas source
+  transitions/<id>.json one file per transition: a named change set on this atlas (schema.md → Transition document)
 ```
 
-- Only names matching `ATLAS_FILE_RE` (`src/store/files.js`, mirrored by `check_rel`/`safe_base` in `src/store/ops.sh`) are read or written. Other names in the directory are skipped silently.
+- Only names matching `ATLAS_FILE_RE` (`src/store/files.js`, mirrored by `check_rel`/`safe_base` in `src/store/ops.sh`) are read or written. Other names in the directory are skipped silently. `transitions/` is flat: `transitions/<id>.json` only.
+- `fromFiles` keeps transition files apart (`transitions: Map<id, {file, doc, problems}>`): a transition file's own `PARSE_ERROR`, `TOO_LARGE` (over `TRANSITION_BYTES_MAX`) or `FILE_UNEXPECTED` never enters the atlas's problems, so a broken transition never makes the base invalid. An element or view file that does not parse keeps its text as `raw` (a transition fingerprints it).
 - One file per element and per view, so parallel worktrees adding different elements touch different files and do not conflict on merge.
 - **Canonical form** (`serialize`, `src/store/files.js`): keys in `CANONICAL_KEYS` order (unknown keys after, sorted), maps (sketch `nodes`, `anchorHashes`, `anchorBlobs`) sorted by key, arrays in their given order, 2-space indent, trailing newline. The same document always writes the same bytes.
 - **Writes** are atomic: a temp file (`.code-atlas-*`) in the same directory, then a rename. Concurrent writers: last writer wins per file.
@@ -55,6 +57,34 @@ An out-of-tree atlas has one baseline: every checkout reads and stamps the same 
 - There are no per-checkout hashes.
 - A view's arrangement does not depend on a checkout's code: a `put_view` from any checkout makes a stamped view `rearranged` in every checkout, and a stamp from any checkout clears it ([anchors.md → Arrangement](anchors.md#arrangement)).
 
+## Transitions
+
+A transition (`transitions/<id>.json`) is a named change set on its atlas: the base files stay as they are until it is applied. Tools: [protocol.md → Transitions](protocol.md#transitions).
+
+| Step | Tool | Files touched |
+|---|---|---|
+| create, retitle | `put_transition` | `transitions/<id>.json` |
+| create or replace from a plan's block | `import_transition` | `transitions/<id>.json` |
+| describe the change | `put_elements`, `put_view`, `delete` with `transition` | `transitions/<id>.json` only |
+| read the after picture | `read_atlas`, `get_view`, `check` with `transition` | none |
+| land it | `apply_transition` | the base element and view files it changes, then `transitions/<id>.json` removed |
+| drop it | `discard_transition` | `transitions/<id>.json` removed |
+
+- A transition lives in its atlas's storage, so it follows the atlas's mode: in-tree it is committed with the branch; out-of-tree every checkout sees it at once.
+- A transition read in a checkout resolves its anchors against that checkout's code, so `planned` turns `resolved` as the code is written there.
+- At most `TRANSITIONS_MAX` per atlas; each file at most `TRANSITION_BYTES_MAX` (`src/limits.js`).
+
+## Cross transitions
+
+A feature spanning projects is one project transition per project it builds in, plus one cross transition (`cross/transitions/<id>.json`) showing the landscape. The cross transition's `links: {<project>: {worktree?, transition?}}` points at them (`loadExternal`, `src/ops.js`):
+
+- **Refs:** a `<project>:<id>` ref of the after picture reads that project's atlas in `links[p].worktree`, with `links[p].transition` overlaid, so it can show an element only that project transition adds.
+- **Anchors:** a linked project's anchors (the cross atlas's own and its elements') resolve in the linked worktree. The anchors of each element a linked transition puts that the after picture shows are part of the conformance; they read `planned` until built in the worktree.
+- **Fallback:** a worktree cc does not know (merged and deleted, the normal end of a branch) reads the main checkout; the conformance's `notices` say so. A linked transition missing from the worktree it names is read without, also with a notice.
+- **Base picture:** `planned` is judged against the main checkouts, links or not.
+- **Apply ignores `links`:** it reads main checkouts only, so it is refused (`ATLAS_INVALID`, `REF_DANGLING`; or `TRANSITION_UNBUILT`) until each project transition is applied and its branch merged. Order: apply each project transition on its branch, merge, then apply the cross transition.
+- Cross elements of the form `<project>:<id>` keep being stamped from their own project's atlas.
+
 ## Cross-project atlas — `$CONDUCTOR_PLUGIN_DATA_DIR/cross/`
 
 - One per cc install, on cc's machine, read and written with `node:fs` (`src/store/fsStore.js`).
@@ -62,7 +92,7 @@ An out-of-tree atlas has one baseline: every checkout reads and stamps the same 
 - Every anchor in it names its `project`.
 - Unset or relative data dir → `STORE_UNCONFIGURED`. The directory is created on first write, private to the user (`fsStore.write`, `src/store/fsStore.js`). `mode` is `in-tree` once it exists.
 - Reads are capped like a project atlas's. The total is checked first: past `ATLAS_MAX_BYTES` the read is refused `ATLAS_TOO_LARGE` before any file is read. A file over `ATLAS_FILE_BYTES_MAX` is not read at all; the per-kind caps (`TOO_LARGE`) are applied to the files read, by `fromFiles`.
-- Writes refuse a symlinked `elements/` or `views/` and a symlink at the destination, as `ops.sh` does (`STORE_FAILED`).
+- Writes refuse a symlinked `elements/`, `views/` or `transitions/` and a symlink at the destination, as `ops.sh` does (`STORE_FAILED`).
 
 ## Target resolution — `resolveTarget` (`src/target.js`)
 

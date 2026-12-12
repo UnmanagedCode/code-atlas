@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildSearch, drillTo, normalise, normaliseLocation, parseRoute, parseTargetKey, targetKey, visit, type Route, type Step } from './route';
+import { atlasRoute, buildSearch, drillTo, normalise, normaliseLocation, parseRoute, parseTargetKey, targetKey, visit, type Route, type Step } from './route';
 
 describe('route', () => {
   it('round-trips the canonical query in canonical order', () => {
@@ -37,6 +37,26 @@ describe('route', () => {
     const s = '?project=p&view=v&render=1&snapshot=1';
     expect(buildSearch(parseRoute(s))).toBe(s);
     expect(buildSearch({ project: 'p', snapshot: true })).toBe('?project=p');
+  });
+
+  // Invariant: transition mode is URL state: transition with an atlas, side=before only with it, in the stated key order, round-tripping.
+  it('transition and side parse, build after focus and before render, keep their guards, and round-trip', () => {
+    const r: Route = { project: 'shop', view: 'map', el: 'api', focus: true, transition: 'payment-retry', side: 'before', render: true, snapshot: true };
+    const q = buildSearch(r);
+    expect(q).toBe('?project=shop&view=map&el=api&focus=1&transition=payment-retry&side=before&render=1&snapshot=1');
+    expect(parseRoute(q)).toEqual(r);
+    expect(buildSearch(parseRoute(q))).toBe(q);
+    expect(parseRoute('?project=shop&side=before'), 'side without transition is dropped').toEqual({ project: 'shop' });
+    expect(parseRoute('?transition=t'), 'transition without an atlas is dropped').toEqual({});
+    expect(parseRoute('?atlas=cross&transition=t&side=after'), 'after is the default and never kept').toEqual({ atlas: 'cross', transition: 't' });
+    expect(buildSearch({ project: 'shop', side: 'before' })).toBe('?project=shop');
+  });
+
+  // Invariant: lists of an atlas navigate within its transition mode.
+  it('atlasRoute keeps the atlas and its transition mode, nothing else', () => {
+    expect(atlasRoute({ project: 'shop', worktree: 'w', view: 'map', el: 'api', transition: 't', side: 'before' })).toEqual({ project: 'shop', worktree: 'w', transition: 't', side: 'before' });
+    expect(atlasRoute({ atlas: 'cross', view: 'v' })).toEqual({ atlas: 'cross' });
+    expect(atlasRoute({})).toEqual({});
   });
 
   it('percent-encodes values', () => {

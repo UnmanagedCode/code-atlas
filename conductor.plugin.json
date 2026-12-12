@@ -13,6 +13,13 @@
       "scaffold": {
         "file": "scaffolds/atlas.md"
       }
+    },
+    {
+      "slug": "transitions",
+      "name": "Atlas transitions (opt-in)",
+      "description": "Only when the user asks for an atlas transition on a task: the planner proposes the atlas change in its plan, it is imported for review, implementer and reviewers are briefed, and conformance is checked before landing.",
+      "file": "conventions/transitions.md",
+      "scope": "conductor"
     }
   ],
   "claudePlugin": "claude",
@@ -56,6 +63,12 @@
               "minLength": 1,
               "maxLength": 200,
               "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" names the main checkout, even from a worktree session."
+            },
+            "transition": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "A transition of this atlas: answer for its after picture (the base with the transition's entries applied) instead of the base. Elements, views and problems are then the after picture's, and the reply adds `transition`: its summary, links, entries and the problems inside it."
             }
           }
         },
@@ -66,7 +79,8 @@
             "atlas",
             "elements",
             "views",
-            "problems"
+            "problems",
+            "transitions"
           ],
           "properties": {
             "atlas": {
@@ -260,6 +274,299 @@
                   }
                 }
               }
+            },
+            "transitions": {
+              "type": "array",
+              "description": "Every transition of this atlas, by id.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "title",
+                  "description",
+                  "changes",
+                  "conflicts",
+                  "valid"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "changes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "required": [
+                      "elements",
+                      "views"
+                    ],
+                    "description": "What it changes in the base now: a put of an item the base has is `changed`, of one it lacks `added`; a delete is `removed`. Null when the file does not parse.",
+                    "properties": {
+                      "elements": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "added",
+                          "changed",
+                          "removed"
+                        ],
+                        "properties": {
+                          "added": {
+                            "type": "integer"
+                          },
+                          "changed": {
+                            "type": "integer"
+                          },
+                          "removed": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "views": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "added",
+                          "changed",
+                          "removed"
+                        ],
+                        "properties": {
+                          "added": {
+                            "type": "integer"
+                          },
+                          "changed": {
+                            "type": "integer"
+                          },
+                          "removed": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "conflicts": {
+                    "type": "integer",
+                    "description": "Entries whose base item changed after they were written."
+                  },
+                  "valid": {
+                    "type": "boolean",
+                    "description": "False when the file does not parse, or its after picture has error problems the base does not."
+                  }
+                }
+              }
+            },
+            "transition": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "With `transition`: that transition in detail.",
+              "required": [
+                "id",
+                "title",
+                "description",
+                "changes",
+                "conflicts",
+                "valid",
+                "links",
+                "entries",
+                "problems"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "changes": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "elements",
+                    "views"
+                  ],
+                  "description": "What it changes in the base now: a put of an item the base has is `changed`, of one it lacks `added`; a delete is `removed`. Null when the file does not parse.",
+                  "properties": {
+                    "elements": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "added",
+                        "changed",
+                        "removed"
+                      ],
+                      "properties": {
+                        "added": {
+                          "type": "integer"
+                        },
+                        "changed": {
+                          "type": "integer"
+                        },
+                        "removed": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "views": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "added",
+                        "changed",
+                        "removed"
+                      ],
+                      "properties": {
+                        "added": {
+                          "type": "integer"
+                        },
+                        "changed": {
+                          "type": "integer"
+                        },
+                        "removed": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                },
+                "conflicts": {
+                  "type": "integer",
+                  "description": "Entries whose base item changed after they were written."
+                },
+                "valid": {
+                  "type": "boolean",
+                  "description": "False when the file does not parse, or its after picture has error problems the base does not."
+                },
+                "links": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": true,
+                  "description": "Cross atlas: {<project>: {worktree?, transition?}}."
+                },
+                "entries": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "elements",
+                    "views"
+                  ],
+                  "properties": {
+                    "elements": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "change"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "change": {
+                            "type": "string",
+                            "enum": [
+                              "added",
+                              "removed",
+                              "changed"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "views": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "change"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "change": {
+                            "type": "string",
+                            "enum": [
+                              "added",
+                              "removed",
+                              "changed"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "severity",
+                      "code",
+                      "file",
+                      "path",
+                      "message"
+                    ],
+                    "properties": {
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "error",
+                          "warning"
+                        ]
+                      },
+                      "code": {
+                        "type": "string"
+                      },
+                      "file": {
+                        "type": "string",
+                        "description": "Atlas-relative file."
+                      },
+                      "path": {
+                        "type": "string",
+                        "description": "JSON path in the file, or a source position."
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -295,6 +602,12 @@
               "minLength": 1,
               "maxLength": 200,
               "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" names the main checkout, even from a worktree session."
+            },
+            "transition": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "A transition of this atlas: answer for its after picture (the base with the transition's entries applied) instead of the base. The reply adds `transition`: {id, change, elements, before}; `before` is the base reply of the view."
             }
           },
           "required": [
@@ -445,6 +758,7 @@
                     "changed",
                     "unreachable",
                     "unsupported",
+                    "planned",
                     "unverified",
                     "ok"
                   ]
@@ -507,6 +821,7 @@
                           "changed",
                           "unreachable",
                           "unsupported",
+                          "planned",
                           "unverified",
                           "ok"
                         ]
@@ -564,6 +879,7 @@
                           "changed",
                           "unreachable",
                           "unsupported",
+                          "planned",
                           "unverified",
                           "ok"
                         ]
@@ -681,6 +997,350 @@
                   "description": "Whether verifiedAt.commit is an ancestor of the checkout's HEAD; false after a rebase or squash orphaned it; null without a commit or git."
                 }
               }
+            },
+            "transition": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "With `transition`: what it does to this view. The top-level view, source, elements and status are the after picture (for a view it removes, the before picture).",
+              "required": [
+                "id",
+                "change",
+                "elements",
+                "before"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "change": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "added",
+                    "removed",
+                    "changed",
+                    null
+                  ],
+                  "description": "What the transition does to the view itself; null when it leaves the view as it is."
+                },
+                "elements": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "enum": [
+                      "added",
+                      "removed",
+                      "changed"
+                    ]
+                  },
+                  "description": "Element ref → what the transition does to it."
+                },
+                "before": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "description": "The base reply of the view; null when the base has no such view or the view is removed (the top level is then the base).",
+                  "required": [
+                    "view",
+                    "source",
+                    "elements",
+                    "status"
+                  ],
+                  "properties": {
+                    "view": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": true,
+                      "description": "The stored view document; null when its file does not parse (status.problems says why)."
+                    },
+                    "source": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "elements": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "status": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "status",
+                        "verifiedAt",
+                        "rearranged",
+                        "commitReachable",
+                        "elements",
+                        "anchors",
+                        "problems"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "invalid",
+                            "missing",
+                            "ambiguous",
+                            "changed",
+                            "unreachable",
+                            "unsupported",
+                            "planned",
+                            "unverified",
+                            "ok"
+                          ]
+                        },
+                        "verifiedAt": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": false,
+                          "required": [
+                            "commit",
+                            "at"
+                          ],
+                          "properties": {
+                            "commit": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "at": {
+                              "type": "string"
+                            },
+                            "dirty": {
+                              "type": "boolean",
+                              "description": "The stamp was taken while a stamped file had uncommitted changes."
+                            },
+                            "worktree": {
+                              "type": "string",
+                              "description": "The worktree that took the stamp, when a worktree stamped a shared atlas; absent for a main-checkout stamp and for an in-tree atlas."
+                            },
+                            "arrangement": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "rearranged": {
+                          "type": "boolean",
+                          "description": "Stamped, but what the view shows changed since: it reads unverified until stamped again."
+                        },
+                        "elements": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "ref",
+                              "status"
+                            ],
+                            "properties": {
+                              "ref": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "missing",
+                                  "ambiguous",
+                                  "changed",
+                                  "unreachable",
+                                  "unsupported",
+                                  "planned",
+                                  "unverified",
+                                  "ok"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "anchors": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "ref",
+                              "owner",
+                              "status",
+                              "line",
+                              "endLine",
+                              "editorLink",
+                              "reason",
+                              "change"
+                            ],
+                            "properties": {
+                              "ref": {
+                                "type": "string",
+                                "description": "The anchor in string form [@project/]path[#symbol]."
+                              },
+                              "owner": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                                "properties": {
+                                  "element": {
+                                    "type": "string"
+                                  },
+                                  "view": {
+                                    "type": "string"
+                                  },
+                                  "step": {
+                                    "type": "integer"
+                                  },
+                                  "node": {
+                                    "type": "string"
+                                  },
+                                  "edge": {
+                                    "type": "integer"
+                                  }
+                                }
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "missing",
+                                  "ambiguous",
+                                  "changed",
+                                  "unreachable",
+                                  "unsupported",
+                                  "planned",
+                                  "unverified",
+                                  "ok"
+                                ]
+                              },
+                              "line": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "endLine": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "editorLink": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
+                              },
+                              "reason": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                              },
+                              "change": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "additionalProperties": false,
+                                "required": [
+                                  "added",
+                                  "removed",
+                                  "lines",
+                                  "in",
+                                  "diff",
+                                  "truncated"
+                                ],
+                                "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff, size-capped (`truncated` when cut); null otherwise or when the stamped file is not in git.",
+                                "properties": {
+                                  "added": {
+                                    "type": "integer"
+                                  },
+                                  "removed": {
+                                    "type": "integer"
+                                  },
+                                  "lines": {
+                                    "type": "integer"
+                                  },
+                                  "in": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "diff": {
+                                    "type": "string"
+                                  },
+                                  "truncated": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "severity",
+                              "code",
+                              "file",
+                              "path",
+                              "message"
+                            ],
+                            "properties": {
+                              "severity": {
+                                "type": "string",
+                                "enum": [
+                                  "error",
+                                  "warning"
+                                ]
+                              },
+                              "code": {
+                                "type": "string"
+                              },
+                              "file": {
+                                "type": "string",
+                                "description": "Atlas-relative file."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "JSON path in the file, or a source position."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "commitReachable": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ],
+                          "description": "Whether verifiedAt.commit is an ancestor of the checkout's HEAD; false after a rebase or squash orphaned it; null without a commit or git."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -717,6 +1377,12 @@
               "minLength": 1,
               "maxLength": 200,
               "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" is refused here: it is for read_atlas, get_view and check."
+            },
+            "transition": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "A transition of this atlas: write into it instead of the base, whose files stay untouched. Create it first with put_transition."
             }
           },
           "required": [
@@ -882,6 +1548,7 @@
                       "changed",
                       "unreachable",
                       "unsupported",
+                      "planned",
                       "unverified",
                       "ok"
                     ]
@@ -953,6 +1620,10 @@
                   }
                 }
               }
+            },
+            "transition": {
+              "type": "string",
+              "description": "The transition written into, when the call named one."
             }
           }
         }
@@ -990,6 +1661,12 @@
               "minLength": 1,
               "maxLength": 200,
               "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" is refused here: it is for read_atlas, get_view and check."
+            },
+            "transition": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "A transition of this atlas: write into it instead of the base, whose files stay untouched. Create it first with put_transition."
             }
           },
           "required": [
@@ -1149,6 +1826,7 @@
                       "changed",
                       "unreachable",
                       "unsupported",
+                      "planned",
                       "unverified",
                       "ok"
                     ]
@@ -1220,6 +1898,10 @@
                   }
                 }
               }
+            },
+            "transition": {
+              "type": "string",
+              "description": "The transition written into, when the call named one."
             }
           }
         }
@@ -1263,6 +1945,12 @@
               "minLength": 1,
               "maxLength": 200,
               "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" is refused here: it is for read_atlas, get_view and check."
+            },
+            "transition": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "A transition of this atlas: write into it instead of the base, whose files stay untouched. Create it first with put_transition. Deleting an item the transition added drops that addition."
             }
           }
         },
@@ -1381,6 +2069,10 @@
                   }
                 }
               }
+            },
+            "transition": {
+              "type": "string",
+              "description": "The transition written into, when the call named one."
             }
           }
         }
@@ -1425,6 +2117,23 @@
             "verbose": {
               "type": "boolean",
               "description": "Text replies only: list every anchor of every view, not only those that need action. JSON replies always carry every anchor."
+            },
+            "transition": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "A transition of this atlas: answer for its after picture (the base with the transition's entries applied) instead of the base. The reply adds `transition`, its conformance: each anchor of its entries resolved, pending (planned: not built yet) or diverged (missing or ambiguous: built differently), and its conflicts. Not with stamp."
+            },
+            "draft": {
+              "type": "string",
+              "minLength": 1,
+              "description": "A plan (or a bare block) holding a transition block not imported yet: check it in memory as if imported, writing nothing; the reply is that of check with `transition`. A transition block is a fenced code block with info string `atlas-transition` holding JSON {id, title, description?, atlas?, links?, calls: [{tool: \"put_elements\", elements} | {tool: \"put_view\", view, source?} | {tool: \"delete\", elements?, views?}]}: the exact calls that build the transition, in order, with no atlas, project, worktree or transition inside a call (the block's `atlas` must equal this call's scope; links only for \"cross\"). Refused TRANSITION_BLOCK_INVALID (details.blocks: the ids found) when the text holds no fitting block. Not with transition or stamp."
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "With draft: the block to check when the text holds several."
             }
           }
         },
@@ -1593,6 +2302,7 @@
                       "changed",
                       "unreachable",
                       "unsupported",
+                      "planned",
                       "unverified",
                       "ok"
                     ]
@@ -1655,6 +2365,7 @@
                             "changed",
                             "unreachable",
                             "unsupported",
+                            "planned",
                             "unverified",
                             "ok"
                           ]
@@ -1712,6 +2423,7 @@
                             "changed",
                             "unreachable",
                             "unsupported",
+                            "planned",
                             "unverified",
                             "ok"
                           ]
@@ -1871,13 +2583,167 @@
                   "description": "Set when a worktree stamped a shared atlas: what the stamp did to the main checkout's baseline and how to stamp main instead. Null otherwise."
                 }
               }
+            },
+            "transition": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "With `transition`: its conformance.",
+              "required": [
+                "id",
+                "counts",
+                "anchors",
+                "conflicts",
+                "notices"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "counts": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "resolved",
+                    "pending",
+                    "diverged",
+                    "unknown"
+                  ],
+                  "properties": {
+                    "resolved": {
+                      "type": "integer"
+                    },
+                    "pending": {
+                      "type": "integer"
+                    },
+                    "diverged": {
+                      "type": "integer"
+                    },
+                    "unknown": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "anchors": {
+                  "type": "array",
+                  "description": "Each anchor of the transition's own entries, in the after picture.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "ref",
+                      "owner",
+                      "status",
+                      "verdict",
+                      "reason"
+                    ],
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "owner": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                        "properties": {
+                          "element": {
+                            "type": "string"
+                          },
+                          "view": {
+                            "type": "string"
+                          },
+                          "step": {
+                            "type": "integer"
+                          },
+                          "node": {
+                            "type": "string"
+                          },
+                          "edge": {
+                            "type": "integer"
+                          }
+                        }
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "missing",
+                          "ambiguous",
+                          "changed",
+                          "unreachable",
+                          "unsupported",
+                          "planned",
+                          "unverified",
+                          "ok"
+                        ]
+                      },
+                      "verdict": {
+                        "type": "string",
+                        "enum": [
+                          "resolved",
+                          "pending",
+                          "diverged",
+                          "unknown"
+                        ],
+                        "description": "resolved; pending (planned: the code still to build); diverged (missing or ambiguous: the code contradicts the plan); unknown (unreachable)."
+                      },
+                      "reason": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "conflicts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind",
+                      "id",
+                      "change",
+                      "reason"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "element",
+                          "view"
+                        ]
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "change": {
+                        "type": "string",
+                        "enum": [
+                          "add",
+                          "replace",
+                          "delete"
+                        ]
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "notices": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
             }
           }
         }
       },
       {
         "name": "render_view",
-        "description": "See a view as the viewer draws it, in a headless browser: the view area alone as a PNG, without the viewer's controls, in the light or dark theme. It shows what `check` cannot: overlapping or clipped labels, crossing edges, a canvas grid collapsed to one column, colours that fail in one theme. A map, flow or sketch is drawn whole, at the largest zoom up to 100% (`scale`) whose image stays readable without downscaling; when even that is below 0.75, its labels are too small to judge and the reply says to split the view into drill views, and when it is too large to draw whole even at the viewer's minimum zoom, the reply says so (`overflow`). A canvas is drawn at the chosen display size, and the reply says whether it is larger than its frame (`overflow`), since the image then shows only part of it. Returns the absolute path of the PNG: open it with Read to see the image. `state: error` means the viewer could not draw the view and the image shows its error. Refused RENDER_UNAVAILABLE when no Chromium is installed on the host (details.install names the command), a launch failed, or the viewer is not built; RENDER_FAILED (details.phase) when a render did not finish in time, or a picture kept changing size between loads.",
+        "description": "See a view as the viewer draws it, in a headless browser: the view area alone as a PNG, without the viewer's controls, in the light or dark theme. It shows what `check` cannot: overlapping or clipped labels, crossing edges, a canvas grid collapsed to one column, colours that fail in one theme. A map, flow or sketch is drawn whole, at the largest zoom up to 100% (`scale`) whose image stays readable without downscaling; when even that is below 0.75, its labels are too small to judge and the reply says to split the view into drill views, and when it is too large to draw whole even at the viewer's minimum zoom, the reply says so (`overflow`). A canvas is drawn at the chosen display size, and the reply says whether it is larger than its frame (`overflow`), since the image then shows only part of it. With `transition`, draws one side of that transition (`side`). Returns the absolute path of the PNG: open it with Read to see the image. `state: error` means the viewer could not draw the view and the image shows its error. Refused RENDER_UNAVAILABLE when no Chromium is installed on the host (details.install names the command), a launch failed, or the viewer is not built; RENDER_FAILED (details.phase) when a render did not finish in time, or a picture kept changing size between loads.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -1925,6 +2791,21 @@
               "minLength": 1,
               "maxLength": 200,
               "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" names the main checkout, even from a worktree session."
+            },
+            "transition": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "A transition of this atlas: draw the view as it is on one side of the transition (`side`) instead of the base. The image shows the transition's change marks on the after side."
+            },
+            "side": {
+              "type": "string",
+              "enum": [
+                "before",
+                "after"
+              ],
+              "default": "after",
+              "description": "With transition: `after` (default) draws the transition's after picture with its changes marked; `before` draws the base. Refused VIEW_UNKNOWN when the view does not exist on that side (a view the transition adds has no before, one it removes no after)."
             }
           },
           "required": [
@@ -2119,6 +3000,813 @@
                 "null"
               ],
               "description": "The zoom the viewer drew the picture at (at most 1, and never below the viewer's minimum zoom: a picture too large for that has overflow true); below 0.75 its labels are too small to judge. null for a canvas or a view drawn without a picture."
+            }
+          }
+        }
+      },
+      {
+        "name": "put_transition",
+        "description": "Create a transition, or replace its title and description (its entries are kept, and so are its links unless `links` is given). A transition is a named change set on an atlas: elements and views to add, replace or delete, kept beside the atlas until the code is built. Write into it with put_elements, put_view and delete passing `transition`; read its after picture with read_atlas, get_view, check and render_view passing `transition`; fold it into the atlas with apply_transition once the code is built.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "The transition id (lowercase kebab)."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "What the change is, in a few words."
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 4000,
+              "description": "Why, and what it changes."
+            },
+            "links": {
+              "type": "object",
+              "description": "Cross atlas only: {<project>: {worktree?, transition?}}: per project the feature builds in, the worktree it is built in and that project's transition, so its anchors resolve there and `<project>:<id>` refs can name elements that transition adds. Omitted: the transition keeps its links; `links: {}` removes them."
+            },
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" is refused here: it is for read_atlas, get_view and check."
+            }
+          },
+          "required": [
+            "id",
+            "title"
+          ]
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "transition",
+            "created"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode",
+                "ignored",
+                "shared",
+                "link"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "out-of-tree",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
+                }
+              }
+            },
+            "transition": {
+              "type": "string"
+            },
+            "created": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      {
+        "name": "import_transition",
+        "description": "Store the transition a plan's block describes: its calls replayed in memory, in order, with the same checks the tools make, then validated whole (refused ATLAS_INVALID for error problems it adds to the atlas) and written as one transition file. An existing transition with the block's id is replaced. A transition block is a fenced code block with info string `atlas-transition` holding JSON {id, title, description?, atlas?, links?, calls: [{tool: \"put_elements\", elements} | {tool: \"put_view\", view, source?} | {tool: \"delete\", elements?, views?}]}: the exact calls that build the transition, in order, with no atlas, project, worktree or transition inside a call (the block's `atlas` must equal this call's scope; links only for \"cross\"). Refused TRANSITION_BLOCK_INVALID (details.blocks: the ids found) when the text holds no fitting block; a call's own refusal names its index. Validate a block first, writing nothing, with check and `draft`.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The plan, or the bare block."
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "The block to import when the text holds several."
+            },
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" is refused here: it is for read_atlas, get_view and check."
+            }
+          },
+          "required": [
+            "text"
+          ]
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "transition",
+            "created",
+            "changes",
+            "anchors"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode",
+                "ignored",
+                "shared",
+                "link"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "out-of-tree",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
+                }
+              }
+            },
+            "transition": {
+              "type": "string"
+            },
+            "created": {
+              "type": "boolean",
+              "description": "False when it replaced a transition with that id."
+            },
+            "changes": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "elements",
+                "views"
+              ],
+              "description": "What it changes in the atlas: elements and views added, changed and removed.",
+              "properties": {
+                "elements": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "added",
+                    "changed",
+                    "removed"
+                  ],
+                  "properties": {
+                    "added": {
+                      "type": "integer"
+                    },
+                    "changed": {
+                      "type": "integer"
+                    },
+                    "removed": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "views": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "added",
+                    "changed",
+                    "removed"
+                  ],
+                  "properties": {
+                    "added": {
+                      "type": "integer"
+                    },
+                    "changed": {
+                      "type": "integer"
+                    },
+                    "removed": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            },
+            "anchors": {
+              "type": "array",
+              "description": "Every anchor of the transition's entries, resolved in its after picture (planned: not built yet).",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "ref",
+                  "owner",
+                  "status",
+                  "line",
+                  "endLine",
+                  "editorLink",
+                  "reason",
+                  "change"
+                ],
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "description": "The anchor in string form [@project/]path[#symbol]."
+                  },
+                  "owner": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Where the anchor is written: an element, or a view (with its flow step index, sketch node id or sketch edge index).",
+                    "properties": {
+                      "element": {
+                        "type": "string"
+                      },
+                      "view": {
+                        "type": "string"
+                      },
+                      "step": {
+                        "type": "integer"
+                      },
+                      "node": {
+                        "type": "string"
+                      },
+                      "edge": {
+                        "type": "integer"
+                      }
+                    }
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "missing",
+                      "ambiguous",
+                      "changed",
+                      "unreachable",
+                      "unsupported",
+                      "planned",
+                      "unverified",
+                      "ok"
+                    ]
+                  },
+                  "line": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "endLine": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "editorLink": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "cc #open/file/ link to the anchored lines (project, worktree, root-relative path); cc opens it in the user's file handler."
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Why the anchor did not resolve; for `changed`, the size of the change (`+a −b of N lines, in <symbol>`) or why it is unknown."
+                  },
+                  "change": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "required": [
+                      "added",
+                      "removed",
+                      "lines",
+                      "in",
+                      "diff",
+                      "truncated"
+                    ],
+                    "description": "For `changed`: lines added and removed in the symbol since the stamp (comments and blank lines excluded), its current line count, the innermost symbols touched, and a unified diff, size-capped (`truncated` when cut); null otherwise or when the stamped file is not in git.",
+                    "properties": {
+                      "added": {
+                        "type": "integer"
+                      },
+                      "removed": {
+                        "type": "integer"
+                      },
+                      "lines": {
+                        "type": "integer"
+                      },
+                      "in": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "diff": {
+                        "type": "string"
+                      },
+                      "truncated": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "apply_transition",
+        "description": "Fold a built transition into the atlas: write each element and view it puts (stored stamps carried over; a tier change removes the old source), delete what it deletes, then remove the transition. Refused ATLAS_INVALID while it is invalid or its after picture adds error problems, TRANSITION_CONFLICT (details.conflicts) while a base item changed under an entry, TRANSITION_UNBUILT (details.anchors) while an anchor of it is pending, diverged or unknown (check with `transition` lists them). Cross atlas: resolves against main checkouts, links ignored, so apply after the linked branches merge. Then check, render and stamp the views it touched.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "transition": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "The transition to apply."
+            },
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" is refused here: it is for read_atlas, get_view and check."
+            }
+          },
+          "required": [
+            "transition"
+          ]
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "transition",
+            "applied"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode",
+                "ignored",
+                "shared",
+                "link"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "out-of-tree",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
+                }
+              }
+            },
+            "transition": {
+              "type": "string"
+            },
+            "applied": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "elements",
+                "views"
+              ],
+              "description": "What was written: elements and views added, changed and removed.",
+              "properties": {
+                "elements": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "added",
+                    "changed",
+                    "removed"
+                  ],
+                  "properties": {
+                    "added": {
+                      "type": "integer"
+                    },
+                    "changed": {
+                      "type": "integer"
+                    },
+                    "removed": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "views": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "added",
+                    "changed",
+                    "removed"
+                  ],
+                  "properties": {
+                    "added": {
+                      "type": "integer"
+                    },
+                    "changed": {
+                      "type": "integer"
+                    },
+                    "removed": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "name": "discard_transition",
+        "description": "Remove a transition without applying it: the atlas does not change.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "transition": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "maxLength": 64,
+              "description": "The transition to discard."
+            },
+            "atlas": {
+              "type": "string",
+              "enum": [
+                "project",
+                "cross"
+              ],
+              "description": "Which atlas: `project` (default), the .atlas/ of a project checkout, or `cross`, the one cross-project atlas."
+            },
+            "project": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$",
+              "maxLength": 100,
+              "description": "The project whose atlas to use. Defaults to the calling session's project; required from a conductor. Not for atlas=cross."
+            },
+            "worktree": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A worktree of the project. Defaults to the calling session's own worktree when it is in that project, else the main checkout. \"@main\" is refused here: it is for read_atlas, get_view and check."
+            }
+          },
+          "required": [
+            "transition"
+          ]
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "atlas",
+            "discarded"
+          ],
+          "properties": {
+            "atlas": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scope",
+                "project",
+                "worktree",
+                "root",
+                "mode",
+                "ignored",
+                "shared",
+                "link"
+              ],
+              "description": "The atlas the call used.",
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "project",
+                    "cross"
+                  ]
+                },
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worktree": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "root": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Absolute path of the checkout (project atlas) or of the cross atlas directory."
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-tree",
+                    "out-of-tree",
+                    "absent"
+                  ],
+                  "description": "in-tree: .atlas is a directory committed with the code; out-of-tree: the project keeps one untracked .atlas in its main checkout (git ignores it there) and its worktrees link to it; absent: no atlas here yet."
+                },
+                "ignored": {
+                  "type": "boolean",
+                  "description": "git ignores .atlas in the checkout (always false for the cross atlas, a worktree's .atlas link, or without git)."
+                },
+                "shared": {
+                  "type": "boolean",
+                  "description": "Writes reach other checkouts at once, never through your diff: the cross atlas, or mode out-of-tree."
+                },
+                "link": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "main",
+                    "command"
+                  ],
+                  "properties": {
+                    "main": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "description": "Set only in a worktree of an out-of-tree project that lacks its .atlas link (mode absent, ignored true), else null: main is the main checkout's path (null when git cannot name it), command the shell command that links .atlas here (null while the main checkout has no .atlas directory). Run the project's post-worktree-create.sh first; use command if that does not link .atlas."
+                }
+              }
+            },
+            "discarded": {
+              "type": "string"
             }
           }
         }

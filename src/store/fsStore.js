@@ -21,7 +21,7 @@ export function fsStore(dataDir) {
       if (!fs.existsSync(dir)) return { root: dir, mode: 'absent', ignored: false, main: null, files: [] };
       const real = fs.realpathSync(dir);
       const rels = ['atlas.json'];
-      for (const sub of ['elements', 'views']) {
+      for (const sub of ['elements', 'views', 'transitions']) {
         let names = [];
         try { names = fs.readdirSync(path.join(dir, sub)); } catch { /* absent */ }
         for (const n of names.sort()) rels.push(`${sub}/${n}`);
@@ -49,7 +49,7 @@ export function fsStore(dataDir) {
       const dir = root();
       const dest = path.join(dir, rel);
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      // As ops.sh: a symlinked elements/ or views/, or a symlink at the destination, is refused wherever it points.
+      // As ops.sh: a symlinked elements/, views/ or transitions/, or a symlink at the destination, is refused wherever it points.
       const sub = path.dirname(dest);
       if (sub !== dir) {
         if (fs.lstatSync(sub, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Refusal('STORE_FAILED', `${path.dirname(rel)}/ in the cross-project atlas is a symlink`);
@@ -69,7 +69,7 @@ export function fsStore(dataDir) {
       const dir = root();
       for (const rel of rels) {
         check(rel);
-        // As write: never follow a symlinked elements/ or views/ out of the atlas. A symlinked file is removed itself.
+        // As write: never follow a symlinked layout directory out of the atlas. A symlinked file is removed itself.
         const sub = path.dirname(path.join(dir, rel));
         if (sub !== dir && fs.lstatSync(sub, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Refusal('STORE_FAILED', `${path.dirname(rel)}/ in the cross-project atlas is a symlink`);
         fs.rmSync(path.join(dir, rel), { force: true });

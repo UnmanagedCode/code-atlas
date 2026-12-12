@@ -2,7 +2,7 @@
 
 export type Scope = 'project' | 'cross';
 export type Mode = 'in-tree' | 'out-of-tree' | 'absent';
-export type Status = 'missing' | 'ambiguous' | 'changed' | 'unreachable' | 'unsupported' | 'unverified' | 'ok';
+export type Status = 'missing' | 'ambiguous' | 'changed' | 'unreachable' | 'unsupported' | 'planned' | 'unverified' | 'ok';
 export type ViewStatusName = 'invalid' | Status;
 
 export interface AtlasInfo { scope: Scope; project: string | null; worktree: string | null; root: string; mode: Mode; ignored?: boolean; /** Writes reach every checkout of the project at once (docs/storage.md). */ shared?: boolean }
@@ -31,9 +31,27 @@ export interface AnchorChange { added: number; removed: number; lines: number; i
 export interface AnchorStatus { ref: string; owner: AnchorOwner; status: Status; line: number | null; endLine: number | null; editorLink: string | null; reason: string | null; change: AnchorChange | null }
 export interface ViewStatus { id: string; status: ViewStatusName; verifiedAt: VerifiedAt | null; rearranged: boolean; commitReachable: boolean | null; elements: { ref: string; status: Status }[]; anchors: AnchorStatus[]; problems: Problem[] }
 
-export interface AtlasReply { atlas: AtlasInfo; elements: ElementDoc[]; views: ViewSummary[]; problems: Problem[] }
-export interface ViewReply { atlas: AtlasInfo; view: ViewDoc | null; source: string | null; elements: ElementDoc[]; status: ViewStatus }
-export interface CheckReply { atlas: AtlasInfo; valid: boolean; problems: Problem[]; views: ViewStatus[]; stamped: null }
+/** What a transition does to an item (`CHANGE_KINDS`). */
+export type Change = 'added' | 'removed' | 'changed';
+export interface ChangeCounts { added: number; changed: number; removed: number }
+export interface Counts { elements: ChangeCounts; views: ChangeCounts }
+/** A transition of an atlas (docs/protocol.md → Shapes). */
+export interface TransitionSummary { id: string; title: string | null; description: string | null; changes: Counts | null; conflicts: number; valid: boolean }
+export interface TransitionDetail extends TransitionSummary { links: Record<string, { worktree?: string; transition?: string }> | null; entries: { elements: { id: string; change: Change }[]; views: { id: string; change: Change }[] }; problems: Problem[] }
+export type Verdict = 'resolved' | 'pending' | 'diverged' | 'unknown';
+export interface Conformance {
+  id: string;
+  counts: Record<Verdict, number>;
+  anchors: { ref: string; owner: AnchorOwner; status: Status; verdict: Verdict; reason: string | null }[];
+  conflicts: { kind: 'element' | 'view'; id: string; change: 'add' | 'replace' | 'delete'; reason: string }[];
+  notices: string[];
+}
+/** `get_view`'s `transition`: the view's change, its elements' changes, and the base reply (`before`). */
+export interface ViewTransition { id: string; change: Change | null; elements: Record<string, Change>; before: { view: ViewDoc | null; source: string | null; elements: ElementDoc[]; status: ViewStatus } | null }
+
+export interface AtlasReply { atlas: AtlasInfo; elements: ElementDoc[]; views: ViewSummary[]; problems: Problem[]; transitions: TransitionSummary[]; transition?: TransitionDetail }
+export interface ViewReply { atlas: AtlasInfo; view: ViewDoc | null; source: string | null; elements: ElementDoc[]; status: ViewStatus; transition?: ViewTransition }
+export interface CheckReply { atlas: AtlasInfo; valid: boolean; problems: Problem[]; views: ViewStatus[]; stamped: null; transition?: Conformance }
 export interface ProjectRow { name: string; system: string; unreachable: string | null; worktrees: string[] }
 export interface AtlasesReply { projects: ProjectRow[]; cross: { available: boolean } }
 

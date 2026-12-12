@@ -1,7 +1,8 @@
 // An element box in the shared `.atlas-node` look: map nodes, flow participants, the legend. Canvases get the same
 // classes from the toolkit.
 import type { ElementInfo } from '@/lib/context';
-import type { ElementDoc } from '@/lib/types';
+import type { Change, ElementDoc } from '@/lib/types';
+import { CHANGE_INFO } from '@/theme/change';
 import { cn, str } from '@/lib/utils';
 import { kindLabel } from '@/theme/kinds';
 import { isStale, STATUS_INFO } from '@/theme/status';
@@ -16,12 +17,14 @@ interface Props {
   drillTitle?: string | null;
   onActivate?: (ref: string) => void;
   className?: string;
+  /** What a transition does to this element here (transition mode, after side): marked, with a text tag. */
+  change?: Change | null;
 }
 
 /** Whether a node shows a status badge: stale, a missing element, or an unreachable one. Calm statuses stay unbadged on diagrams. */
 const badged = (s: string | undefined) => !!s && (isStale(s) || s === 'unreachable');
 
-export function NodeBox({ ref_, info, doc, size, fixed, selected, drillTitle, onActivate, className }: Props) {
+export function NodeBox({ ref_, info, doc, size, fixed, selected, drillTitle, onActivate, className, change }: Props) {
   const ghost = !doc;
   const status = info?.status;
   const meta = ghost ? (status === 'unreachable' ? 'project unreachable' : 'missing element') : [kindLabel(doc.kind), str(doc.technology)].filter(Boolean).join(' · ');
@@ -38,13 +41,15 @@ export function NodeBox({ ref_, info, doc, size, fixed, selected, drillTitle, on
       data-ghost={ghost ? '' : undefined}
       data-drill={info?.drill ? '' : undefined}
       data-selected={selected ? '' : undefined}
+      data-change={change ?? undefined}
       role={activate ? 'link' : undefined}
       tabIndex={activate ? 0 : undefined}
-      aria-label={activate ? `${name}${status && badged(status) ? ` (${status})` : ''}${hint ? `: ${hint.toLowerCase()}` : ''}` : undefined}
+      aria-label={activate ? `${name}${change ? `, ${CHANGE_INFO[change].tag}` : ''}${status && badged(status) ? ` (${status})` : ''}${hint ? `: ${hint.toLowerCase()}` : ''}` : undefined}
       title={hint}
       onClick={activate}
       onKeyDown={activate ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } } : undefined}
     >
+      {change && <span className="atlas-change-tag" data-change={change} aria-hidden>{CHANGE_INFO[change].tag}</span>}
       <span className="atlas-node-name">{name}</span>
       {size !== 'sm' && <span className="atlas-node-meta">{meta}</span>}
       {badged(status) && <span className="atlas-badge" data-status={status}>{STATUS_INFO[status!].label}</span>}

@@ -22,8 +22,11 @@ export const VIEW_BYTES_MAX = 512 * 1024;
 export const SKETCH_SOURCE_BYTES_MAX = 256 * 1024;
 export const CANVAS_SOURCE_BYTES_MAX = 1024 * 1024;
 export const META_BYTES_MAX = 4 * 1024;
+export const TRANSITION_BYTES_MAX = 8 * 1024 * 1024; // a transition file (`transitions/<id>.json`): the size of an MCP request body
 // The largest of the above: what ops.sh read-atlas is told to frame in full.
-export const ATLAS_FILE_BYTES_MAX = Math.max(ELEMENT_BYTES_MAX, VIEW_BYTES_MAX, SKETCH_SOURCE_BYTES_MAX, CANVAS_SOURCE_BYTES_MAX, META_BYTES_MAX);
+export const ATLAS_FILE_BYTES_MAX = Math.max(ELEMENT_BYTES_MAX, VIEW_BYTES_MAX, SKETCH_SOURCE_BYTES_MAX, CANVAS_SOURCE_BYTES_MAX, META_BYTES_MAX, TRANSITION_BYTES_MAX);
+// Transitions per atlas (docs/schema.md → Transition document).
+export const TRANSITIONS_MAX = 50;
 // A whole read-atlas reply; past it the read is refused ATLAS_TOO_LARGE.
 export const ATLAS_MAX_BYTES = 64 * 1024 * 1024;
 

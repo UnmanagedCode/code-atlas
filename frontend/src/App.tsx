@@ -1,10 +1,11 @@
-import { CloudOff, FolderGit2, Loader2, OctagonAlert, PlugZap } from 'lucide-react';
+import { CloudOff, FileQuestion, FolderGit2, Loader2, OctagonAlert, PlugZap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { AtlasTabs, type TabName } from '@/components/AtlasTabs';
 import { AtlasTree } from '@/components/AtlasTree';
 import { EmptyState } from '@/components/EmptyState';
 import { Header, type Crumb } from '@/components/Header';
+import { TransitionBar } from '@/components/TransitionBar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -12,7 +13,7 @@ import type { Nav } from '@/lib/activate';
 import { viewContext } from '@/lib/context';
 import { atlasName, staleCount, tierKey } from '@/lib/derive';
 import { installHost } from '@/lib/host';
-import { buildSearch, navigate, parseRoute, parseTargetKey, routeOf, targetKey, targetOf, useRoute } from '@/lib/route';
+import { buildSearch, navigate, parseRoute, parseTargetKey, routeOf, targetKey, targetOf, useRoute, type Route } from '@/lib/route';
 import { crumbsFor } from '@/lib/trail';
 import type { Target } from '@/lib/types';
 import { AtlasOverview } from '@/pages/AtlasOverview';
@@ -20,7 +21,7 @@ import { ElementPage } from '@/pages/ElementPage';
 import { Landing, NO_ATLAS_HINT } from '@/pages/Landing';
 import { ViewPage } from '@/pages/ViewPage';
 import { AppContext, useApp as useAppCtx, type AppCtx } from '@/state/appContext';
-import { store as defaultStore, useStore, viewKey, type AtlasStore } from '@/state/atlasStore';
+import { dataKey, store as defaultStore, useStore, viewKey, type AtlasStore } from '@/state/atlasStore';
 
 const nav: Nav = { route: () => parseRoute(location.search), go: navigate };
 
@@ -30,23 +31,26 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
   const onArrive = useCallback(() => {
     const r = parseRoute(location.search);
     const t = targetOf(r);
-    if (t) void store.recheck(t, r.view);
+    if (t) void store.recheck(t, r.view, r.transition);
   }, [store]);
   const route = useRoute(onArrive);
   const target = targetOf(route);
   const tk = target ? targetKey(target) : null;
+  const transition = route.transition;
+  // The data shown: the atlas's, or its transition's after picture.
+  const dk = target ? dataKey(target, transition) : null;
   const [tab, setTab] = useState<TabName>('views');
   const [drawer, setDrawer] = useState(false);
   const [rechecking, setRechecking] = useState(false);
 
   useEffect(() => { if (!route.snapshot) void store.loadAtlases(); }, [store]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (target) store.select(target, { check: !route.snapshot }); }, [tk]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (target && route.view) store.ensureView(target, route.view); }, [tk, route.view]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (target) store.select(target, { check: !route.snapshot, transition }); }, [dk]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (target && route.view) store.ensureView(target, route.view, transition); }, [dk, route.view]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => installHost({
     current: () => {
       const r = parseRoute(location.search);
       const t = targetOf(r);
-      const reply = t && r.view ? store.getState().views[viewKey(t, r.view)]?.data : undefined;
+      const reply = t && r.view ? store.getState().views[viewKey(t, r.view, r.transition)]?.data : undefined;
       return reply && r.view ? { viewId: r.view, ctx: viewContext(reply) } : null;
     },
     nav,
@@ -65,21 +69,27 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
     if (target?.scope === 'project' && target.worktree && !state.expanded[target.project] && state.atlases.data) store.setExpanded(target.project, true);
   }, [tk, state.atlases.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const read = tk ? state.reads[tk] : undefined;
-  const check = tk ? state.checks[tk]?.data : undefined;
+  const read = dk ? state.reads[dk] : undefined;
+  const check = dk ? state.checks[dk]?.data : undefined;
+  const baseRead = tk ? state.reads[tk]?.data : undefined;
   const viewSummary = route.view ? read?.data?.views.find((v) => v.id === route.view) : undefined;
 
   const recheck = async () => {
     if (!target) return;
     setRechecking(true);
-    try { await store.recheck(target, route.view); } finally { setRechecking(false); }
+    try { await store.recheck(target, route.view, transition); } finally { setRechecking(false); }
   };
 
+  // A crumb within this atlas keeps its transition mode.
+  const keepMode = (to: Route): Route => (transition && tk && targetOf(to) && targetKey(targetOf(to)!) === tk ? { ...to, transition, ...(route.side ? { side: route.side } : {}) } : to);
   const crumbs: Crumb[] = crumbsFor(route, {
     atlas: atlasName,
-    view: (t, v) => state.views[viewKey(t, v)]?.data?.view?.title ?? state.reads[targetKey(t)]?.data?.views.find((x) => x.id === v)?.title ?? v,
+    view: (t, v) => {
+      const k = targetKey(t) === tk ? dk! : targetKey(t);
+      return state.views[`${k}#${v}`]?.data?.view?.title ?? state.reads[k]?.data?.views.find((x) => x.id === v)?.title ?? state.reads[targetKey(t)]?.data?.views.find((x) => x.id === v)?.title ?? v;
+    },
     element: (ref) => read?.data?.elements.find((e) => e.id === ref)?.name ?? ref,
-  }).map((c) => ({ label: c.label, lead: c.lead, onClick: c.to && (() => nav.go(c.to!)) }));
+  }).map((c) => ({ label: c.label, lead: c.lead, onClick: c.to && (() => nav.go(keepMode(c.to!))) }));
   const tier = viewSummary ? tierKey(viewSummary) : null;
 
   const search = buildSearch(route);
@@ -104,7 +114,7 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
       </div>
       <div className="flex min-h-0 flex-1 flex-col border-t border-sidebar-border">
         {target && read?.data && read.data.atlas.mode !== 'absent' ? (
-          <AtlasTabs target={target} read={read.data} check={check} tab={tab} onTab={setTab} />
+          <AtlasTabs target={target} read={read.data} base={baseRead} check={check} tab={tab} onTab={setTab} />
         ) : (
           <p className="px-4 py-4 text-sm text-muted-foreground">{target ? '' : 'Pick an atlas to see its views, elements, problems and drift.'}</p>
         )}
@@ -130,6 +140,7 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
           drawerOpen={drawer}
           onDrawerOpenChange={setDrawer}
           header={
+            <>
             <Header
               crumbs={crumbs}
               stale={staleCount(check)}
@@ -140,7 +151,10 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
               onReload={() => void store.reload()}
               onMenu={() => setDrawer(true)}
               tier={tier === 'map' || tier === 'flow' ? tier : null}
+              transition={!!transition}
             />
+            {transition && target && <TransitionBar id={transition} detail={read?.data?.transition} conformance={check?.transition} />}
+            </>
           }
           sidebar={sidebar}
         >
@@ -174,7 +188,7 @@ function Main({ target }: { target: Target | null }) {
     if (!state.atlases.data) return <Loading>Loading atlases…</Loading>;
     return <Landing atlases={state.atlases.data} />;
   }
-  const tk = targetKey(target);
+  const tk = dataKey(target, route.transition);
   if (target.scope === 'project') {
     const row = state.atlases.data?.projects.find((p) => p.name === target.project);
     if (row?.unreachable) return <Unreachable name={target.project} reason={row.unreachable} />;
@@ -183,8 +197,9 @@ function Main({ target }: { target: Target | null }) {
   if (!read?.data) {
     if (read?.status === 'error') {
       const e = read.error!;
-      if (e.code === 'SYSTEM_UNREACHABLE' || e.code === 'TIMEOUT') return <Unreachable name={atlasName(target)} reason={e.message} onRetry={() => void store.recheck(target, route.view)} />;
-      return <EmptyState icon={OctagonAlert} tone="destructive" title="This atlas could not be read" action={<Button variant="outline" onClick={() => void store.recheck(target, route.view)}>Retry</Button>}>{e.message}</EmptyState>;
+      if (e.code === 'SYSTEM_UNREACHABLE' || e.code === 'TIMEOUT') return <Unreachable name={atlasName(target)} reason={e.message} onRetry={() => void store.recheck(target, route.view, route.transition)} />;
+      if (e.code === 'TRANSITION_UNKNOWN') return <EmptyState icon={FileQuestion} title={`No transition “${route.transition}”`} action={<Button variant="outline" onClick={() => navigate({ ...routeOf(target), ...(route.view ? { view: route.view } : {}) })}>Show the atlas</Button>}>It may have been applied or discarded.</EmptyState>;
+      return <EmptyState icon={OctagonAlert} tone="destructive" title="This atlas could not be read" action={<Button variant="outline" onClick={() => void store.recheck(target, route.view, route.transition)}>Retry</Button>}>{e.message}</EmptyState>;
     }
     return <Loading>Reading the atlas…</Loading>;
   }

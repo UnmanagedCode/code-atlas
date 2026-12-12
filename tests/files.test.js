@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ATLAS_FILE_RE, fromFiles, serialize } from '../src/store/files.js';
+import { ATLAS_FILE_BYTES_MAX, TRANSITION_BYTES_MAX } from '../src/limits.js';
+import { ATLAS_FILE_RE, capFor, fromFiles, serialize } from '../src/store/files.js';
 
 // Canonical serialisation: the same document always writes the same bytes, whatever order its keys arrived in.
 
@@ -72,4 +73,37 @@ test('a sketch edge is written in sketchEdge order with its anchor canonical, wh
   // A map's edges keep their own shape.
   const map = { id: 'm', title: 'M', tier: 'schema', type: 'map', nodes: ['a', 'b'], edges: [{ technology: 't', to: 'b', from: 'a', label: 'l' }] };
   assert.deepEqual(Object.keys(JSON.parse(serialize.view(map)).edges[0]), ['from', 'to', 'label', 'technology']);
+});
+
+test('only flat, id-named transition JSON files are atlas files', () => {
+  // Invariant: a transition file is `transitions/<id>.json` and nothing deeper, upper-case or of another extension.
+  for (const ok of ['transitions/a-b.json', 'transitions/x1.json']) assert.match(ok, ATLAS_FILE_RE);
+  for (const bad of ['transitions/x/y.json', 'transitions/A.json', 'transitions/x.mmd', 'transitions/.x.json', 'transition/x.json']) assert.doesNotMatch(bad, ATLAS_FILE_RE);
+});
+
+test('a transition file’s own problems stay out of the atlas’s problems', () => {
+  // Invariant: a broken transition never makes the base atlas invalid: its TOO_LARGE or PARSE_ERROR lives on the transition.
+  const m = fromFiles([
+    { rel: 'transitions/big.json', size: TRANSITION_BYTES_MAX + 1, tooLarge: true },
+    { rel: 'transitions/bad.json', text: '{nope' },
+    { rel: 'transitions/ok.json', text: '{"id":"ok","title":"T"}' },
+    { rel: 'transitions/esc.json', escaped: true },
+  ]);
+  assert.deepEqual(m.problems, []);
+  assert.deepEqual([...m.transitions.keys()], ['big', 'bad', 'ok', 'esc']);
+  assert.equal(m.transitions.get('big').doc, null);
+  assert.equal(m.transitions.get('big').problems[0].code, 'TOO_LARGE');
+  assert.equal(m.transitions.get('bad').problems[0].code, 'PARSE_ERROR');
+  assert.equal(m.transitions.get('esc').problems[0].code, 'FILE_UNEXPECTED');
+  assert.deepEqual(m.transitions.get('ok'), { file: 'transitions/ok.json', doc: { id: 'ok', title: 'T' }, problems: [] });
+  assert.equal(capFor('transitions/ok.json'), TRANSITION_BYTES_MAX);
+  assert.ok(ATLAS_FILE_BYTES_MAX >= TRANSITION_BYTES_MAX, 'read-atlas frames a transition up to its cap in full');
+});
+
+test('an element or view file that does not parse keeps its raw text', () => {
+  // Invariant: an unparsable item still has bytes to fingerprint (a transition's base of it).
+  const m = fromFiles([{ rel: 'elements/a.json', text: '{x' }, { rel: 'views/v.json', text: '[1]' }]);
+  assert.equal(m.elements.get('a').raw, '{x');
+  assert.equal(m.views.get('v').raw, '[1]');
+  assert.ok(!('raw' in fromFiles([{ rel: 'elements/b.json', text: '{}' }]).elements.get('b')), 'a parsed document carries no raw text');
 });

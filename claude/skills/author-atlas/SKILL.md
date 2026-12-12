@@ -8,7 +8,7 @@ description: Use when creating, updating, checking or stamping a code atlas's el
 ## Start from what is there
 
 - Read and write the atlas only through the `code-atlas__*` tools, never by editing the files under `.atlas/`.
-- Call `code-atlas__read_atlas` first. Extend what it holds: reuse the element that already describes a component, and update an existing view before adding one beside it.
+- Call `code-atlas__read_atlas` first. An atlas that does not exist yet (its mode reads `absent`) is no obstacle: your first write creates it. When it holds elements and views, extend them: reuse the element that already describes a component, and update an existing view before adding one beside it.
 - Write elements with `code-atlas__put_elements` and views with `code-atlas__put_view`; remove either with `code-atlas__delete`.
 - When a reply's `atlas.shared` is true, your writes land at once in the shared copy and never in your diff: name the elements and views you changed in your hand-off.
 - If the remedy in an `atlas.link` hint or a `LINK_MISSING` refusal does not link your worktree, say so in your hand-off.

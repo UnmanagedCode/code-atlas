@@ -148,6 +148,50 @@ Project names cannot contain `:`, so `<project>:<id>` parses unambiguously (`par
 - Created by the first write. A non-empty atlas without it is `META_MISSING` (warning).
 - Any `atlas` value other than `FORMAT_VERSION` is `FORMAT_UNSUPPORTED`: nothing else is judged, and every write is refused `ATLAS_INVALID`. A future format change hooks a startup migration here; the code assumes the current format only.
 
+## Transition document — `transitions/<id>.json`
+
+A **transition** is a named change set on an atlas: elements and views to add, replace or delete, kept beside the base atlas until the code is built. Overlaying it on the current base gives the **after picture**. Model: `src/model/transition.js`; tools and lifecycle: [protocol.md → Transitions](protocol.md#transitions), [storage.md → Transitions](storage.md#transitions).
+
+Keys, in canonical order (`CANONICAL_KEYS.transition`); maps are written sorted by key (`serialize.transition`). Problems are reported on `transitions/<id>.json` (`validateTransition`).
+
+| Key | Type | Rule |
+|---|---|---|
+| `id` | string | required; `ID_RE`; equals the file name (`ID_MISMATCH`). Transitions are their own namespace |
+| `title` | string | required, non-empty, ≤ `TITLE_MAX` |
+| `description` | string | ≤ `DESCRIPTION_MAX` |
+| `links` | `{<project>: {worktree?, transition?}}` | **cross atlas only**; in a project atlas `KEY_UNKNOWN`. `<project>` is `PROJECT_RE`; `worktree` a non-empty string, not `@main`; `transition` a transition id (`CANONICAL_KEYS.transitionLink`) |
+| `elements` | `{<id>: Entry}` | at most `ELEMENTS_MAX` entries (`COUNT_EXCEEDED`) |
+| `views` | `{<id>: ViewEntry}` | at most `VIEWS_MAX` entries |
+
+**Entries** (`CANONICAL_KEYS.transitionEntry`):
+
+- `Entry` is `{base, put: Element}` or `{base, delete: true}`; `ViewEntry` adds `source` (string) beside `put`, for a sketch or canvas. `source` on an element entry is `KEY_UNKNOWN`; on a schema view's entry, or beside `delete`, `FIELD_INVALID`.
+- `base` is the fingerprint of the base item when the entry was written (`ITEM_HASH_RE`), or `null` when the base had no such item. Missing: `FIELD_REQUIRED`.
+- Exactly one of `put` or `delete` (`FIELD_INVALID`); `delete` is `true`, and a delete with `base: null` is `FIELD_INVALID`.
+- `put` documents are stored **unstamped**; the base item's stamps carry over when the transition is evaluated and when it is applied (`carryElementStamps`, `carryViewStamps`).
+- **Fingerprint** (`itemHash`): `v1:` + 16 hex of sha256 over the canonical text of the unstamped document, `\0`, and the view's source; an unparsable file is fingerprinted by its raw text. A re-stamp never changes it.
+
+**Validation of the after picture** (`composeAfter`): the base files with each entry's files replaced (put) or removed (delete), read through `fromFiles`, then `validateAtlas` and the sketch checks. Problems in a written file are remapped to `file: "transitions/<id>.json"` and `path: "$.elements.<id>.put…"`, `"$.views.<id>.put…"` or `"$.views.<id>.source[ <position>]"` (a source line, a canvas attribute). The per-kind caps (`TOO_LARGE`) apply to the written files, so apply never writes a file over its cap. A `put.id` that differs from its entry key is that remapped `ID_MISMATCH`.
+
+- `TRANSITION_BYTES_MAX` caps the file; `TRANSITIONS_MAX` caps the transitions per atlas (creating one more is refused `ATLAS_INVALID` with a `COUNT_EXCEEDED` problem).
+- `atlas.json` and `FORMAT_VERSION` are unchanged: an atlas without `transitions/` simply has none.
+- Base replies never carry a transition's problems: a broken transition never makes the base invalid.
+
+## View diff
+
+What a transition does to a schema view, as the viewer draws it (`src/model/viewDiff.js`, pure, shared with the viewer through `@shared`). A change is one of `CHANGE_KINDS` or null (unchanged). `elementChanges` is `get_view`'s `transition.elements`, so element changes are computed once, by the backend.
+
+- **`diffMap(before, after, elementChanges)`** → `{doc, nodes: {ref: change}, edges: change[]}`.
+  - `doc` is after's document plus what only before has: the removed nodes after after's (each in its before group when after has a group with that id), the removed edges after after's. `edges` follows `doc.edges`.
+  - A node is `added` or `removed` by membership; one on both sides is `changed` when `elementChanges` says so.
+  - Edge identity is `from|to|label`: a new label is a new edge. Same identity with another `technology` is `changed`. Edges sharing an identity pair with a before edge of the same `technology` first, then with the ones left, in order.
+- **`diffFlow(before, after, elementChanges)`** → `{doc, steps: change[], afterIndex: (number|null)[], participants: {ref: change}}`.
+  - Steps merge by a longest common subsequence on `from|to|label`. A matched step whose `kind`, `note` or anchor (`project`, `path`, `symbol`; stamps ignored) differs is `changed`. A removed step stays at its before place, ahead of the added steps of the same gap.
+  - `afterIndex` maps each merged step to its after index (null for a removed one): what step-anchor lookups use.
+  - Participants are after's, each removed one at its before place.
+  - `doc.fragments` are after's, their `first`, `last` and `else[].at` remapped onto the merged steps, so a fragment encloses the removed steps inside its range.
+- Either side may be null: a view the transition adds or removes reads all `added` or all `removed`.
+
 ## Problems
 
 `{severity: "error"|"warning", code, file, path, message}`. `file` is atlas-relative; `path` is a JSON path in it (`$.nodes[2]`), a source position (`line 3`) or a canvas attribute (`data-atlas-el[0]`). Codes and severities are owned by `PROBLEM_CODES` (`src/model/validate.js`).
@@ -162,13 +206,13 @@ Project names cannot contain `:`, so `<project>:<id>` parses unambiguously (`par
 | `FORMAT_UNSUPPORTED` | error | `atlas.json` names another format version |
 | `META_MISSING` | warning | the atlas has files but no `atlas.json` |
 | `FILE_UNEXPECTED` | warning | a link inside the atlas leading out of it, or a view source with no view JSON; ignored |
-| `TOO_LARGE` | error | a file over its byte cap (`ELEMENT_BYTES_MAX`, `VIEW_BYTES_MAX`, `SKETCH_SOURCE_BYTES_MAX`, `CANVAS_SOURCE_BYTES_MAX`, `META_BYTES_MAX`); not parsed |
-| `COUNT_EXCEEDED` | error | more than `ELEMENTS_MAX` elements, `VIEWS_MAX` views, or `VIEW_ITEMS_MAX` entries in a view list |
+| `TOO_LARGE` | error | a file over its byte cap (`ELEMENT_BYTES_MAX`, `VIEW_BYTES_MAX`, `SKETCH_SOURCE_BYTES_MAX`, `CANVAS_SOURCE_BYTES_MAX`, `META_BYTES_MAX`, `TRANSITION_BYTES_MAX`); not parsed |
+| `COUNT_EXCEEDED` | error | more than `ELEMENTS_MAX` elements, `VIEWS_MAX` views, or `VIEW_ITEMS_MAX` entries in a view list; a transition with more entries than those caps; more than `TRANSITIONS_MAX` transitions |
 | `ID_INVALID` | error | an id, ref or Mermaid node id that is not well formed |
-| `ID_MISMATCH` | error | a document's `id` differs from its file name |
-| `KEY_UNKNOWN` | error | a key the object (or this tier) does not have |
+| `ID_MISMATCH` | error | a document's `id` differs from its file name, or a transition entry's `put.id` from its key |
+| `KEY_UNKNOWN` | error | a key the object (or this tier) does not have; `links` in a project atlas's transition |
 | `FIELD_REQUIRED` | error | a required key is missing |
-| `FIELD_INVALID` | error | wrong type, enum value or length |
+| `FIELD_INVALID` | error | wrong type, enum value or length; a transition entry with both or neither of `put` and `delete`, or a delete with `base: null` |
 | `KIND_UNKNOWN` | error | an element `kind` outside `KINDS` |
 | `ANCHOR_PATH_INVALID` | error | an anchor path breaks the path rules |
 | `ANCHOR_SYMBOL_INVALID` | error | an anchor symbol is not a dotted qualified name |
@@ -194,3 +238,4 @@ Project names cannot contain `:`, so `<project>:<id>` parses unambiguously (`par
 | review lens (what changed since a view was verified), per anchor: built ([anchors.md → What changed](anchors.md#what-changed)); per view, across elements: not built | `verifiedAt`, the anchors' `blob` |
 | observed edges (from traces or static analysis) | a provenance key on edge objects |
 | LikeC4 export | element and view ids, `kind`, `drill` (LikeC4's `navigateTo`) |
+| transitions that span branches without a link (a transition on one branch naming another branch's transition) | a transition's `links` |

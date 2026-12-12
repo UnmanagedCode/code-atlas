@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AtlasReply, AtlasesReply, Target } from '@/lib/types';
-import { AtlasStore, viewKey } from './atlasStore';
+import { AtlasStore, dataKey, viewKey } from './atlasStore';
 
 const main: Target = { scope: 'project', project: 'shop', worktree: null };
 const wt: Target = { scope: 'project', project: 'shop', worktree: 'feature-x' };
@@ -18,6 +18,7 @@ const reply = (project: string, worktree: string | null, shared: boolean, views 
   elements: [],
   views: Array.from({ length: views }, (_, i) => ({ id: `v${i}`, title: `V${i}`, tier: 'schema', type: 'map' })),
   problems: [],
+  transitions: [],
 });
 
 /** A fetch answering the REST routes; `hold` names URL fragments whose answers wait until `release()`. */
@@ -58,6 +59,39 @@ function fakeApi(opts: { shared: boolean; hold?: string[] }) {
 describe('AtlasStore', () => {
   beforeEach(() => vi.useRealTimers());
   afterEach(() => vi.unstubAllGlobals());
+
+  // Invariant: Reload atlases drops every cache and loads again what the page shows: the shown read (a transition's
+  // after picture included, which no probe fetches), its check and its view, so the page never waits on a dropped load.
+  it("reload re-fetches the shown transition's read, check and view, not only the probes", async () => {
+    const api = fakeApi({ shared: false });
+    vi.stubGlobal('fetch', api.fetchFn);
+    const store = new AtlasStore();
+    await store.loadAtlases();
+    store.select(main, { transition: 'retry' });
+    store.ensureView(main, 'v0', 'retry');
+    const ready = () => {
+      const s = store.getState();
+      return [s.reads[dataKey(main, 'retry')]?.status, s.checks[dataKey(main, 'retry')]?.status, s.views[viewKey(main, 'v0', 'retry')]?.status];
+    };
+    await vi.waitFor(() => expect(ready()).toEqual(['ready', 'ready', 'ready']));
+    const before = api.calls.length;
+    await store.reload();
+    await vi.waitFor(() => expect(ready()).toEqual(['ready', 'ready', 'ready']));
+    const again = api.calls.slice(before);
+    expect(again.filter((c) => c.includes('transition=retry')).map((c) => c.split('?')[0]).sort()).toEqual(['api/atlas', 'api/check', 'api/view']);
+  });
+
+  // Invariant: a reload in a snapshot (no check requested) does not start a check.
+  it('reload keeps a snapshot without a check', async () => {
+    const api = fakeApi({ shared: false });
+    vi.stubGlobal('fetch', api.fetchFn);
+    const store = new AtlasStore();
+    store.select(main, { check: false });
+    await vi.waitFor(() => expect(store.getState().reads[dataKey(main)]?.status).toBe('ready'));
+    await store.reload();
+    await vi.waitFor(() => expect(store.getState().reads[dataKey(main)]?.status).toBe('ready'));
+    expect(api.calls.some((c) => c.startsWith('api/check?'))).toBe(false);
+  });
 
   it("background probes wait until the shown atlas's read and view settle", async () => {
     const api = fakeApi({ shared: false, hold: ['api/atlas?project=shop', 'api/view?'] });
@@ -164,6 +198,43 @@ describe('AtlasStore', () => {
       await vi.waitFor(() => expect(api.calls.filter((c) => c === wtView('v1')).length).toBe(2));
       await vi.waitFor(() => expect(store.getState().views[viewKey(wt, 'v1')]?.status).toBe('ready'));
     });
+  });
+
+  // Invariant: a transition's after picture is cached apart from the base: its own read, check and views, requested with `transition`.
+  it('transition caches are keyed apart from the base, and requested with transition', async () => {
+    const api = fakeApi({ shared: false });
+    vi.stubGlobal('fetch', api.fetchFn);
+    const store = new AtlasStore();
+    store.select(main);
+    store.ensureView(main, 'v0');
+    await vi.waitFor(() => expect(store.getState().views[viewKey(main, 'v0')]?.status).toBe('ready'));
+    store.select(main, { transition: 'retry' });
+    store.ensureView(main, 'v0', 'retry');
+    expect(dataKey(main, 'retry')).toBe('p:shop~retry');
+    await vi.waitFor(() => expect(store.getState().views[viewKey(main, 'v0', 'retry')]?.status).toBe('ready'));
+    await vi.waitFor(() => expect(store.getState().checks['p:shop~retry']?.status).toBe('ready'));
+    expect(store.getState().reads['p:shop~retry']?.status).toBe('ready');
+    expect(store.getState().reads['p:shop']?.status).toBe('ready');
+    expect(api.calls).toEqual(expect.arrayContaining(['api/atlas?project=shop&transition=retry', 'api/check?project=shop&transition=retry', 'api/view?project=shop&view=v0&transition=retry']));
+    expect(api.calls.filter((c) => c === 'api/view?project=shop&view=v0')).toHaveLength(1);
+  });
+
+  // Invariant: a shared sibling's refresh drops every transition-keyed entry of that sibling, so no stale after picture survives.
+  it('rechecking a shared atlas drops the transition entries of its siblings', async () => {
+    const api = fakeApi({ shared: true });
+    vi.stubGlobal('fetch', api.fetchFn);
+    const store = new AtlasStore();
+    store.setExpanded('shop', true);
+    await store.loadAtlases();
+    await vi.waitFor(() => expect(store.getState().reads['p:shop/feature-x']?.data).toBeDefined());
+    store.select(wt, { transition: 'retry' });
+    store.ensureView(wt, 'v0', 'retry');
+    await vi.waitFor(() => expect(store.getState().views[viewKey(wt, 'v0', 'retry')]?.status).toBe('ready'));
+    await vi.waitFor(() => expect(store.getState().checks['p:shop/feature-x~retry']?.status).toBe('ready'));
+    store.select(main);
+    await store.recheck(main);
+    const keys = (rec: Record<string, unknown>) => Object.keys(rec).filter((k) => k.startsWith('p:shop/feature-x~'));
+    expect([keys(store.getState().reads), keys(store.getState().checks), keys(store.getState().views)]).toEqual([[], [], []]);
   });
 
   it('a failed background re-read never removes a read the page already has', async () => {

@@ -1,6 +1,17 @@
 import type { ViewContext } from '@/lib/context';
-import type { ElementDoc, ViewReply } from '@/lib/types';
+import type { Change, Edge, ElementDoc, ViewReply } from '@/lib/types';
 import type { RenderState } from './renderState';
+
+/**
+ * What a transition changes in the view drawn (its after side, `viewDiff`): a change per element ref (map nodes, flow
+ * participants), per edge, and per step of the merged flow, with each merged step's index in the after flow.
+ */
+export interface ViewMarks {
+  elements: Record<string, Change | null>;
+  edge?: (e: Edge) => Change | null;
+  steps?: (Change | null)[];
+  afterIndex?: (number | null)[];
+}
 
 /** What every renderer gets: the view, its context, the element documents, the selection, and the click rule. */
 export interface RendererProps {
@@ -20,4 +31,6 @@ export interface RendererProps {
   onRenderState: (state: RenderState) => void;
   /** Viewer chrome (zoom controls, notices) is drawn over the picture; false in a headless render (`render=1`). */
   chrome: boolean;
+  /** Transition mode, after side of a map or flow: what the transition changes (`reply.view` is then the diff's union document). */
+  marks?: ViewMarks;
 }

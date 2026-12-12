@@ -4,7 +4,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { KindGlyph, StatusBadge, StatusDot } from '@/components/StatusBadge';
 import { TierIcon } from '@/components/TierIcon';
 import { atlasName, driftedViews, elementStatusIn, groupViews, problemCounts, statusById, TIER_LABEL, tierKey } from '@/lib/derive';
-import { routeOf } from '@/lib/route';
+import { atlasRoute } from '@/lib/route';
 import type { AtlasReply, CheckReply, Target } from '@/lib/types';
 import { cn, plural, shortDate } from '@/lib/utils';
 import { useApp } from '@/state/appContext';
@@ -35,7 +35,7 @@ export function AtlasHeading({ target, read }: { target: Target; read: AtlasRepl
 }
 
 export function AtlasOverview({ target, read, check }: { target: Target; read: AtlasReply; check: CheckReply | undefined }) {
-  const { nav } = useApp();
+  const { route, nav } = useApp();
   const status = statusById(check);
   const problems = problemCounts(check?.problems ?? read.problems);
   const drifted = driftedViews(check);
@@ -70,7 +70,7 @@ export function AtlasOverview({ target, read, check }: { target: Target; read: A
               <ul className="grid gap-2 border-t p-4 sm:grid-cols-2">
                 {read.elements.map((e) => (
                   <li key={e.id}>
-                    <button type="button" onClick={() => nav.go({ ...routeOf(target), el: e.id })} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent">
+                    <button type="button" onClick={() => nav.go({ ...atlasRoute(route), el: e.id })} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent">
                       <KindGlyph kind={e.kind} /><span className="truncate">{e.name}</span>
                       <span className="flex-1" /><StatusDot status={check ? elementStatusIn(check, e.id) ?? 'ok' : null} />
                     </button>
@@ -87,7 +87,7 @@ export function AtlasOverview({ target, read, check }: { target: Target; read: A
                 {views.map((v) => {
                   const s = status.get(v.id);
                   return (
-                    <button key={v.id} type="button" onClick={() => nav.go({ ...routeOf(target), view: v.id })} className={cn('group flex flex-col rounded-xl border bg-card p-4 text-left shadow-xs transition hover:border-primary/40 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none', s && isStale(s.status) && 'border-warning/40')}>
+                    <button key={v.id} type="button" onClick={() => nav.go({ ...atlasRoute(route), view: v.id })} className={cn('group flex flex-col rounded-xl border bg-card p-4 text-left shadow-xs transition hover:border-primary/40 hover:shadow-md focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none', s && isStale(s.status) && 'border-warning/40')}>
                       <div className="flex items-start gap-2.5">
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground group-hover:text-primary"><TierIcon tier={tierKey(v)} className="size-4" /></span>
                         <div className="min-w-0 flex-1">
