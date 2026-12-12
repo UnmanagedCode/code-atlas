@@ -103,7 +103,7 @@ test('no text reply carries an editor link', () => {
 });
 
 test('every text reply names mode and shared by those names; ignored only when true', () => {
-  const read = (a) => views.readAtlas({ atlas: a, elements: [], views: [], problems: [] });
+  const read = (a) => views.readAtlas({ atlas: a, elements: [], views: [], problems: [], transitions: [] });
   const header = (a) => lines(read(a))[0];
   assert.match(header(atlas({ mode: 'out-of-tree', shared: true })), /app atlas \(mode: out-of-tree, shared: true\)/);
   assert.match(header(atlas({ mode: 'out-of-tree', ignored: true, shared: true })), /mode: out-of-tree, shared: true, ignored: true/);
@@ -114,7 +114,7 @@ test('every text reply names mode and shared by those names; ignored only when t
 
 test('read_atlas text names the manifest’s scaffold file when a project atlas is absent, and not when its link is missing, it exists, or it is the cross atlas', () => {
   const scaffold = manifest.conventions.find((c) => c.slug === 'atlas').scaffold.file;
-  const read = (a) => views.readAtlas({ atlas: a, elements: [], views: [], problems: [] });
+  const read = (a) => views.readAtlas({ atlas: a, elements: [], views: [], problems: [], transitions: [] });
   assert.ok(read(atlas({ mode: 'absent' })).includes(scaffold));
   assert.ok(read(atlas({ mode: 'absent', ignored: true })).includes(scaffold), 'a main checkout of an out-of-tree project not yet set up');
   assert.ok(!read(atlas({ mode: 'absent', ignored: true, worktree: 'wt', link: { main: null, command: null } })).includes(scaffold), 'a missing link is not a missing atlas');
@@ -152,7 +152,7 @@ test('check prints the stamp notice on the line after the stamped line, and no n
 
 test('read_atlas and check print the link hint after the header, with the remedy that fits what is known', () => {
   const wt = (link) => atlas({ worktree: 'wt', mode: 'absent', ignored: true, link });
-  const read = (a) => lines(views.readAtlas({ atlas: a, elements: [], views: [], problems: [] }));
+  const read = (a) => lines(views.readAtlas({ atlas: a, elements: [], views: [], problems: [], transitions: [] }));
   const chk = (a) => lines(views.check(check([], { atlas: a }), {}));
   const withCommand = { main: '/w/app', command: "cd '/w/app-wt' && ln -s '/w/app/.atlas' .atlas" };
   for (const out of [read(wt(withCommand)), chk(wt(withCommand))]) {
@@ -178,4 +178,44 @@ test('compact check counts a planned anchor but does not list it', () => {
   const text = views.check(check([view('map', 'planned', [planned])]), {});
   assert.match(text, /anchors \(1\): planned 1/);
   assert.ok(!text.includes('src/new.js#New'), text);
+});
+
+const counts = (e, v) => ({ elements: { added: e[0], changed: e[1], removed: e[2] }, views: { added: v[0], changed: v[1], removed: v[2] } });
+
+// Invariant: read_atlas text lists one line per transition with its change counts, conflicts and validity.
+test('read_atlas text lists each transition with its counts, conflicts and invalid mark', () => {
+  const text = views.readAtlas({ atlas: atlas(), elements: [], views: [], problems: [], transitions: [
+    { id: 'retry', title: 'Retry', description: null, changes: counts([1, 0, 2], [0, 1, 0]), conflicts: 0, valid: true },
+    { id: 'bad', title: 'Bad', description: null, changes: counts([0, 0, 0], [0, 0, 0]), conflicts: 2, valid: false },
+    { id: 'broken', title: null, description: null, changes: null, conflicts: 0, valid: false },
+  ] });
+  assert.ok(lines(text).includes('transitions (3):'), text);
+  assert.ok(lines(text).some((l) => l.includes('retry — Retry (elements +1 ~0 −2, views +0 ~1 −0)')), text);
+  assert.ok(lines(text).some((l) => l.includes('bad — Bad') && l.includes('conflicts 2') && l.includes('invalid')), text);
+  assert.ok(lines(text).some((l) => l.includes('broken') && l.includes('does not parse')), text);
+  assert.ok(!views.readAtlas({ atlas: atlas(), elements: [], views: [], problems: [], transitions: [] }).includes('transitions'), 'no line without transitions');
+});
+
+// Invariant: a reply about a transition names it in the header; check adds the conformance section with what blocks apply.
+test('the header names the transition, and check text carries the conformance section', () => {
+  const c = {
+    id: 'retry', counts: { resolved: 1, pending: 1, diverged: 1, unknown: 0 },
+    anchors: [
+      { ref: 'src/a.js#A', owner: { element: 'a' }, status: 'ok', verdict: 'resolved', reason: null },
+      { ref: 'src/r.js#R.run', owner: { element: 'r' }, status: 'planned', verdict: 'pending', reason: 'no such file' },
+      { ref: 'src/d.js#D', owner: { view: 'f', step: 1 }, status: 'missing', verdict: 'diverged', reason: 'no definition named D; did you mean E?' },
+    ],
+    conflicts: [{ kind: 'view', id: 'main', change: 'replace', reason: 'the base view changed' }],
+    notices: ['shop: worktree gone, read the main checkout'],
+  };
+  const text = views.check(check([], { transition: c }), {});
+  assert.match(lines(text)[0], /, transition retry: valid$/);
+  assert.ok(lines(text).includes('conformance: resolved 1, pending 1, diverged 1'), text);
+  assert.ok(lines(text).some((l) => /pending/.test(l) && l.includes('src/r.js#R.run') && l.includes('element r') && l.includes('no such file')));
+  assert.ok(lines(text).some((l) => /diverged/.test(l) && l.includes('src/d.js#D') && l.includes('did you mean E?')));
+  assert.ok(!text.includes('src/a.js#A'), 'a resolved anchor is counted, not listed');
+  assert.ok(lines(text).some((l) => l.includes('conflict') && l.includes('view main') && l.includes('replace')));
+  assert.ok(lines(text).includes('notice: shop: worktree gone, read the main checkout'));
+  assert.match(views.putElements({ atlas: atlas(), created: ['r'], updated: [], anchors: [], transition: 'retry' }), /^app atlas .*, transition retry: created r/);
+  assert.match(views.applyTransition({ atlas: atlas(), transition: 'retry', applied: counts([1, 0, 0], [0, 1, 0]) }), /transition retry: applied \(elements \+1 ~0 −0, views \+0 ~1 −0\)/);
 });

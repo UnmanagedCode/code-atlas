@@ -89,9 +89,17 @@ const defaultParser = createSketchParser();
 export const parseSketch = (source, opts) => defaultParser.parse(source, opts);
 
 /** One SKETCH_PARSE_ERROR problem per sketch view whose stored source Mermaid cannot parse. */
-export async function sketchProblems(model) {
+export async function sketchProblems(model, memo = null) {
   const sketches = [...model.views.values()].filter((v) => v.doc?.tier === 'sketch' && typeof v.source === 'string');
-  const results = await Promise.all(sketches.map((v) => parseSketch(v.source, { edges: mapsEdges(v.doc) })));
+  // `memo` (a Map a caller keeps for one call) parses each distinct source once across several models of one atlas.
+  const parse = (v) => {
+    const edges = mapsEdges(v.doc);
+    if (!memo) return parseSketch(v.source, { edges });
+    const key = `${edges ? 1 : 0}\u0000${v.source}`;
+    if (!memo.has(key)) memo.set(key, parseSketch(v.source, { edges }));
+    return memo.get(key);
+  };
+  const results = await Promise.all(sketches.map(parse));
   // Path `$`, not a line: Mermaid's reported line numbers are unreliable, and a problem's identity needs a stable path.
   return sketches.flatMap((v, i) => (results[i].ok
     ? sketchEdgeProblems(v.file, v.doc, v.source, results[i])

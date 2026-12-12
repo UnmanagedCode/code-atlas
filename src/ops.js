@@ -19,6 +19,7 @@ import { capFor, elementFile, fromFiles, serialize, sourceFile, viewFile } from 
 import { fsStore } from './store/fsStore.js';
 import { linkInfo, linkRemedy } from './linkRemedy.js';
 import { MAIN_CHECKOUT, resolveTarget } from './target.js';
+import { createTransitionOps } from './transitionOps.js';
 
 /** The size line of a change: `+a −b of N lines, in x, y, z (+n more)`. */
 function sizeLine({ added, removed, lines, in: where }) {
@@ -68,6 +69,108 @@ function refuseMainSelector(args) {
 /** What a stamp from worktree `w` of a shared atlas did to every other checkout's baseline. */
 const stampNotice = (w) => `This atlas is shared: the stamp made worktree ${w}'s code the baseline every checkout compares against, the main checkout included. Until ${w} merges, the main checkout reads these views as changed wherever its code differs. If ${w} will not merge, stamp the main checkout instead: code-atlas__check with worktree: "${MAIN_CHECKOUT}", stamp: true and the same views. Name the stamped views in your hand-off.`;
 
+/** The checkout an anchor reads: 'self' (the target checkout), or a project name (its main checkout); undefined for none. */
+export function sourceOf(info, anchor, extProject = undefined) {
+  if (extProject) return anchor.project ?? extProject;
+  if (info.scope === 'cross') return anchor.project;
+  return anchor.project === undefined || anchor.project === info.project ? 'self' : anchor.project;
+}
+
+/** The identity of an anchor location: the checkout it reads, its path and its symbol. */
+export const locKey = (source, anchor) => `${source}\u0000${anchorKey({ path: anchor.path, symbol: anchor.symbol })}`;
+
+/**
+ * Every anchor location key of an atlas `model` (its elements' and views' anchors) and of the cross atlas's `external`
+ * elements (ref → document): the base picture a transition's `planned` is judged against.
+ */
+export function anchorKeysOf(model, info, external = undefined) {
+  const keys = new Set();
+  const add = (a, ext) => {
+    if (!isObj(a) || typeof a.path !== 'string') return;
+    const source = sourceOf(info, a, ext);
+    if (source) keys.add(locKey(source, a));
+  };
+  for (const { doc } of model.elements.values()) if (Array.isArray(doc?.anchors)) doc.anchors.forEach((a) => add(a));
+  for (const v of model.views.values()) if (v.doc) for (const va of viewAnchors(v.doc, v.source)) if (va.anchor) add(va.anchor);
+  for (const [ref, doc] of external ?? []) {
+    const p = parseRef(ref, 'cross');
+    if (!p.error && Array.isArray(doc?.anchors)) doc.anchors.forEach((a) => add(a, p.project));
+  }
+  return keys;
+}
+
+/** The elements and view summaries of atlas `model`, as `read_atlas` lists them. */
+export function pictureOf(model) {
+  const elements = [...model.elements.keys()].sort().map((id) => model.elements.get(id).doc).filter(Boolean);
+  const views = [...model.views.keys()].sort().map((id) => {
+    const d = model.views.get(id).doc;
+    return {
+      id, title: typeof d?.title === 'string' ? d.title : null, tier: typeof d?.tier === 'string' ? d.tier : null,
+      ...(typeof d?.type === 'string' ? { type: d.type } : {}),
+      ...(cleanVerifiedAt(d?.verifiedAt) ? { verifiedAt: cleanVerifiedAt(d.verifiedAt) } : {}),
+    };
+  });
+  return { elements, views };
+}
+
+/** The references outside the call that still point at the `elements` and `views` it deletes, in atlas `model`. */
+export function referencesTo(model, elements, views) {
+  const references = [];
+  const gone = new Set(elements);
+  for (const [vid, v] of model.views) {
+    if (views.includes(vid) || !v.doc) continue;
+    const seen = new Set();
+    for (const r of viewRefs(v.doc, v.source)) {
+      if (gone.has(r.ref) && !seen.has(r.ref)) {
+        seen.add(r.ref);
+        references.push({ from: `view:${vid}`, file: v.file, ref: r.ref });
+      }
+    }
+  }
+  for (const [eid, e] of model.elements) {
+    if (gone.has(eid) || !e.doc || !views.includes(e.doc.drill)) continue;
+    references.push({ from: `element:${eid}`, file: e.file, ref: e.doc.drill });
+  }
+  return references;
+}
+
+/** put_elements' `elements` argument checked: non-empty, objects, ids well formed and distinct. */
+export function checkElementsInput(input) {
+  if (!Array.isArray(input) || input.length === 0) throw invalid('elements must be a non-empty array of element objects');
+  if (input.length > ELEMENTS_MAX) throw invalid(`at most ${ELEMENTS_MAX} elements per call`);
+  const ids = new Set();
+  input.forEach((e, i) => {
+    if (!isObj(e)) throw invalid(`elements[${i}] must be an object`);
+    if (!isId(e.id)) throw invalid(`elements[${i}].id must be a lowercase kebab id`);
+    if (ids.has(e.id)) throw invalid(`element '${e.id}' appears twice`);
+    ids.add(e.id);
+  });
+}
+
+/**
+ * put_view's `view` and `source` checked, and a sketch's source parsed: the parse (`{ok, …}`) for a sketch, else null.
+ * Refuses SKETCH_PARSE_ERROR for a sketch Mermaid cannot parse.
+ */
+export async function checkViewInput(view, source) {
+  if (!isObj(view)) throw invalid('view must be a view object');
+  if (!isId(view.id)) throw invalid('view.id must be a lowercase kebab id');
+  const ext = SOURCE_EXT[view.tier];
+  if (ext && typeof source !== 'string') throw invalid(`a ${view.tier} view needs its source (${view.tier === 'sketch' ? 'Mermaid' : 'HTML'}) in source`);
+  if (!ext && source !== undefined) throw invalid(TIERS.includes(view.tier) ? 'a schema view takes no source' : 'source is only for sketch and canvas views');
+  if (view.tier !== 'sketch') return null;
+  const r = await parseSketch(source, { edges: mapsEdges(view) });
+  if (!r.ok) throw new Refusal('SKETCH_PARSE_ERROR', `sketch '${view.id}': Mermaid cannot parse the source: ${r.message}`);
+  return r;
+}
+
+/** The delete tool's id lists, checked: at least one id. */
+export function deleteLists(args) {
+  const elements = idList(args.elements, 'elements');
+  const views = idList(args.views, 'views');
+  if (!elements.length && !views.length) throw invalid('name at least one element or view to delete');
+  return { elements, views };
+}
+
 export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   /** The store of another project's main checkout (cross refs, anchors naming a project). */
   const mainStore = (project) => execStore(ccUrl, { project, worktree: null });
@@ -83,7 +186,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     // A worktree of an out-of-tree project that lacks its link: where the link goes (docs/storage.md → Modes).
     const link = target.scope === 'project' && target.worktree !== null && mode === 'absent' && ignored ? linkInfo(root, main) : null;
     const info = { scope: target.scope, project: target.project, worktree: target.worktree, root, mode, ignored, shared: isShared(target.scope, mode), link };
-    return { target, store, model, info };
+    return { target, store, model, info, files };
   }
 
   /**
@@ -175,44 +278,46 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
    */
   function anchorResolver(ctx) {
     const { info, store } = ctx;
-    const scope = info.scope;
     const locs = new Map();
     const uses = []; // {ref, owner, key, hash, blob, holder: the anchor object, view?, elementRef?}
     let resolved = null;
     const changes = new Map(); // use → {change} | {why}
+    // A checkout's store and its place in cc: `ctx.checkouts` (a cross transition's linked worktrees) overrides a project's main checkout.
+    const storeOf = (source) => (source === 'self' ? store : ctx.checkouts?.get(source)?.store ?? mainStore(source));
 
-    const sourceOf = (anchor, extProject) => {
-      if (extProject) return anchor.project ?? extProject;
-      if (scope === 'cross') return anchor.project;
-      return anchor.project === undefined || anchor.project === info.project ? 'self' : anchor.project;
-    };
     const addUse = (anchor, owner, hash, blob, extra, extProject = undefined) => {
       if (!isObj(anchor) || anchorPathProblem(anchor.path) || (anchor.symbol !== undefined && !isSymbol(anchor.symbol))) return;
-      const source = sourceOf(anchor, extProject);
+      const source = sourceOf(info, anchor, extProject);
       if (!source) return;
       const shown = { project: extProject ? (anchor.project ?? extProject) : anchor.project, path: anchor.path, symbol: anchor.symbol };
-      const key = `${source}\u0000${anchorKey({ path: anchor.path, symbol: anchor.symbol })}`;
+      const key = locKey(source, anchor);
       locs.set(key, { source, path: anchor.path, symbol: anchor.symbol, legacy: isLegacyHash(hash) || locs.get(key)?.legacy === true });
       uses.push({ ref: formatAnchor(shown), owner, key, hash, blob, ...extra });
     };
+    /** Resolves every registered location; `preset` (locations resolved earlier) is taken as is, only what it lacks is read, and no change is described. */
     const resolve = async (preset = null) => {
-      resolved = preset ?? await resolveLocations(locs, (source, paths) => (source === 'self' ? store.readSources(paths) : mainStore(source).readSources(paths)));
+      const read = (want) => resolveLocations(want, (source, paths) => storeOf(source).readSources(paths));
+      if (preset) {
+        const rest = new Map([...locs].filter(([k]) => !preset.has(k)));
+        resolved = rest.size ? new Map([...preset, ...await read(rest)]) : preset;
+      } else resolved = await read(locs);
       changes.clear();
       if (!preset) {
         const items = [];
         uses.forEach((u, i) => {
           if (anchorStatus(resolved.get(u.key), u.hash) === 'changed') items.push({ key: i, ...locs.get(u.key), blob: u.blob, now: resolved.get(u.key) });
         });
-        const described = await describeChanges(items, (source, ids) => (source === 'self' ? store.readBlobs(ids) : mainStore(source).readBlobs(ids)));
+        const described = await describeChanges(items, (source, ids) => storeOf(source).readBlobs(ids));
         for (const [i, d] of described) changes.set(uses[i], d);
       }
       return resolved;
     };
-    const checkoutOf = (source) => (source === 'self' ? { project: info.project, worktree: info.worktree } : { project: source, worktree: null });
+    const checkoutOf = (source) => (source === 'self' ? { project: info.project, worktree: info.worktree } : { project: source, worktree: ctx.checkouts?.get(source)?.worktree ?? null });
     const anchorStatusOf = (u) => {
       const loc = resolved.get(u.key);
       const l = locs.get(u.key);
-      const status = anchorStatus(loc, u.hash);
+      // In a transition's after picture, an anchor that names nothing yet and that no base anchor names is planned (docs/anchors.md → Planned anchors).
+      const status = loc.state === 'missing' && loc.absent && ctx.baseKeys && !ctx.baseKeys.has(u.key) ? 'planned' : anchorStatus(loc, u.hash);
       const ok = loc.state === 'resolved';
       const described = changes.get(u);
       return {
@@ -302,7 +407,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
 
   /** Every problem of the atlas: the schema's, plus each sketch source Mermaid cannot parse. */
   async function atlasProblems(model, opts) {
-    return [...validateAtlas(model, opts), ...await sketchProblems(model)];
+    return [...validateAtlas(model, opts), ...await sketchProblems(model, opts.memo)];
   }
 
   /** The atlas context of a call: its target, store, model, and (cross atlas) the external elements `viewIds` show. */
@@ -319,30 +424,31 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
 
   // ── tools ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-  /** The `read_atlas` reply for an opened atlas. */
-  async function atlasReplyOf({ model, info }) {
-    const problems = await atlasProblems(model, { scope: info.scope });
-    const elements = [...model.elements.keys()].sort().map((id) => model.elements.get(id).doc).filter(Boolean);
-    const views = [...model.views.keys()].sort().map((id) => {
-      const d = model.views.get(id).doc;
-      return {
-        id, title: typeof d?.title === 'string' ? d.title : null, tier: typeof d?.tier === 'string' ? d.tier : null,
-        ...(typeof d?.type === 'string' ? { type: d.type } : {}),
-        ...(cleanVerifiedAt(d?.verifiedAt) ? { verifiedAt: cleanVerifiedAt(d.verifiedAt) } : {}),
-      };
-    });
-    return { atlas: info, elements, views, problems };
+  const transitions = createTransitionOps({
+    open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf: (ctx, view) => viewReplyOf(ctx, view),
+    commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo, pictureOf,
+  });
+
+  /** The `read_atlas` reply for an opened atlas: the base picture, and a summary of each transition. */
+  async function atlasReplyOf(ctx) {
+    const memo = new Map();
+    const problems = await atlasProblems(ctx.model, { scope: ctx.info.scope, memo });
+    return { atlas: ctx.info, ...pictureOf(ctx.model), problems, transitions: await transitions.summaries(ctx, problems, memo) };
   }
 
   async function readAtlas(args, caller) {
+    if (args.transition !== undefined) return transitions.readAtlas(args, caller);
     return atlasReplyOf(await open(args, caller));
   }
 
-  /** The `get_view` reply for an opened atlas. Loads the cross refs the view names into `ctx`. */
+  /**
+   * The `get_view` reply for an opened atlas. Loads the cross refs the view names into `ctx`, unless `ctx.externalLoaded`;
+   * takes `ctx.problems` when the context computed them already (a transition's after picture).
+   */
   async function viewReplyOf(ctx, view) {
     if (!ctx.model.views.has(view)) throw new Refusal('VIEW_UNKNOWN', `no view '${view}' in this atlas`);
-    if (ctx.info.scope === 'cross') Object.assign(ctx, await loadExternal(crossRefsOf(ctx.model, [view])));
-    const problems = await atlasProblems(ctx.model, { scope: ctx.info.scope, external: ctx.external });
+    if (ctx.info.scope === 'cross' && !ctx.externalLoaded) Object.assign(ctx, await loadExternal(crossRefsOf(ctx.model, [view])));
+    const problems = ctx.problems ?? await atlasProblems(ctx.model, { scope: ctx.info.scope, external: ctx.external });
     const { statusOf } = await statuses(ctx, [view], problems, null, await commitStatesOf(ctx, [view]));
     const v = ctx.model.views.get(view);
     const elements = [];
@@ -362,21 +468,15 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
 
   async function getView(args, caller) {
     if (!isId(args.view)) throw invalid('view must be a view id');
+    if (args.transition !== undefined) return transitions.getView(args, caller, args.view);
     return viewReplyOf(await open(args, caller), args.view);
   }
 
   async function putElements(args, caller) {
     refuseMainSelector(args);
     const input = args.elements;
-    if (!Array.isArray(input) || input.length === 0) throw invalid('elements must be a non-empty array of element objects');
-    if (input.length > ELEMENTS_MAX) throw invalid(`at most ${ELEMENTS_MAX} elements per call`);
-    const ids = new Set();
-    input.forEach((e, i) => {
-      if (!isObj(e)) throw invalid(`elements[${i}] must be an object`);
-      if (!isId(e.id)) throw invalid(`elements[${i}].id must be a lowercase kebab id`);
-      if (ids.has(e.id)) throw invalid(`element '${e.id}' appears twice`);
-      ids.add(e.id);
-    });
+    checkElementsInput(input);
+    if (args.transition !== undefined) return transitions.putElements(args, caller, input);
     const ctx = await open(args, caller);
     refuseMissingLink(ctx.info);
     refuseUnsupported(ctx.model);
@@ -410,17 +510,8 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   async function putView(args, caller) {
     refuseMainSelector(args);
     const view = args.view;
-    if (!isObj(view)) throw invalid('view must be a view object');
-    if (!isId(view.id)) throw invalid('view.id must be a lowercase kebab id');
-    const ext = SOURCE_EXT[view.tier];
-    if (ext && typeof args.source !== 'string') throw invalid(`a ${view.tier} view needs its source (${view.tier === 'sketch' ? 'Mermaid' : 'HTML'}) in source`);
-    if (!ext && args.source !== undefined) throw invalid(TIERS.includes(view.tier) ? 'a schema view takes no source' : 'source is only for sketch and canvas views');
-    let parsed = null;
-    if (view.tier === 'sketch') {
-      const r = await parseSketch(args.source, { edges: mapsEdges(view) });
-      parsed = r;
-      if (!r.ok) throw new Refusal('SKETCH_PARSE_ERROR', `sketch '${view.id}': Mermaid cannot parse the source: ${r.message}`);
-    }
+    const parsed = await checkViewInput(view, args.source);
+    if (args.transition !== undefined) return transitions.putView(args, caller, view, parsed);
     const ctx = await open(args, caller);
     refuseMissingLink(ctx.info);
     refuseUnsupported(ctx.model);
@@ -450,30 +541,14 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
 
   async function remove(args, caller) {
     refuseMainSelector(args);
-    const elements = idList(args.elements, 'elements');
-    const views = idList(args.views, 'views');
-    if (!elements.length && !views.length) throw invalid('name at least one element or view to delete');
+    const { elements, views } = deleteLists(args);
+    if (args.transition !== undefined) return transitions.remove(args, caller, { elements, views });
     const { model, info, store } = await open(args, caller);
     refuseMissingLink(info);
     refuseUnsupported(model);
     for (const id of elements) if (!model.elements.has(id)) throw new Refusal('ELEMENT_UNKNOWN', `no element '${id}' in this atlas`);
     for (const id of views) if (!model.views.has(id)) throw new Refusal('VIEW_UNKNOWN', `no view '${id}' in this atlas`);
-    const references = [];
-    const gone = new Set(elements);
-    for (const [vid, v] of model.views) {
-      if (views.includes(vid) || !v.doc) continue;
-      const seen = new Set();
-      for (const r of viewRefs(v.doc, v.source)) {
-        if (gone.has(r.ref) && !seen.has(r.ref)) {
-          seen.add(r.ref);
-          references.push({ from: `view:${vid}`, file: v.file, ref: r.ref });
-        }
-      }
-    }
-    for (const [eid, e] of model.elements) {
-      if (gone.has(eid) || !e.doc || !views.includes(e.doc.drill)) continue;
-      references.push({ from: `element:${eid}`, file: e.file, ref: e.doc.drill });
-    }
+    const references = referencesTo(model, elements, views);
     if (references.length) throw new Refusal('REFERENCED', `${references.length} reference(s) outside this call still point at what it deletes`, { references });
     await store.remove([
       ...elements.map(elementFile),
@@ -485,6 +560,8 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   async function check(args, caller) {
     if (args.verbose !== undefined && typeof args.verbose !== 'boolean') throw invalid('verbose must be a boolean');
     const requested = args.views === undefined ? null : idList(args.views, 'views');
+    if (args.stamp === true && args.transition !== undefined) throw invalid('stamp records the base atlas against the code: a transition is never stamped (apply it, then stamp)');
+    if (args.transition !== undefined) return transitions.check(args, caller, requested);
     const ctx = await context(args, caller, requested);
     if (args.stamp === true) refuseMissingLink(ctx.info);
     const ids = requested ?? [...ctx.model.views.keys()].sort();
@@ -600,5 +677,8 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     return { atlas, view, canvas };
   }
 
-  return { readAtlas, getView, putElements, putView, remove, check, listAtlases, viewSource, renderSnapshot };
+  return {
+    readAtlas, getView, putElements, putView, remove, check, listAtlases, viewSource, renderSnapshot,
+    putTransition: transitions.putTransition, applyTransition: transitions.applyTransition, discardTransition: transitions.discardTransition,
+  };
 }

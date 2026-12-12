@@ -57,6 +57,22 @@ An out-of-tree atlas has one baseline: every checkout reads and stamps the same 
 - There are no per-checkout hashes.
 - A view's arrangement does not depend on a checkout's code: a `put_view` from any checkout makes a stamped view `rearranged` in every checkout, and a stamp from any checkout clears it ([anchors.md → Arrangement](anchors.md#arrangement)).
 
+## Transitions
+
+A transition (`transitions/<id>.json`) is a named change set on its atlas: the base files stay as they are until it is applied. Tools: [protocol.md → Transitions](protocol.md#transitions).
+
+| Step | Tool | Files touched |
+|---|---|---|
+| create, retitle | `put_transition` | `transitions/<id>.json` |
+| describe the change | `put_elements`, `put_view`, `delete` with `transition` | `transitions/<id>.json` only |
+| read the after picture | `read_atlas`, `get_view`, `check` with `transition` | none |
+| land it | `apply_transition` | the base element and view files it changes, then `transitions/<id>.json` removed |
+| drop it | `discard_transition` | `transitions/<id>.json` removed |
+
+- A transition lives in its atlas's storage, so it follows the atlas's mode: in-tree it is committed with the branch; out-of-tree every checkout sees it at once.
+- A transition read in a checkout resolves its anchors against that checkout's code, so `planned` turns `resolved` as the code is written there.
+- At most `TRANSITIONS_MAX` per atlas; each file at most `TRANSITION_BYTES_MAX` (`src/limits.js`).
+
 ## Cross-project atlas — `$CONDUCTOR_PLUGIN_DATA_DIR/cross/`
 
 - One per cc install, on cc's machine, read and written with `node:fs` (`src/store/fsStore.js`).

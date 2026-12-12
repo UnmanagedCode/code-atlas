@@ -7,7 +7,8 @@ import { createTools } from '../src/mcp/tools.js';
 import { formatAnchor } from '../src/model/anchorString.js';
 import { parseRef } from '../src/model/refs.js';
 import { EDGE_FAMILIES } from '../src/sketch/families.js';
-import { ATLAS_SCOPES, CANONICAL_KEYS, FLOW_STYLES, FRAGMENT_KINDS, GROUP_KINDS, KINDS, MODES, PROJECT_RE, STEP_KINDS, TIERS, VIEW_TYPES } from '../src/model/schema.js';
+import { ATLAS_SCOPES, CANONICAL_KEYS, CHANGE_KINDS, FLOW_STYLES, FRAGMENT_KINDS, GROUP_KINDS, ID_RE, KINDS, MODES, PROJECT_RE, STEP_KINDS, TIERS, VIEW_TYPES } from '../src/model/schema.js';
+import { VERDICTS } from '../src/transitionOps.js';
 import { checkSchema } from './_jsonSchemaSubset.js';
 
 // cc loads the manifest only if it stays inside what src/plugins/manifest.ts accepts.
@@ -101,7 +102,7 @@ test('every verifiedAt schema declares worktree, and check.stamped requires noti
       assert.ok(!va.required.includes('arrangement'), `${tool.name}: absent from a stamp that predates it`);
     }
   }
-  assert.equal(seen, 3, 'read_atlas views, get_view status, check views');
+  assert.equal(seen, 4, 'read_atlas views, get_view status and transition.before.status, check views');
   const stamped = manifest.mcp.tools.find((t) => t.name === 'check').outputSchema.properties.stamped;
   assert.ok(stamped.required.includes('notice'));
   assert.deepEqual(stamped.properties.notice.type, ['string', 'null']);
@@ -298,4 +299,30 @@ test('every owner schema has the same properties, including edge', () => {
     assert.equal(o.properties.edge.type, 'integer');
     assert.equal(o.description, owners[0].description);
   }
+});
+
+// Invariant: transition mode is an input of exactly the tools that answer or write a transition, with the transition id rule.
+test('transition is an input of the read, write and check tools, with the id pattern', () => {
+  const takes = manifest.mcp.tools.filter((t) => 'transition' in t.inputSchema.properties).map((t) => t.name).sort();
+  assert.deepEqual(takes, ['apply_transition', 'check', 'delete', 'discard_transition', 'get_view', 'put_elements', 'put_view', 'read_atlas']);
+  for (const name of takes) assert.equal(new RegExp(tool(name).inputSchema.properties.transition.pattern).source, ID_RE.source, name);
+  for (const name of ['apply_transition', 'discard_transition']) assert.deepEqual(tool(name).inputSchema.required, ['transition']);
+  assert.deepEqual(tool('put_transition').inputSchema.required, ['id', 'title']);
+});
+
+// Invariant: the transition reply fields are declared where the code returns them.
+test('output schemas declare transitions, transition detail, the view transition and Conformance', () => {
+  const read = tool('read_atlas').outputSchema;
+  assert.ok(read.required.includes('transitions'));
+  assert.deepEqual(read.properties.transitions.items.required, ['id', 'title', 'description', 'changes', 'conflicts', 'valid']);
+  assert.ok(read.properties.transition.required.includes('entries') && !read.required.includes('transition'));
+  assert.deepEqual(read.properties.transition.properties.entries.properties.elements.items.properties.change.enum, CHANGE_KINDS);
+  const view = tool('get_view').outputSchema.properties.transition;
+  assert.deepEqual(view.required, ['id', 'change', 'elements', 'before']);
+  assert.deepEqual(view.properties.change.enum, [...CHANGE_KINDS, null]);
+  const conf = tool('check').outputSchema.properties.transition;
+  assert.deepEqual(conf.required, ['id', 'counts', 'anchors', 'conflicts', 'notices']);
+  assert.deepEqual(conf.properties.counts.required, VERDICTS);
+  assert.deepEqual(conf.properties.anchors.items.properties.verdict.enum, VERDICTS);
+  for (const name of ['put_elements', 'put_view', 'delete']) assert.equal(tool(name).outputSchema.properties.transition.type, 'string', name);
 });

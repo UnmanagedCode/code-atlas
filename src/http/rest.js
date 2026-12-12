@@ -32,12 +32,12 @@ export function restHandler(ops, send) {
   async function answer(pathname, params) {
     switch (pathname) {
       case '/api/atlases': return ops.listAtlases();
-      case '/api/atlas': return ops.readAtlas(argsOf(params, COMMON), {});
-      case '/api/view': return ops.getView(argsOf(params, [...COMMON, 'view']), {});
+      case '/api/atlas': return ops.readAtlas(argsOf(params, [...COMMON, 'transition']), {});
+      case '/api/view': return ops.getView(argsOf(params, [...COMMON, 'view', 'transition']), {});
       case '/api/check': {
-        // Read-only by construction: `stamp` is refused, and the arguments are built from an allow-list.
+        // Read-only by construction: `stamp` is refused, and the arguments are built from an allow-list (no `draft`).
         if (params.has('stamp')) throw new Refusal('INVALID_ARGUMENT', 'api/check is read-only; stamp through code-atlas__check');
-        return ops.check({ ...argsOf(params, COMMON), ...(params.has('view') ? { views: params.getAll('view') } : {}) }, {});
+        return ops.check({ ...argsOf(params, [...COMMON, 'transition']), ...(params.has('view') ? { views: params.getAll('view') } : {}) }, {});
       }
       default: throw new Error(`no route ${pathname}`);
     }

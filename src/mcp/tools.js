@@ -10,5 +10,8 @@ export function createTools(ops, renderer) {
     delete: { run: ops.remove, text: views.remove },
     check: { run: ops.check, text: views.check },
     render_view: { run: renderer?.renderView, text: views.renderView },
+    put_transition: { run: ops.putTransition, text: views.putTransition },
+    apply_transition: { run: ops.applyTransition, text: views.applyTransition },
+    discard_transition: { run: ops.discardTransition, text: views.discardTransition },
   };
 }

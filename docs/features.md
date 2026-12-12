@@ -34,7 +34,12 @@ Details: [storage.md](storage.md).
 | `code-atlas__get_view` | read one view with its elements and live status |
 | `code-atlas__delete` | remove elements and views (refused while still referenced) |
 | `code-atlas__check` | validate and check drift; text lists only what needs action, `verbose: true` for every anchor; `stamp: true` records "I reviewed these against the code" |
+| `code-atlas__put_transition` | open a named transition: a change set describing the atlas after a planned change, kept apart from the current one |
+| `code-atlas__apply_transition` | land a transition once the code is built: refused while an entry conflicts with the atlas or an anchor is still `planned` or diverged |
+| `code-atlas__discard_transition` | drop a transition; the atlas is untouched |
 | `code-atlas__render_view` | see a view as the viewer draws it, without the viewer's controls, in light or dark: maps, flows and sketches drawn whole at a readable zoom (with a warning to split a view too large for that; one too large even for the viewer's minimum zoom is cropped), canvases at 1920×1080, 2560×1440 or 3440×1440: a PNG path to open with Read. Shows what `check` cannot: overlapping or clipped labels, crossing edges, a collapsed canvas grid, colours that fail in one theme. The reply says (`overflow`) when the image shows only part of the view: a canvas larger than its frame, or a cropped map, flow or sketch. If the atlas or the view cannot be read, the call is refused (as for `get_view`) rather than returning an image of the viewer's error. Needs a Chromium on the host running the backend |
+
+With `transition: <id>`, `read_atlas`, `get_view` and `check` show the after picture (`check` adds conformance: which anchors are still to build, which diverge), and `put_elements`, `put_view` and `delete` write into the transition instead of the atlas.
 
 Writes are refused only when they make the atlas worse (new error problems), so one broken file never blocks other work.
 

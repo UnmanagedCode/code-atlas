@@ -62,6 +62,22 @@ test('api/atlas, api/view and api/check answer exactly what the MCP tools answer
   assert.deepEqual((await get('/api/check?project=app&view=main&view=cv')).body, await mcp('check', { project: 'app', views: ['main', 'cv'] }));
 });
 
+// Invariant: the transition-mode REST replies are the MCP tools' own; `draft` is not a REST argument.
+test('api/atlas, api/view and api/check with a transition answer exactly what the MCP tools answer', async (t) => {
+  const { mcp, get } = await setup(t);
+  await mcp('put_transition', { project: 'app', id: 'retry', title: 'Retry' });
+  await mcp('put_elements', { project: 'app', transition: 'retry', elements: [{ id: 'retry', kind: 'queue', name: 'Q', anchors: [{ path: 'src/retry.js' }] }] });
+  await mcp('put_view', { project: 'app', transition: 'retry', view: { ...MAP, nodes: ['api', 'svc', 'retry'] } });
+  const T = { project: 'app', transition: 'retry' };
+  assert.deepEqual((await get('/api/atlas?project=app&transition=retry')).body, await mcp('read_atlas', T));
+  assert.deepEqual((await get('/api/view?project=app&view=main&transition=retry')).body, await mcp('get_view', { ...T, view: 'main' }));
+  const checked = (await get('/api/check?project=app&transition=retry')).body;
+  assert.deepEqual(checked, await mcp('check', T));
+  assert.equal(checked.transition.counts.pending, 1);
+  assert.deepEqual((await get('/api/check?project=app&draft=x')).body, await mcp('check', { project: 'app' }), 'draft is ignored over REST');
+  assert.equal((await get('/api/atlas?project=app&transition=nope')).status, 404);
+});
+
 test('api/check never stamps: any stamp key is refused and nothing is written', async (t) => {
   const { repo, get } = await setup(t);
   const snapshot = () => Object.fromEntries(fs.readdirSync(path.join(repo, '.atlas'), { recursive: true }).sort().map((f) => {

@@ -6,8 +6,9 @@ import { parse } from './parser.js';
 import { nearDefinitions } from './suggest.js';
 import { bodyHash, definitions, fileBody, legacyBodyHash, marksOf, normalizeDefinition } from './symbols.js';
 
+// `absent` marks a missing that names nothing yet (no file, no definition), which a transition may read as `planned`.
 const FILE_STATES = {
-  missing: ['missing', 'no such file'],
+  missing: ['missing', 'no such file', true],
   outside: ['missing', 'the path leads outside the checkout'],
   'not-file': ['missing', 'not a regular file'],
   'too-large': ['unsupported', 'the file is larger than SOURCE_MAX_BYTES'],
@@ -20,7 +21,8 @@ export const blobId = (bytes) => createHash('sha1').update(`blob ${bytes.length}
  * Resolves `locations`, a Map from key to `{source, path, symbol?, legacy?}` where `source` names the checkout to read
  * ('self' or a project name) and `legacy` asks for the old-scheme hash too (the stored hash is an old-scheme one). `readSources(source, paths)` → `{root, results}` (execStore.js readSources).
  * Returns a Map from key to `{state: 'resolved', hash, legacyHash?, line, endLine, lineCount?, blob, body, members}` or
- * `{state, reason}`, state being one of missing | ambiguous | unreachable | unsupported. `blob` is the file's git blob
+ * `{state, reason, absent?}`, state being one of missing | ambiguous | unreachable | unsupported; `absent` is true on a
+ * `missing` whose file does not exist or has no definition of that name (not one leading outside the checkout or to a non-file). `blob` is the file's git blob
  * id, `body` its normalised `{lines, rows}` (symbols.js normalize), `members` the definitions nested in the hit
  * (`[{qname, startLine, endLine}]`); all three feed the change description (change.js) and are never emitted.
  */
@@ -45,8 +47,8 @@ export async function resolveLocations(locations, readSources, parseOptions = {}
     for (const [p, locs] of byPath) {
       const r = read.results.get(p);
       if (r.status !== 'ok') {
-        const [state, reason] = FILE_STATES[r.status];
-        for (const [key] of locs) out.set(key, { state, reason });
+        const [state, reason, absent] = FILE_STATES[r.status];
+        for (const [key] of locs) out.set(key, { state, reason, ...(absent ? { absent } : {}) });
         continue;
       }
       const text = r.bytes.toString('utf8');
@@ -77,7 +79,7 @@ export async function resolveLocations(locations, readSources, parseOptions = {}
         const hits = defs.filter((d) => d.qname === loc.symbol);
         if (hits.length === 0) {
           const near = nearDefinitions(defs.map((d) => d.qname), loc.symbol);
-          out.set(key, { state: 'missing', reason: `no definition named ${loc.symbol}${near.length ? `; did you mean ${near.join(', ')}?` : ''}` });
+          out.set(key, { state: 'missing', absent: true, reason: `no definition named ${loc.symbol}${near.length ? `; did you mean ${near.join(', ')}?` : ''}` });
         }
         else if (hits.length > 1) out.set(key, { state: 'ambiguous', reason: `${hits.length} definitions named ${loc.symbol} (lines ${hits.map((h) => h.startLine).join(', ')})` });
         else {

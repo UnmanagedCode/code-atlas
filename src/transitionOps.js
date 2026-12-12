@@ -1,0 +1,352 @@
+// Transition mode of the atlas operations (docs/protocol.md → Transitions): reads of the after picture, writes into a
+// transition file, conformance, apply and discard. Composed into createOps (src/ops.js), which hands it the core it shares.
+import { DESCRIPTION_MAX, TITLE_MAX, TRANSITIONS_MAX, TRANSITION_BYTES_MAX } from './limits.js';
+import { viewAnchors } from './model/refs.js';
+import { isId } from './model/schema.js';
+import { ITEM_KINDS, changesOf, composeAfter, conflictsOf, deleteEntry, entriesOf, putEntry, validateTransition } from './model/transition.js';
+import { isError, problem, problemKey } from './model/validate.js';
+import { Refusal } from './refusals.js';
+import { sketchEdgeProblems } from './sketch/parse.js';
+import { serialize, transitionFile, viewFile } from './store/files.js';
+
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const clone = (v) => structuredClone(v);
+const invalid = (msg) => new Refusal('INVALID_ARGUMENT', msg);
+const str = (v) => (typeof v === 'string' ? v : null);
+
+/** A conformance verdict per anchor status (docs/anchors.md → Planned anchors). */
+export const VERDICT = { planned: 'pending', missing: 'diverged', ambiguous: 'diverged', unreachable: 'unknown' };
+export const VERDICTS = ['resolved', 'pending', 'diverged', 'unknown'];
+export const verdictOf = (status) => VERDICT[status] ?? 'resolved';
+
+const unknownTransition = (tid) => new Refusal('TRANSITION_UNKNOWN', `no transition '${tid}' in this atlas: create it with put_transition (or import_transition)`);
+
+/** The error problems of `after` that `before` (problems, compared by `problemKey`) did not have. */
+export function newErrors(before, after) {
+  const had = new Set(before.map(problemKey));
+  return after.filter((p) => isError(p) && !had.has(problemKey(p)));
+}
+
+const refuseAdded = (added, what = 'the change') => {
+  if (added.length) throw new Refusal('ATLAS_INVALID', `${what} adds ${added.length} error problem(s): ${added.slice(0, 3).map((p) => `${p.code} ${p.file} ${p.path}`).join('; ')}`, { problems: added });
+};
+
+/** The transition id argument, checked. */
+export function transitionArg(args, name = 'transition') {
+  if (!isId(args[name])) throw invalid(`${name} must be a transition id (lowercase kebab)`);
+  return args[name];
+}
+
+/**
+ * `core` is createOps's: `{open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf,
+ * commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo,
+ * pictureOf}`.
+ */
+export function createTransitionOps(core) {
+  /** The atlas with transition `tid` loaded: `ctx.tid`, `ctx.tentry` (`{file, doc, problems}`). A write refuses a transition file that does not parse. */
+  async function openTransition(args, caller, { write = false } = {}) {
+    const tid = transitionArg(args);
+    if (write) core.refuseMainSelector(args);
+    const ctx = await core.open(args, caller);
+    if (write) core.refuseMissingLink(ctx.info);
+    const tentry = ctx.model.transitions.get(tid);
+    if (!tentry) throw unknownTransition(tid);
+    if (write) {
+      core.refuseUnsupported(ctx.model);
+      if (!isObj(tentry.doc)) throw new Refusal('ATLAS_INVALID', `transition '${tid}' does not parse: discard it, or import it again`, { problems: tentry.problems });
+    }
+    return Object.assign(ctx, { tid, tentry });
+  }
+
+  /**
+   * Transition `doc` over the opened atlas: the after picture (composeAfter), the external elements (cross atlas), and its
+   * problems: `raw` as the after model's files name them (statuses read these), `problems` remapped into the transition
+   * file plus the document's own (`validateTransition`) and `fileProblems` (the stored file's parse or size problems).
+   */
+  async function evaluate(ctx, doc, { fileProblems = [], memo = new Map(), externals = true } = {}) {
+    const scope = ctx.info.scope;
+    const d = isObj(doc) ? doc : {};
+    const after = composeAfter(ctx.files, ctx.model, d, ctx.tid);
+    let external;
+    let unreachable;
+    if (scope === 'cross' && externals) {
+      const all = (m) => core.crossRefsOf(m, [...m.views.keys()]);
+      ({ external, unreachable } = await core.loadExternal(new Set([...all(after.model), ...all(ctx.model)])));
+    }
+    const raw = await core.atlasProblems(after.model, { scope, external, memo });
+    const own = isObj(doc) ? validateTransition(doc, { tid: ctx.tid, scope }) : [];
+    return { ...after, doc: d, raw, own, problems: [...after.remap(raw), ...own, ...fileProblems], external, unreachable, baseExternal: external };
+  }
+
+  /** The context of the after picture: the opened one with the after model, its externals and the base anchor keys `planned` is judged against. */
+  const afterContext = (ctx, ev) => ({
+    ...ctx, model: ev.model, base: ctx.model, external: ev.external, unreachable: ev.unreachable, externalLoaded: ctx.info.scope === 'cross',
+    problems: ev.raw, baseKeys: core.anchorKeysOf(ctx.model, ctx.info, ev.baseExternal),
+  });
+
+  /** `ViewStatus` with its problems pointed into the transition file. */
+  const remapStatus = (ev, s) => ({ ...s, problems: ev.remap(s.problems) });
+
+  /** What the transition changes per element ref: `{ref: change}`. */
+  const elementChanges = (ctx, doc) => Object.fromEntries(changesOf(ctx.model, doc).elements.map((e) => [e.id, e.change]));
+
+  /**
+   * Conformance of transition `doc` (docs/protocol.md → Shapes): every anchor use in its own put entries, resolved in the
+   * after picture (`preset`: locations resolved already), with a verdict; and its conflicts.
+   */
+  async function conformance(actx, doc, preset = null) {
+    const r = core.anchorResolver(actx);
+    for (const { kind, id, entry } of entriesOf(doc)) {
+      if (entry.delete) continue;
+      if (kind === 'element') {
+        const el = actx.model.elements.get(id)?.doc;
+        if (Array.isArray(el?.anchors)) el.anchors.forEach((a) => r.addUse(a, { element: id }, a?.hash, a?.blob));
+      } else {
+        const v = actx.model.views.get(id);
+        if (v?.doc) for (const va of viewAnchors(v.doc, v.source)) if (va.anchor) r.addUse(va.anchor, va.owner, va.hash, va.blob);
+      }
+    }
+    await r.resolve(preset);
+    const anchors = r.uses.map((u) => {
+      const s = r.anchorStatusOf(u);
+      return { ref: s.ref, owner: s.owner, status: s.status, verdict: verdictOf(s.status), reason: s.reason };
+    });
+    const counts = Object.fromEntries(VERDICTS.map((v) => [v, anchors.filter((a) => a.verdict === v).length]));
+    const conflicts = conflictsOf(actx.base, doc).map(({ kind, id, change, reason }) => ({ kind, id, change, reason }));
+    return { id: actx.tid, counts, anchors, conflicts, notices: [...(actx.notices ?? [])] };
+  }
+
+  /** The summary of each transition of the opened atlas, by id (`baseProblems`: the base picture's, so `valid` judges only what a transition adds). */
+  async function summaries(ctx, baseProblems, memo) {
+    const out = [];
+    for (const tid of [...ctx.model.transitions.keys()].sort()) out.push(await summaryOf({ ...ctx, tid }, baseProblems, memo));
+    return out;
+  }
+
+  async function summaryOf(ctx, baseProblems, memo, ev = null) {
+    const t = ctx.model.transitions.get(ctx.tid);
+    const doc = isObj(t.doc) ? t.doc : null;
+    if (!doc) return { id: ctx.tid, title: null, description: null, changes: null, conflicts: 0, valid: false };
+    const e = ev ?? await evaluate(ctx, doc, { fileProblems: t.problems, memo, externals: false });
+    return {
+      id: ctx.tid, title: str(doc.title), description: str(doc.description), changes: changesOf(ctx.model, doc).counts,
+      conflicts: conflictsOf(ctx.model, doc).length, valid: newErrors(baseProblems, e.problems).length === 0,
+    };
+  }
+
+  // ── reads ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** read_atlas with `transition`: the after picture, its problems, every transition's summary, and this one's detail. */
+  async function readAtlas(args, caller) {
+    const ctx = await openTransition(args, caller);
+    const memo = new Map();
+    const baseProblems = await core.atlasProblems(ctx.model, { scope: ctx.info.scope, memo });
+    const ev = await evaluate(ctx, ctx.tentry.doc, { fileProblems: ctx.tentry.problems, memo, externals: false });
+    const all = await summaries(ctx, baseProblems, memo);
+    const summary = all.find((x) => x.id === ctx.tid);
+    const doc = ev.doc;
+    const changes = changesOf(ctx.model, doc);
+    const file = transitionFile(ctx.tid);
+    return {
+      atlas: ctx.info, ...core.pictureOf(ev.model), problems: ev.problems, transitions: all,
+      transition: {
+        ...summary, links: isObj(doc.links) ? doc.links : null,
+        entries: { elements: changes.elements, views: changes.views },
+        problems: ev.problems.filter((p) => p.file === file),
+      },
+    };
+  }
+
+  /** get_view with `transition`: the after picture of the view (the before one for a view the transition removes), and its base reply. */
+  async function getView(args, caller, view) {
+    const ctx = await openTransition(args, caller);
+    const ev = await evaluate(ctx, ctx.tentry.doc, { fileProblems: ctx.tentry.problems });
+    const actx = afterContext(ctx, ev);
+    const inBase = ctx.model.views.has(view);
+    const inAfter = ev.model.views.has(view);
+    if (!inBase && !inAfter) throw new Refusal('VIEW_UNKNOWN', `no view '${view}' in this atlas or transition '${ctx.tid}'`);
+    const change = changesOf(ctx.model, ev.doc).views.find((v) => v.id === view)?.change ?? null;
+    const baseReply = async () => {
+      const r = await core.viewReplyOf(ctx, view);
+      return { view: r.view, source: r.source, elements: r.elements, status: r.status };
+    };
+    const transition = { id: ctx.tid, change, elements: elementChanges(ctx, ev.doc), before: null };
+    if (!inAfter) return { atlas: ctx.info, ...await baseReply(), transition };
+    const r = await core.viewReplyOf(actx, view);
+    return { ...r, status: remapStatus(ev, r.status), transition: { ...transition, before: inBase ? await baseReply() : null } };
+  }
+
+  /** check with `transition`: the after picture's statuses, and the transition's conformance. */
+  async function check(args, caller, requested) {
+    const ctx = await openTransition(args, caller);
+    const ev = await evaluate(ctx, ctx.tentry.doc, { fileProblems: ctx.tentry.problems });
+    const actx = afterContext(ctx, ev);
+    const ids = requested ?? [...ev.model.views.keys()].sort();
+    for (const id of ids) if (!ev.model.views.has(id)) throw new Refusal('VIEW_UNKNOWN', `no view '${id}' in this atlas or transition '${ctx.tid}'`);
+    const st = await core.statuses(actx, ids, ev.raw, null, await core.commitStatesOf(actx, ids));
+    return {
+      atlas: ctx.info, valid: !ev.problems.some(isError), problems: ev.problems, views: ids.map((id) => remapStatus(ev, st.statusOf(id))), stamped: null,
+      transition: await conformance(actx, ev.doc, st.resolved),
+    };
+  }
+
+  // ── writes ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** The text of transition `doc`, refused ATLAS_INVALID past TRANSITION_BYTES_MAX. */
+  function transitionText(tid, doc) {
+    const text = serialize.transition(doc);
+    const size = Buffer.byteLength(text);
+    if (size > TRANSITION_BYTES_MAX) {
+      const p = problem('TOO_LARGE', transitionFile(tid), '$', `${size} bytes; at most ${TRANSITION_BYTES_MAX}`);
+      throw new Refusal('ATLAS_INVALID', `transition '${tid}' would be ${size} bytes; at most ${TRANSITION_BYTES_MAX}`, { problems: [p] });
+    }
+    return text;
+  }
+
+  /** Writes `next` as the transition after refusing new error problems against `before` (an evaluation of the stored one). */
+  async function commit(ctx, before, next) {
+    const after = await evaluate(ctx, next);
+    refuseAdded(newErrors(before.problems, after.problems));
+    const text = transitionText(ctx.tid, next);
+    await core.ensureMeta(ctx.store, ctx.model);
+    await ctx.store.write(transitionFile(ctx.tid), text);
+    return after;
+  }
+
+  /** The anchors a put wrote, resolved in the after picture: `uses(r, actx)` registers them. */
+  async function putAnchors(ctx, ev, uses) {
+    const actx = afterContext(ctx, ev);
+    const r = core.anchorResolver(actx);
+    uses(r, actx);
+    await r.resolve();
+    return r.uses.map(r.anchorStatusOf);
+  }
+
+  async function putElements(args, caller, input) {
+    const ctx = await openTransition(args, caller, { write: true });
+    const before = await evaluate(ctx, ctx.tentry.doc);
+    const next = clone(ctx.tentry.doc);
+    const created = [];
+    const updated = [];
+    for (const e of input) {
+      putEntry(next, 'element', e.id, e, undefined, ctx.model.elements.get(e.id));
+      (before.model.elements.has(e.id) ? updated : created).push(e.id);
+    }
+    const after = await commit(ctx, before, next);
+    const anchors = await putAnchors(ctx, after, (r, actx) => {
+      for (const e of input) {
+        const doc = actx.model.elements.get(e.id)?.doc;
+        if (Array.isArray(doc?.anchors)) doc.anchors.forEach((a) => r.addUse(a, { element: e.id }, a?.hash, a?.blob));
+      }
+    });
+    return { atlas: core.written(ctx.info), created, updated, anchors, transition: ctx.tid };
+  }
+
+  async function putView(args, caller, view, parsed) {
+    const ctx = await openTransition(args, caller, { write: true });
+    const before = await evaluate(ctx, ctx.tentry.doc);
+    const next = clone(ctx.tentry.doc);
+    putEntry(next, 'view', view.id, view, args.source, ctx.model.views.get(view.id));
+    // As put_view: the edge mappings always match the source this put writes, whatever the transition held before.
+    if (parsed) refuseAdded(sketchEdgeProblems(viewFile(view.id), view, args.source, parsed), `view '${view.id}'`);
+    const after = await commit(ctx, before, next);
+    const anchors = await putAnchors(ctx, after, (r, actx) => {
+      const v = actx.model.views.get(view.id);
+      if (v?.doc) for (const va of viewAnchors(v.doc, v.source)) if (va.anchor) r.addUse(va.anchor, va.owner, va.hash, va.blob);
+    });
+    return { atlas: core.written(ctx.info), view: view.id, created: !before.model.views.has(view.id), anchors, transition: ctx.tid };
+  }
+
+  async function remove(args, caller, { elements, views }) {
+    const ctx = await openTransition(args, caller, { write: true });
+    const before = await evaluate(ctx, ctx.tentry.doc, { externals: false });
+    const next = clone(ctx.tentry.doc);
+    for (const [kind, ids] of [['element', elements], ['view', views]]) {
+      for (const id of ids) {
+        if (deleteEntry(next, kind, id, ctx.model[ITEM_KINDS[kind]].get(id)) === 'unknown') {
+          throw new Refusal(kind === 'element' ? 'ELEMENT_UNKNOWN' : 'VIEW_UNKNOWN', `no ${kind} '${id}' in this atlas or transition '${ctx.tid}'`);
+        }
+      }
+    }
+    const references = core.referencesTo(before.model, elements, views);
+    if (references.length) throw new Refusal('REFERENCED', `${references.length} reference(s) outside this call still point at what it deletes`, { references });
+    await core.ensureMeta(ctx.store, ctx.model);
+    await ctx.store.write(transitionFile(ctx.tid), transitionText(ctx.tid, next));
+    return { atlas: core.written(ctx.info), deleted: { elements, views }, transition: ctx.tid };
+  }
+
+  /** put_transition's metadata arguments, checked. `links` only in the cross atlas. */
+  function metadataOf(args, scope) {
+    const tid = transitionArg(args, 'id');
+    if (typeof args.title !== 'string' || args.title.trim() === '' || args.title.length > TITLE_MAX) throw invalid(`title must be a non-empty string of at most ${TITLE_MAX} characters`);
+    if (args.description !== undefined && (typeof args.description !== 'string' || args.description.length > DESCRIPTION_MAX)) throw invalid(`description must be a string of at most ${DESCRIPTION_MAX} characters`);
+    if (args.links !== undefined) {
+      if (scope !== 'cross') throw invalid('links are for a cross-atlas transition (atlas: "cross") only');
+      const bad = validateTransition({ id: tid, title: args.title, links: args.links }, { tid, scope }).find(isError);
+      if (bad) throw invalid(`links: ${bad.path.replace(/^\$\.links\.?/, '')} ${bad.message}`.trim());
+    }
+    return { id: tid, title: args.title, ...(args.description !== undefined ? { description: args.description } : {}), ...(args.links !== undefined ? { links: args.links } : {}) };
+  }
+
+  /** Refuses ATLAS_INVALID when creating one more transition would pass TRANSITIONS_MAX. */
+  function refuseTooMany(model, tid) {
+    if (model.transitions.has(tid) || model.transitions.size < TRANSITIONS_MAX) return;
+    const p = problem('COUNT_EXCEEDED', 'transitions', '$', `${model.transitions.size} transitions; at most ${TRANSITIONS_MAX}`);
+    throw new Refusal('ATLAS_INVALID', `this atlas already holds ${TRANSITIONS_MAX} transitions: apply or discard one first`, { problems: [p] });
+  }
+
+  async function putTransition(args, caller) {
+    core.refuseMainSelector(args);
+    if (args.atlas !== 'cross' && args.links !== undefined) throw invalid('links are for a cross-atlas transition (atlas: "cross") only');
+    const meta = metadataOf(args, args.atlas === 'cross' ? 'cross' : 'project');
+    const ctx = await core.open(args, caller);
+    core.refuseMissingLink(ctx.info);
+    core.refuseUnsupported(ctx.model);
+    const existing = ctx.model.transitions.get(meta.id);
+    if (existing && !isObj(existing.doc)) throw new Refusal('ATLAS_INVALID', `transition '${meta.id}' does not parse, so its entries cannot be kept: discard it, or import it again`, { problems: existing.problems });
+    refuseTooMany(ctx.model, meta.id);
+    const kept = existing ? existing.doc : {};
+    const doc = { ...meta, elements: isObj(kept.elements) ? kept.elements : {}, views: isObj(kept.views) ? kept.views : {} };
+    await core.ensureMeta(ctx.store, ctx.model);
+    await ctx.store.write(transitionFile(meta.id), transitionText(meta.id, doc));
+    return { atlas: core.written(ctx.info), transition: meta.id, created: !existing };
+  }
+
+  async function applyTransition(args, caller) {
+    const ctx = await openTransition(args, caller, { write: true });
+    const doc = ctx.tentry.doc;
+    const ev = await evaluate(ctx, doc);
+    const own = ev.own.filter(isError);
+    if (own.length) throw new Refusal('ATLAS_INVALID', `transition '${ctx.tid}' is invalid: ${own.slice(0, 3).map((p) => `${p.code} ${p.path}`).join('; ')}`, { problems: own });
+    const conflicts = conflictsOf(ctx.model, doc);
+    if (conflicts.length) throw new Refusal('TRANSITION_CONFLICT', `${conflicts.length} entr${conflicts.length === 1 ? 'y conflicts' : 'ies conflict'} with the atlas: put each again into the transition after comparing it with the base`, { conflicts });
+    const conf = await conformance(afterContext(ctx, ev), doc);
+    const blocking = conf.anchors.filter((a) => a.verdict !== 'resolved');
+    if (blocking.length) throw new Refusal('TRANSITION_UNBUILT', `${blocking.length} anchor(s) of the transition are not built as it shows them (pending ${conf.counts.pending}, diverged ${conf.counts.diverged}, unknown ${conf.counts.unknown})`, { anchors: blocking });
+    const baseProblems = await core.atlasProblems(ctx.model, { scope: ctx.info.scope, external: ev.external });
+    refuseAdded(newErrors(baseProblems, ev.problems), `applying transition '${ctx.tid}'`);
+    await core.ensureMeta(ctx.store, ctx.model);
+    // Sources before view JSON, as put_view writes; the transition file last, so a failed apply can be run again.
+    const writes = [...ev.writes].sort(([a], [b]) => Number(a.endsWith('.json')) - Number(b.endsWith('.json')));
+    for (const [rel, text] of writes) await ctx.store.write(rel, text);
+    await ctx.store.remove(ev.removes);
+    await ctx.store.remove([transitionFile(ctx.tid)]);
+    return { atlas: core.written(ctx.info), transition: ctx.tid, applied: changesOf(ctx.model, doc).counts };
+  }
+
+  async function discardTransition(args, caller) {
+    const tid = transitionArg(args);
+    core.refuseMainSelector(args);
+    const ctx = await core.open(args, caller);
+    core.refuseMissingLink(ctx.info);
+    if (!ctx.model.transitions.has(tid)) throw unknownTransition(tid);
+    await ctx.store.remove([transitionFile(tid)]);
+    return { atlas: ctx.info, discarded: tid };
+  }
+
+  return {
+    openTransition, evaluate, afterContext, conformance, summaries, readAtlas, getView, check, putElements, putView, remove,
+    putTransition, applyTransition, discardTransition, transitionText,
+  };
+}
+

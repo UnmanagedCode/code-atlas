@@ -18,9 +18,30 @@ const VIEW_NEXT_STEP = {
   unverified: (id) => `review it against the code, then stamp it: code-atlas__check with stamp: true and views: ["${id}"]`,
 };
 
-const where = (a) => (a.scope === 'cross'
+const atlasWhere = (a) => (a.scope === 'cross'
   ? `cross-project atlas (mode: ${a.mode}, shared: ${a.shared})`
   : `${a.project}${a.worktree ? `/${a.worktree}` : ''} atlas (mode: ${a.mode}, shared: ${a.shared}${a.ignored ? ', ignored: true' : ''})`);
+/** The transition a reply is about: a put's or delete's id, a read's or check's `transition.id`; null for none. */
+const transitionOf = (d) => (typeof d.transition === 'string' ? d.transition : typeof d.transition?.id === 'string' ? d.transition.id : null);
+/** The header: where, then `, transition <id>` when the reply is about one. */
+const where = (d) => `${atlasWhere(d.atlas)}${transitionOf(d) ? `, transition ${transitionOf(d)}` : ''}`;
+
+/** `+a ~c −r` of one item kind's counts. */
+const countsText = (c) => `+${c.added} ~${c.changed} −${c.removed}`;
+const changesText = (ch) => `elements ${countsText(ch.elements)}, views ${countsText(ch.views)}`;
+/** One transition summary line. */
+const transitionLine = (t) => `  ${t.id} — ${t.title ?? '(untitled)'} (${t.changes ? changesText(t.changes) : 'does not parse'}${t.conflicts ? `, conflicts ${t.conflicts}` : ''}${t.valid ? '' : ', invalid'})`;
+
+/** A check's conformance section: the verdict counts, each pending and diverged anchor with its reason, the conflicts, the notices. */
+function conformanceBlock(c) {
+  const listed = c.anchors.filter((a) => a.verdict === 'pending' || a.verdict === 'diverged' || a.verdict === 'unknown');
+  return [
+    `conformance: resolved ${c.counts.resolved}, pending ${c.counts.pending}, diverged ${c.counts.diverged}${c.counts.unknown ? `, unknown ${c.counts.unknown}` : ''}`,
+    ...listed.map((a) => `  ${a.verdict.padEnd(9)} ${a.status.padEnd(9)} ${a.ref} — ${ownerLabel(a.owner)}${a.reason ? ` — ${a.reason}` : ''}`),
+    ...c.conflicts.map((x) => `  conflict  ${x.kind} ${x.id} (${x.change}) — ${x.reason}`),
+    ...c.notices.map((n) => `notice: ${n}`),
+  ];
+}
 /** The hint for a worktree that lacks its link to the project's shared atlas, as a line after the header; none otherwise. */
 const linkHint = (a) => (a.link ? [`No atlas link here: this project keeps one shared atlas in its main checkout, and this worktree lacks the .atlas link to it, so no elements or views show. Run the project's .code-conductor/post-worktree-create.sh by hand (argv in the code-conductor:worktree-hooks skill's "How it runs").${linkRemedy(a.link)}`] : []);
 const problemLine = (p) => `  ${p.severity === 'error' ? 'E' : 'W'} ${p.code} ${p.file} ${p.path}: ${p.message}`;
@@ -95,7 +116,7 @@ function compactCheck(d) {
 
 export const views = {
   readAtlas: (d) => [
-    `${where(d.atlas)} at ${d.atlas.root ?? '(no root)'}`,
+    `${where(d)} at ${d.atlas.root ?? '(no root)'}`,
     ...linkHint(d.atlas),
     ...(d.atlas.scope === 'project' && d.atlas.mode === 'absent' && !d.atlas.link
       ? [`No atlas here yet. Before the first write, set it up with the Code Atlas convention's scaffold (${SCAFFOLD_FILE} in the code-atlas plugin; ask your conductor for it if you cannot read it): it has you ask the user whether the atlas is in-tree or out-of-tree.`]
@@ -103,28 +124,33 @@ export const views = {
     `elements (${d.elements.length}): ${d.elements.map((e) => `${e.id} [${e.kind}]`).join(', ') || 'none'}`,
     `views (${d.views.length}):`,
     ...d.views.map((v) => `  ${v.id} — ${v.title ?? '(untitled)'} [${v.tier}${v.type ? `/${v.type}` : ''}]${v.verifiedAt ? ` verified ${v.verifiedAt.at}` : ''}`),
+    ...(d.transitions.length ? [`transitions (${d.transitions.length}):`, ...d.transitions.map(transitionLine)] : []),
     ...problemsBlock(d.problems),
   ].join('\n'),
   getView: (d) => [
-    `${where(d.atlas)}`,
+    `${where(d)}`,
     `view ${JSON.stringify(d.view)}`,
     ...(d.source !== null ? ['source:', d.source] : []),
     `elements: ${JSON.stringify(d.elements)}`,
     ...viewStatusBlock(d.status),
   ].join('\n'),
-  putElements: (d) => [`${where(d.atlas)}: created ${d.created.join(', ') || 'none'}; updated ${d.updated.join(', ') || 'none'}`, ...putAnchors(d.anchors)].join('\n'),
-  putView: (d) => [`${where(d.atlas)}: view ${d.view} ${d.created ? 'created' : 'updated'}`, ...putAnchors(d.anchors)].join('\n'),
-  remove: (d) => `${where(d.atlas)}: deleted elements ${d.deleted.elements.join(', ') || 'none'}; views ${d.deleted.views.join(', ') || 'none'}`,
+  putElements: (d) => [`${where(d)}: created ${d.created.join(', ') || 'none'}; updated ${d.updated.join(', ') || 'none'}`, ...putAnchors(d.anchors)].join('\n'),
+  putView: (d) => [`${where(d)}: view ${d.view} ${d.created ? 'created' : 'updated'}`, ...putAnchors(d.anchors)].join('\n'),
+  remove: (d) => `${where(d)}: deleted elements ${d.deleted.elements.join(', ') || 'none'}; views ${d.deleted.views.join(', ') || 'none'}`,
   check: (d, args = {}) => [
-    `${where(d.atlas)}: ${d.valid ? 'valid' : 'INVALID'}`,
+    `${where(d)}: ${d.valid ? 'valid' : 'INVALID'}`,
     ...linkHint(d.atlas),
     ...(d.stamped ? [`stamped ${d.stamped.anchors} anchor(s) in ${d.stamped.views.join(', ')} at ${d.stamped.at}${d.stamped.commit ? ` (HEAD ${d.stamped.commit.slice(0, 12)})` : ''}`] : []),
     ...(d.stamped?.notice ? [`notice: ${d.stamped.notice}`] : []),
     ...(args.verbose === true ? d.views.flatMap(viewStatusBlock) : compactCheck(d)),
+    ...(d.transition ? conformanceBlock(d.transition) : []),
     ...problemsBlock(d.problems),
   ].join('\n'),
+  putTransition: (d) => `${where(d)}: ${d.created ? 'created' : 'updated'}`,
+  applyTransition: (d) => `${where(d)}: applied (${changesText(d.applied)}); the transition file is removed. Check, render and stamp the views it touched.`,
+  discardTransition: (d) => `${atlasWhere(d.atlas)}: discarded transition ${d.discarded}`,
   renderView: (d) => [
-    `${where(d.atlas)}`,
+    `${where(d)}`,
     `rendered ${d.view} (${[d.tier, d.theme, d.viewport ? `${d.viewport.width}x${d.viewport.height}` : d.scale !== null ? `scale ${scaleText(d.scale)}` : ''].filter(Boolean).join(', ')}): ${d.path} (${d.width}×${d.height}, ${d.bytes} bytes). Open it with Read to see it.`,
     ...(d.state === 'error' ? ['state: error — the viewer could not draw this view; the image shows its error'] : []),
     ...(d.fonts === 'fallback' ? ["fonts: fallback — cc's theme was unreachable, so text uses the system font and layout can differ from cc"] : []),
