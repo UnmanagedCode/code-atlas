@@ -79,3 +79,11 @@ contractTests('cpp', {
   bodyEdit: ['return id + count', 'return id - count'],
   ambiguous: 'ptr',
 });
+
+test('cpp: a prototype with no definition anywhere is a declaration, an in-class one is a member, and one with a definition still counts once', async () => {
+  // Invariant: a prototype is suppressed only by a definition of the same symbol.
+  const lone = await qnames('a.h', 'int compute(int);\nclass C { void run(); };\n');
+  assert.deepEqual(lone, ['compute', 'C', 'C.run']);
+  const both = await qnames('a.cpp', 'int compute(int);\nint compute(int x) { return x; }\n');
+  assert.deepEqual(both, ['compute']);
+});

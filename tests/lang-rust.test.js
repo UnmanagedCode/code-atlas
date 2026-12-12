@@ -69,3 +69,12 @@ test('rust: editing a doc comment inside an item does not change its hash, and a
   const inner = text.replace('        println!("{}", text);', '        /// not a real doc\n        println!("{}", text);');
   assert.equal((await resolveOne('a.rs', inner, 'Store.get')).hash, before, 'a doc comment inside a body is stripped with its line break');
 });
+
+test('rust: a trailing doc comment inside a body does not change the hash', async () => {
+  // Invariant: a `///` line is a comment wherever it sits, including as the last line before the closing brace.
+  const plain = 'fn f() {\n    let a = 1;\n}\n';
+  const trailing = 'fn f() {\n    let a = 1;\n    /// trailing\n}\n';
+  assert.equal((await resolveOne('a.rs', trailing, 'f')).hash, (await resolveOne('a.rs', plain, 'f')).hash);
+  const strukt = (await resolveOne('a.rs', 'struct S {\n    a: u32,\n    /// last\n}\n', 'S')).hash;
+  assert.equal(strukt, (await resolveOne('a.rs', 'struct S {\n    a: u32,\n}\n', 'S')).hash);
+});

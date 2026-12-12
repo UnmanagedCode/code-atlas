@@ -49,3 +49,11 @@ contractTests('php', {
   bodyEdit: ['Util::run($id);', 'Util::run($id + 1);'],
   ambiguous: 'Store.hidden',
 });
+
+test('php: a nullsafe call is a call with its receiver; a nowdoc body holds no definitions', async () => {
+  // Invariant: `$a?->m()` reads as a call on `$a`; a nowdoc is string text, so a declaration inside it is not a symbol.
+  const src = '<?php\nclass A {\n  function run($o) {\n    $o?->touch();\n    return <<<\'RAW\'\nfunction fake() {}\nRAW;\n  }\n}\n';
+  assert.deepEqual(await qnames('a.php', src), ['A', 'A.run']);
+  const run = (await factsOf('a.php', src)).types[0].members[0];
+  assert.deepEqual(run.calls.map((c) => [c.callee, c.receiver]), [['touch', '$o']]);
+});

@@ -4,7 +4,7 @@ How a file type gets symbols. Code: `src/anchors/languages.js` (the registry), `
 
 ## Registry
 
-`FAMILIES` (`src/anchors/languages.js`) maps a family id to its **entry**, each exported by `src/anchors/languages/<id>.js`. `GRAMMARS`, `LANGUAGES` (extension → grammar), `COMMENT_TYPES`, `STRING_TYPES` and `grammarFor(path)` are derived from it; nothing else lists extensions or node types. `TEXT_FALLBACK_EXCLUDED` (extensions that are prose, markup or data) is the only other list there.
+`FAMILIES` (`src/anchors/languages.js`) maps a family id to its **entry**, each exported by `src/anchors/languages/<id>.js`. `GRAMMARS`, `LANGUAGES` (extension → grammar), `COMMENT_TYPES`, `STRING_TYPES` and `grammarFor(path)` are derived from it; a family's extensions and comment, string and definition node types come from its entry, and the per-family table below only describes them. `DEFINITION_TYPES` and `LOCAL_DEFINITION_VALUES` (the JavaScript, TypeScript and Python definition rules) and `TEXT_FALLBACK_EXCLUDED` (extensions that are prose, markup or data) are the only other lists there.
 
 | Entry field | Meaning |
 |---|---|
@@ -14,7 +14,7 @@ How a file type gets symbols. Code: `src/anchors/languages.js` (the registry), `
 | `strings` | string node types: a newline inside one is content (whole literal nodes for the query families) |
 | `definitions` | a tree-sitter query ([below](#definitions-query)), or `js` / `python` for the hand-written rule |
 | `facts` | a tree-sitter query for the code facts ([code-facts.md](code-facts.md#facts-query)); an object gives one per grammar name, with `default` |
-| `nameSeparators` | a captured `@name` is split into segments on these (`::` in C++ and Ruby, `\` in PHP) |
+| `nameSeparators` | a captured `@name` is split into segments on these (`::` in C++ and Ruby) |
 | `nameStrip` | a regex source removed from a captured name (PowerShell `^\$`) |
 | `opaque` | node types whose subtree holds no definitions (a Java anonymous class body) |
 | `wrappers` | a definition whose parent is one of these takes the parent's range (C++ `template_declaration`) |
@@ -48,10 +48,10 @@ JavaScript, TypeScript and Python keep their hand-written rule (`definitionOf`):
 
 | Family (extensions) | Rules |
 |---|---|
-| csharp (`.cs`) | a namespace never qualifies, block or file-scoped; same-named types in two namespaces of one file are `ambiguous`; `int a, b;` is two fields; a `const` field is a constant; a local function counts (`Store.Get.Helper`); overloads are `ambiguous`. Not definitions: destructor, operator, conversion operator, indexer, enum members |
+| csharp (`.cs`) | a namespace never qualifies, block or file-scoped; same-named types in two namespaces of one file are `ambiguous`; `int a, b;` is two fields; a `const` field is a constant; a property's signature includes its accessor list (`Name { get; set; }`); a local function counts (`Store.Get.Helper`); overloads are `ambiguous`. Not definitions: destructor, operator, conversion operator, indexer, enum members |
 | java (`.java`) | a package never qualifies; annotations are inside the range; record compact constructors are constructors. Not definitions: enum constants, lambdas, anonymous-class members |
 | go (`.go`) | a method is `Receiver.Method` (pointer and generic receivers resolve to the type name) and belongs to that type even when it is not declared in the file; a struct's fields and an interface's methods qualify by the type; `type X = Y`, `type X int` are type aliases; package-level `var`/`const` only, grouped or not. Not definitions: function-local declarations |
-| rust (`.rs`) | `impl Store` and `impl Display for Store` both qualify by `Store`, so two traits' same-named methods are `ambiguous`; `mod` with a body qualifies (kind namespace); leading `#[…]` attributes are inside the range, the doc comment above is not; `macro_rules!` is a macro definition. Not definitions: enum variants |
+| rust (`.rs`) | `impl Store` and `impl Display for Store` both qualify by `Store`, so two traits' same-named methods are `ambiguous`; `impl path::Type` attaches its members to the last segment (`Type`); `mod` with a body qualifies (kind namespace); leading `#[…]` attributes are inside the range, the doc comment above is not; `macro_rules!` is a macro definition. Not definitions: enum variants |
 | cpp (`.cpp .cc .cxx .c++ .hpp .hh .hxx .h .c .ipp .inl`) | a namespace never qualifies; `Store::get` and `a::b::C::m` split on `::`; an in-class prototype counts only when the file has no definition of that name; a `template<…>` takes the template's range; C files are parsed by this grammar. Not definitions: destructors, operators, lambdas, macros |
 | php (`.php`) | a namespace never qualifies, `namespace X;` and `namespace X { }` alike; a property is named without its `$` (`Store.count`); class constants count. Not definitions: enum cases, promoted constructor properties |
 | ruby (`.rb`) | `class` and `module` qualify; `Acme::Billing::Other` splits; `valid?`, `save!`, `name=` are names; `singleton_class` is transparent (`class << self`); top-level `X = …` is a constant. Not definitions: `attr_*`, metaprogramming |
@@ -59,7 +59,7 @@ JavaScript, TypeScript and Python keep their hand-written rule (`definitionOf`):
 | powershell (`.ps1 .psm1`) | functions (`Get-Thing`), classes, enums, class methods and properties (`$` stripped: `Store.Count`) |
 | javascript, typescript, tsx, python | [anchors.md → Qualified names](anchors.md#qualified-names) |
 
-Every family keeps overloads `ambiguous` as anchors; the facts API lists each overload separately.
+Every family keeps overloads `ambiguous` as anchors; the facts API lists each overload separately, including a TypeScript overload signature, which is a facts member but not a definition.
 
 ## Text fallback
 

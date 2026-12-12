@@ -18,8 +18,8 @@ const KTEL = { id: 'kstore', kind: 'module', name: 'Kotlin store', anchors: [{ p
 const MAP = { id: 'main', title: 'Main', tier: 'schema', type: 'map', nodes: ['gostore', 'kstore', 'api'], edges: [] };
 const API = { id: 'api', kind: 'module', name: 'API', anchors: [{ path: 'src/api.js', symbol: 'listItems' }] };
 
-async function setup(t) {
-  const repo = makeRepo(t, { extra: { 'lib/store.go': GO, 'lib/Store.kt': KT } });
+async function setup(t, extra = {}) {
+  const repo = makeRepo(t, { extra: { 'lib/store.go': GO, 'lib/Store.kt': KT, ...extra } });
   const app = await startApp(t, { projects: { app: { dir: repo } } });
   const call = async (tool, args = {}, format = 'json') => {
     const body = await app.call(tool, args, { caller: { project: 'app' }, format });
@@ -91,4 +91,26 @@ test('a fallback anchor new to a transition and naming nothing yet reads planned
   const checked = await call('check', { transition: 'port' });
   assert.equal(checked.transition.anchors[0].verdict, 'pending');
   assert.equal(checked.transition.anchors[0].approximate, undefined, 'a file that does not exist is not read by text match');
+});
+
+test('a fallback anchor in a transition whose file exists but whose symbol is missing or ambiguous says approximate in JSON and text', async (t) => {
+  // Invariant: a text-match verdict on an existing file is approximate wherever it is reported: transition conformance (JSON and
+  // text) and the reply's own schema, which declares the key. (A symbol no base anchor names reads planned, so the base names both.)
+  const DUP = 'class Dup {\n    fun run() {}\n    fun run(x: Int) {}\n}\n';
+  const { call } = await setup(t, { 'lib/Dup.kt': DUP });
+  const anchors = [{ path: 'lib/Store.kt', symbol: 'Store.gone' }, { path: 'lib/Dup.kt', symbol: 'Dup.run' }];
+  await call('put_elements', { elements: [{ id: 'later', kind: 'module', name: 'Later', anchors }] });
+  await call('put_view', { view: { ...MAP, nodes: ['later'] } });
+  await call('put_transition', { id: 'port', title: 'Port' });
+  await call('put_elements', { elements: [{ id: 'later', kind: 'module', name: 'Later again', anchors }], transition: 'port' });
+  const checked = await call('check', { transition: 'port' });
+  const byRef = Object.fromEntries(checked.transition.anchors.map((a) => [a.ref, a]));
+  for (const ref of ['lib/Store.kt#Store.gone', 'lib/Dup.kt#Dup.run']) {
+    assert.equal(byRef[ref].verdict, 'diverged', ref);
+    assert.equal(byRef[ref].approximate, true, ref);
+  }
+  const text = await call('check', { transition: 'port' }, 'text');
+  assert.match(text, /lib\/Store\.kt#Store\.gone[^\n]*approximate \(text match\)/);
+  assert.match(text, /lib\/Dup\.kt#Dup\.run[^\n]*approximate \(text match\)/);
+  assert.ok(JSON.stringify(OUTPUT.check).includes('"approximate"'), 'the check reply schema declares approximate');
 });

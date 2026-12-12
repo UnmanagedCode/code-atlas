@@ -59,3 +59,10 @@ contractTests('csharp', {
   bodyEdit: ['this.items?.Add(1);', 'this.items?.Add(2);'],
   ambiguous: 'Store.Get',
 });
+
+test('csharp: an import keeps the generic arguments of an alias or static using; a record base list has the base first', async () => {
+  // Invariant: `<…>` is stripped from an import source only when it delimits the whole source, never a generic's arguments.
+  const f = await factsOf('a.cs', 'using Alias = System.Collections.Generic.List<int>;\nusing static Some.Generic<int>;\nusing System.Linq;\npublic record Pair(int X) : Base, IThing;\n');
+  assert.deepEqual(f.imports.map((i) => i.source), ['System.Collections.Generic.List<int>', 'Some.Generic<int>', 'System.Linq']);
+  assert.deepEqual(f.types.find((t) => t.symbol === 'Pair').supertypes.map((s) => [s.name, s.relation]), [['Base', null], ['IThing', 'implements']]);
+});

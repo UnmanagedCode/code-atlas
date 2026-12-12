@@ -57,3 +57,11 @@ contractTests('ruby', {
   bodyEdit: ['Util.run(@name)', 'Util.run(@other)'],
   ambiguous: 'Acme.Billing.Store.late',
 });
+
+test('ruby: a top-level `private` section and `private :name` apply at the top level; `prepend` is a mixes-in', async () => {
+  // Invariant: visibility is read where the definition lives, including the program's top level.
+  const f = await factsOf('a.rb', 'def shown; end\nprivate\ndef hidden; end\npublic\ndef again; end\ndef named; end\nprivate :named\n');
+  assert.deepEqual(Object.fromEntries(f.declarations.map((d) => [d.name, d.visibility])), { shown: 'public', hidden: 'private', again: 'public', named: 'private' });
+  const g = await factsOf('a.rb', 'class A\n  prepend Loud\n  include Quiet\nend\n');
+  assert.deepEqual(g.types[0].supertypes.map((s) => [s.name, s.relation]), [['Loud', 'mixes-in'], ['Quiet', 'mixes-in']]);
+});

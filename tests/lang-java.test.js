@@ -42,3 +42,10 @@ contractTests('java', {
   bodyEdit: ['Runnable r = () -> run();', 'Runnable r = () -> stop();'],
   ambiguous: 'Store.get',
 });
+
+test('java: a method inside an enum constant body is not a definition or a member of the enum', async () => {
+  // Invariant: an enum constant's body is opaque, like an anonymous class: nothing in it is a symbol.
+  const src = 'enum Color {\n  RED { void paint() {} },\n  GREEN;\n  void own() {}\n}\n';
+  assert.deepEqual(await qnames('A.java', src), ['Color', 'Color.own']);
+  assert.deepEqual((await factsOf('A.java', src)).types[0].members.map((m) => m.name), ['own']);
+});

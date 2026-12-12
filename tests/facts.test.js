@@ -3,6 +3,7 @@ import test from 'node:test';
 import { codeFacts } from '../src/anchors/facts.js';
 import { CALL_RECEIVER_MAX_CHARS, SIGNATURE_MAX_CHARS } from '../src/limits.js';
 import { SOURCES } from './_fixtures.js';
+import { resolveOne } from './_languageHarness.js';
 
 // The code-facts API (src/anchors/facts.js) for the languages that predate it, and its limits.
 
@@ -105,4 +106,15 @@ test('a call receiver is cut at CALL_RECEIVER_MAX_CHARS with an ellipsis; a call
   assert.equal(calls[0].receiver.length, CALL_RECEIVER_MAX_CHARS);
   assert.ok(calls[0].receiver.endsWith('…'));
   assert.ok(!f.declarations.some((d) => d.calls.some((c) => c.callee === 'topLevel')));
+});
+
+test('ts facts: interface members and class overload signatures are members with their own signature and range, and no anchor target', async () => {
+  // Invariant: the facts list members the definitions rule does not (interface members, overload signatures); anchors and their
+  // hashes stay as they were (tests/hash-stability.test.js).
+  const src = 'interface I {\n  a: number;\n  m(x: number): void;\n  n?(): string;\n}\nclass C {\n  f(x: number): void;\n  f(x: string): void;\n  f(x: any) {}\n}\n';
+  const f = await codeFacts(src, 'a.ts');
+  const members = (sym) => f.types.find((t) => t.symbol === sym).members.map((m) => [m.name, m.kind, m.signature, m.line, m.endLine]);
+  assert.deepEqual(members('I'), [['a', 'property', 'a: number', 2, 2], ['m', 'method', 'm(x: number): void', 3, 3], ['n', 'method', 'n?(): string', 4, 4]]);
+  assert.deepEqual(members('C'), [['f', 'method', 'f(x: number): void', 7, 7], ['f', 'method', 'f(x: string): void', 8, 8], ['f', 'method', 'f(x: any)', 9, 9]]);
+  assert.equal((await resolveOne('a.ts', src, 'I.m')).state, 'missing', 'an interface member is not an anchor target');
 });

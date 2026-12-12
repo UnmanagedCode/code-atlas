@@ -67,5 +67,6 @@ test('the type kinds are definition kinds', () => {
 
 test('the text fallback exclusion and the grammar extensions are disjoint, and prose and data are excluded', () => {
   for (const ext of TEXT_FALLBACK_EXCLUDED) assert.equal(ext in LANGUAGES, false, ext);
-  for (const ext of ['.md', '.json', '.yaml', '.html', '.css', '.xml', '.toml', '.txt']) assert.ok(TEXT_FALLBACK_EXCLUDED.has(ext), ext);
+  // The plan's list: every prose, markup and data extension.
+  for (const ext of ['.md', '.markdown', '.txt', '.rst', '.adoc', '.json', '.jsonc', '.yaml', '.yml', '.toml', '.ini', '.cfg', '.conf', '.xml', '.html', '.htm', '.svg', '.css', '.scss', '.less', '.csv', '.tsv', '.lock', '.log']) assert.ok(TEXT_FALLBACK_EXCLUDED.has(ext), ext);
 });

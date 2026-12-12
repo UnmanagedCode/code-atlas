@@ -36,7 +36,7 @@ JavaScript, TypeScript, TSX and Python use a hand-written rule: the node types a
 - Computed and string-literal member names are not definitions.
 - Matching is exact. There is no suffix matching: `get` does not find `Store.get`. A missing symbol's reason only suggests near definitions (below); a suggestion never resolves an anchor.
 - A getter and setter of the same name share a qualified name, so they are `ambiguous`.
-- An overload is `ambiguous` too: anchor the class, or the one definition that has a name of its own. The facts API ([code-facts.md](code-facts.md)) lists each overload with its own signature and line range.
+- An overload is `ambiguous` too: anchor the class, or the one definition that has a name of its own. The facts API ([code-facts.md](code-facts.md)) lists each overload with its own signature and line range, in every language (a TypeScript overload signature is a facts member only, never an anchor target).
 - A namespace or package (C#, C++, PHP, Java, Go) never qualifies, so same-named types in two namespaces of one file are `ambiguous`. A Rust `mod`, a Ruby `module` and a TypeScript `namespace` do qualify ([languages.md](languages.md#naming-rules-per-family)).
 
 ## Hash
