@@ -77,8 +77,8 @@ describe('SequenceView', () => {
     expect(screen.getByRole('group', { name: 'opt fragment: card, messages 2–4' })).toBeTruthy();
   });
 
-  // Invariant: a row reserves the height its label was drawn at (a badge that wrapped below the text included), measured before the
-  // view reports ready; a label drawn as tall as its lines moves nothing.
+  // Invariant: a row reserves the height its label was drawn at (a badge that wrapped below the text included), in layout px whatever
+  // the zoom it was measured at, before the view reports ready; a label drawn as tall as its lines moves nothing.
   it('a label drawn taller than its lines is reserved: its row and those after move down by the difference, then the view is ready', async () => {
     const rows = (c: HTMLElement) => [...c.querySelectorAll('.atlas-flow-num-badge')].map((r) => Number(r.getAttribute('y')));
     const settle = async (p: RendererProps) => waitFor(() => expect(p.onRenderState).toHaveBeenLastCalledWith('ready'));
@@ -87,12 +87,14 @@ describe('SequenceView', () => {
     await settle(plain);
     const ys = rows(before.container);
     before.unmount();
-    // The picture's box has its layout width (scale 1); "charge it" (row 2) is drawn DRAWN tall, every other label as tall as its lines.
+    // The picture is drawn at half its size (each box's screen width is half its layout width); "charge it" (row 2) is drawn DRAWN
+    // layout px tall, every other label as tall as its lines: on screen, each is half that.
+    const K = 0.5;
     const DRAWN = 40;
     const LINES = 19;
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const h = this.matches('.atlas-flow-label[data-step="1"]') ? DRAWN : this.matches('.atlas-flow-label') ? LINES : 0;
-      return { x: 0, y: 0, top: 0, left: 0, bottom: h, right: 0, width: parseFloat(this.style.width) || 0, height: h, toJSON: () => ({}) } as DOMRect;
+      const h = K * (this.matches('.atlas-flow-label[data-step="1"]') ? DRAWN : this.matches('.atlas-flow-label') ? LINES : 0);
+      return { x: 0, y: 0, top: 0, left: 0, bottom: h, right: 0, width: K * (parseFloat(this.style.width) || 0), height: h, toJSON: () => ({}) } as DOMRect;
     });
     try {
       const p = props();

@@ -149,3 +149,17 @@ test('every meaning-carrying text of a sequence picture is at least 10px at SEQ_
   assert.match(diagram, /<text [^>]*className="atlas-flow-num"/, 'the message number is drawn with .atlas-flow-num');
   assert.doesNotMatch(diagram, /<text [^>]*font:/, 'no inline font on the diagram\'s text');
 });
+
+// Invariant: the sequence-view harness restates the stage's fit margin and centring threshold (`PAD`, `SPLIT_MAX` in ZoomStage.tsx)
+// because a scenario cannot import TypeScript, so the two must be the same values: a change to either side alone fails here.
+test('the sequence-view harness\'s PAD and SPLIT_MAX are ZoomStage\'s', () => {
+  const values = (text) => {
+    const pad = Number(/\bconst PAD = (\d+);/.exec(text)?.[1]);
+    const split = /\bconst SPLIT_MAX = (\d+) \* PAD;/.exec(text);
+    return { pad, split: split ? Number(split[1]) * pad : NaN };
+  };
+  const stage = values(read('components/ZoomStage.tsx'));
+  const harness = values(fs.readFileSync(path.join(import.meta.dirname, '..', 'harness', 'playwright', 'scenarios', 'sequence-view.mjs'), 'utf8'));
+  assert.ok(Number.isFinite(stage.pad) && Number.isFinite(stage.split), 'ZoomStage declares PAD and SPLIT_MAX = n * PAD');
+  assert.deepEqual(harness, stage);
+});

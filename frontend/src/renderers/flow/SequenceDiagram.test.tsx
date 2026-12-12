@@ -5,7 +5,7 @@ import { SequenceDiagram } from './SequenceDiagram';
 
 // Invariant: every row is numbered in order (flows and sequence views share this drawing), and its number's badge holds its digits:
 // a circle up to two digits, a pill as wide as the digits need from 100 on (a view holds up to VIEW_ITEMS_MAX rows), centred on the
-// arrow's start, with the arrow starting at the badge's edge.
+// arrow's start, with the arrow starting at the badge's edge on the side it goes.
 
 const PARTS = ['a', 'b', 'c'];
 const layout = layoutSequence({ participants: PARTS, steps: Array.from({ length: 1000 }, (_, i) => (i % 4 === 3 ? { from: 'b', to: 'b', label: `s${i}` } : { from: PARTS[i % 3], to: PARTS[(i + 1) % 3], label: `m${i}` })) });
@@ -32,7 +32,11 @@ describe('SequenceDiagram numbers', () => {
       expect(Number(badge.getAttribute('height'))).toBe(2 * SEQ.NUM_R);
       const start = s.self ? Number(/^M([\d.]+)/.exec(rows[i].querySelector('path')!.getAttribute('d')!)![1]) : Number(rows[i].querySelector('line')!.getAttribute('x1'));
       expect(Math.abs(start - s.x1)).toBeCloseTo(w / 2);
+      // The arrow leaves the badge on the side it goes: right for a self loop or a rightward arrow, left for a leftward one.
+      expect(Math.sign(start - s.x1)).toBe(s.self ? 1 : Math.sign(s.x2 - s.x1));
     }
+    expect(layout.steps[8].x2).toBeLessThan(layout.steps[8].x1);
+    expect(layout.steps[0].x2).toBeGreaterThan(layout.steps[0].x1);
     expect(Number(rows[99].querySelector('.atlas-flow-num-badge')!.getAttribute('width'))).toBeGreaterThan(2 * SEQ.NUM_R);
   });
 });
