@@ -75,7 +75,9 @@ function splitAtName(tokens, name) {
 export function signatureMatches(view, code, name) {
   const v = splitAtName(signatureTokens(view), name);
   const c = splitAtName(signatureTokens(code), name);
-  if (!v || !c) return false;
+  if (!v) return false;
+  // Facts cut a long signature at the cap; when the cut fell before the name there is nothing to compare, so it matches by name.
+  if (!c) return signatureTokens(code).at(-1) === '…';
   if (v.pre.length > c.pre.length || !v.pre.every((t, i) => t === c.pre[c.pre.length - v.pre.length + i])) return false;
   const cutV = v.post[v.post.length - 1] === '…';
   const cutC = c.post[c.post.length - 1] === '…';
@@ -98,7 +100,8 @@ export const normalizeSignature = (text) => signatureTokens(text).join(' ');
 /**
  * The signature a drafted view carries for code signature `code`: a leading run of `SIGNATURE_PREFIX_WORDS` removed (and the
  * parenthesised group right after `pub` or `func`: `pub(crate)`, a Go receiver). Only a prefix goes, so the draft matches its
- * code. A word equal to `name`, or followed by `(` (other than `pub`), is the member's own name and stays.
+ * code. A word equal to `name`, or followed by `(` (other than `pub`), is the member's own name and stays. Undefined when `name` is
+ * given and the code's text does not contain it (facts cut it before the name): such a signature could never match, so the draft omits it.
  */
 export function draftSignature(code, name = undefined) {
   let s = String(code ?? '').trim();
@@ -118,5 +121,6 @@ export function draftSignature(code, name = undefined) {
       s = s.slice(k + 1).trimStart();
     }
   }
+  if (name !== undefined && !splitAtName(signatureTokens(s), name)) return undefined;
   return s;
 }

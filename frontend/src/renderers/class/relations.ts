@@ -13,3 +13,13 @@ export const RELATION_INFO: Record<ClassRelation['kind'], { dashed: boolean; end
   aggregates: { dashed: false, end: 'diamond-hollow', meaning: 'aggregates: holds it, without owning it' },
   uses: { dashed: true, end: 'open', meaning: 'uses: calls or depends on it' },
 };
+
+/** The id of the SVG marker for `end`, in the colour of `change` (a transition's mark) or the plain edge colour. */
+export const markerId = (end: RelationEnd, change: 'added' | 'changed' | 'removed' | null) => `atlas-class-${end}${change ? `-${change}` : ''}`;
+
+/** Which end of the line carries the marker: a diamond sits at the `from` (owning) end as a start marker, every other mark at the `to` end. */
+export function relationMarkers(kind: ClassRelation['kind'], change: 'added' | 'changed' | 'removed' | null): { markerStart?: string; markerEnd?: string } {
+  const { end } = RELATION_INFO[kind];
+  const url = `url(#${markerId(end, change)})`;
+  return end === 'diamond' || end === 'diamond-hollow' ? { markerStart: url } : { markerEnd: url };
+}

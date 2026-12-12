@@ -218,7 +218,7 @@ What a transition does to a schema view, as the viewer draws it (`src/model/view
 | `KEY_UNKNOWN` | error | a key the object (or this tier) does not have; `links` in a project atlas's transition |
 | `FIELD_REQUIRED` | error | a required key is missing |
 | `FIELD_INVALID` | error | wrong type, enum value or length; a transition entry with both or neither of `put` and `delete`, or a delete with `base: null` |
-| `KIND_UNKNOWN` | error | a kind outside its vocabulary: an element `kind` outside `KINDS`, a class-view type, member or relation kind, a member `visibility` |
+| `KIND_UNKNOWN` | error | a kind outside its vocabulary: an element `kind` outside `KINDS`, a class-view type or member kind (a relation kind or member `visibility` outside its vocabulary is `FIELD_INVALID`) |
 | `CLASS_ITEM_DUPLICATE` | error | a class view's two types with one id, two members of a type with one name and normalised signature, or two relations with one `from\|to\|kind` |
 | `ANCHOR_PATH_INVALID` | error | an anchor path breaks the path rules |
 | `ANCHOR_SYMBOL_INVALID` | error | an anchor symbol is not a dotted qualified name (`SYMBOL_RE`) |

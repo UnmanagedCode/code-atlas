@@ -217,7 +217,7 @@ The viewer's state is its **own location inside the plugin frame**: the query st
 | `atlas=cross` | the cross-project atlas (instead of `project`) |
 | `view` | the view shown |
 | `trail` | repeated, one per drill ancestor of `view`, root first (between `view` and `el`; the key order is `view`, `trail`, `el`, `focus`, `transition`, `side`, `render`, `snapshot`). A view of the route's own atlas is its bare id; a view of another atlas is `<view>@<targetKey>` (`landscape@cross`, `map@p:shop`, `map@p:shop/feature-x`; `@` is never in a view id, so the first `@` splits). Kept only with `view`. Normalised on read: steps are unique and exclude the current view (a repeat cuts the path back to its first visit), malformed entries are dropped. A link without it shows `atlas › view` |
-| `el` | the element ref selected in it |
+| `el` | the element ref selected in it; in a class view, the id of the selected type |
 | `focus` | `1`: a map shows only `el` and its neighbours; ignored without `el` (and dropped when `el` is); also ignored, and removed from the URL in place, when the viewer's stage is smaller than `FOCUS_MIN_STAGE` (`renderers/map/focus.ts`); a 0×0 stage measurement (cc hiding the keep-alive frame) does not count: `focus=1` survives a hide, and in a frame that boots hidden it is kept until the first visible measurement |
 | `transition` | transition mode: the atlas's transition with that id, shown as its after picture (`api/*` with `transition`); kept with an atlas. An unknown one shows an empty state with a link back to the atlas |
 | `side` | `before`: transition mode's base picture; kept only with `transition`. `after` is the default and is never written |

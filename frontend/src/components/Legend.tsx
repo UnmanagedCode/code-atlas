@@ -3,7 +3,7 @@ import { KIND_INFO, KIND_LIST } from '@/theme/kinds';
 import { CHANGE_INFO, CHANGES } from '@/theme/change';
 import { STATUS_INFO } from '@/theme/status';
 import type { ViewStatusName } from '@/lib/types';
-import { APPROXIMATE_TITLE, ApproximateMark } from './ApproximateMark';
+import { APPROXIMATE_MEANING, ApproximateMark } from './ApproximateMark';
 import { StatusBadge } from './StatusBadge';
 import { RELATION_INFO, RELATIONS } from '@/renderers/class/relations';
 
@@ -48,6 +48,17 @@ export function LegendContent({ tier, transition = false }: { tier?: 'map' | 'fl
           </dl>
         </section>
       )}
+      {tier === 'class' && (
+        <section>
+          <h3 className={h}>Relations</h3>
+          <ul className="space-y-1.5">
+            {RELATIONS.map((k) => (
+              <li key={k} className="flex items-center gap-2"><RelationSwatch kind={k} /><span className="text-muted-foreground">{RELATION_INFO[k].meaning}</span></li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {tier !== 'class' && (
       <section>
         <h3 className={h}>Elements</h3>
         <ul className="grid grid-cols-2 gap-x-3 gap-y-2.5">
@@ -58,6 +69,7 @@ export function LegendContent({ tier, transition = false }: { tier?: 'map' | 'fl
           ))}
         </ul>
       </section>
+      )}
       <section>
         <h3 className={h}>Stale: the code moved on</h3>
         {/* Two columns: the badge column takes the widest badge, whatever the font. */}
@@ -74,19 +86,9 @@ export function LegendContent({ tier, transition = false }: { tier?: 'map' | 'fl
           {CALM.map((s) => (
             <div key={s} className="contents"><dt><StatusBadge status={s} className="w-full justify-start" /></dt><dd className="text-muted-foreground">{STATUS_INFO[s].meaning}</dd></div>
           ))}
-          <div className="contents"><dt><span className="atlas-badge w-full justify-start"><ApproximateMark className="text-inherit" />approximate</span></dt><dd className="text-muted-foreground">{APPROXIMATE_TITLE.replace(/^approximate: /, 'Read ')}</dd></div>
+          <div className="contents"><dt><span className="atlas-badge w-full justify-start"><ApproximateMark className="text-inherit" />approximate</span></dt><dd className="text-muted-foreground">{APPROXIMATE_MEANING}</dd></div>
         </dl>
       </section>
-      {tier === 'class' && (
-        <section>
-          <h3 className={h}>Relations</h3>
-          <ul className="space-y-1.5">
-            {RELATIONS.map((k) => (
-              <li key={k} className="flex items-center gap-2"><RelationSwatch kind={k} /><span className="text-muted-foreground">{RELATION_INFO[k].meaning}</span></li>
-            ))}
-          </ul>
-        </section>
-      )}
       {tier !== 'map' && tier !== 'class' && (
         <section>
           <h3 className={h}>Flow steps</h3>

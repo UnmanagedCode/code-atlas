@@ -38,6 +38,9 @@ src/anchors/parser.js     tree-sitter runtime, one parser per grammar, PARSE_BUD
 src/anchors/definitions.js  walkDefinitions, definitions: one walk, classified by the hand-written JS/Python rule or the family's definitions query; DEFINITION_KINDS, TYPE_KINDS
 src/anchors/textDefinitions.js  the grammar-free fallback: maskText, scanText, textDefinitions, textFacts
 src/anchors/read.js       readDefinitions: the one entry from file text to definitions (grammar or fallback), used by resolve and change
+src/anchors/classCheck.js  checkClassView: class-view items (type, member, relation) against the code's facts; baseItemIndex for planned
+src/classDraft.js         draftClassView: a class view drafted from facts
+src/model/signature.js    signatureMatches, draftSignature: token comparison of signatures
 src/anchors/facts.js      codeFacts: types, members, supertypes, imports, calls of a file (docs/code-facts.md)
 src/anchors/symbols.js    normalize, bodyHash, textHash, legacyBodyHash, comment and string marks; re-exports definitions
 src/anchors/resolve.js    resolveLocations: one source batch per checkout; blobId
@@ -109,6 +112,7 @@ frontend/
   - **Focus** (`focusDoc`, `FOCUS_LAYOUT_OPTIONS`): the selected node, its neighbours and its own edges, laid out left to right (a neighbourhood is shallow and wide; nodes are 224×60) with labels wrapped by `FOCUS_LABEL_WRAP`; cached apart from the whole map. The fit subtracts the Inspector's measured width and the banner's measured height plus `BANNER_GAP` (`fitted`'s `cover` and `top`), each ignored when it would leave under `MIN_UNCOVERED` of the stage.
   - **Focus gate:** `ViewPage` measures the view stage; below `FOCUS_MIN_STAGE` (`focusFits`) the Focus control is hidden (`RendererProps.focusAvailable`) and a requested focus is dropped with `replaceRoute`, so Back never returns to it. `useSize` ignores a 0×0 measurement (cc hiding the keep-alive frame with `display:none`) and keeps the last size, so a hide never re-evaluates focus while a real resize below the minimum still leaves it. The constant is the smallest stage at which every focused node of the `conductor` map keeps names at 10px or more with the Inspector and banner clear.
   - **Flow labels** wrap at the column (`wrapLines`, `layoutFlow`'s measurer from `lib/measureText.ts`); rows reserve one `SEQ.LINE` per line.
+- **Class view tests**: `renderers/class/ClassView.test.tsx` (status merge, click wiring, marks), `relations.test.ts` (`RELATION_INFO`, markers per kind and change), `components/TypeInspector.test.tsx`, `lib/derive.test.ts` (tier grouping); the harness `class-view` scenario asserts computed edge paint, marker identity, the cropped fit and relation clicks.
 - **Class layout** (`renderers/class/toClassElkGraph.ts`): top-down layered ELK; a type node's height comes from its rows (`HEAD_H`, `ROW_H`, `COMPARTMENT_PAD`, folded past `TYPE_ROWS_MAX`) and its width from the measured row text, clamped to `TYPE_MIN_W`..`TYPE_MAX_W`; `inherits` and `implements` edges are laid out reversed so supertypes sit above. `AtlasEdge` and `Controls` are the map's, exported from `MapView.tsx`. Class-view items arrive as `ViewStatus.items`; in transition mode `ViewPage.sideOf` re-indexes them to the merged document (`diffClass`).
 - **Build:** `npm install` runs `prepare`, which builds the page and then the toolkit. Unbuilt, the backend still serves the tools and health; the page answers 503.
 

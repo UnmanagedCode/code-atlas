@@ -91,3 +91,30 @@ test('checking a draft against the same facts reads no missing, differs or diver
   assert.ok(items.length > 10);
   assert.deepEqual(items.filter((i) => !['ok'].includes(i.status)).map((i) => `${i.ref} ${i.status} ${i.reason}`), []);
 });
+
+// Invariant: a method whose long generic return type makes the facts cut its signature before the name drafts without a signature, and
+// the draft of unchanged code checks clean (no differs), so stamping is not refused.
+test('a signature cut before the member name is left out of the draft and the draft checks clean', async () => {
+  const generic = `java.util.Map<${'String, '.repeat(60)}Integer>`;
+  const src = `class Repo {\n  public static ${generic} lookup(int a) { return null; }\n}\n`;
+  const fs = await facts({ 'Repo.java': src });
+  const member = fs[0].facts.types[0].members.find((m) => m.name === 'lookup');
+  assert.ok(member.signature.endsWith('…') && !/lookup/.test(member.signature), 'the facts cut before the name');
+  const d = draftClassView({ view: 'v', title: 'V', files: fs });
+  const drafted = d.view.types[0].members.find((m) => m.name === 'lookup');
+  assert.ok(drafted && !('signature' in drafted));
+  assert.deepEqual(checked(d.view, fs).filter((i) => i.status !== 'ok'), []);
+});
+
+// Invariant: a drafted type that embeds another drafted type (Go) gets a `composes` relation, one that mixes in another (Ruby) an
+// `implements` relation, and the draft of that unchanged code checks clean.
+test('embedding (Go) and mixing in (Ruby) between drafted types draft the right relation kinds and check clean', async () => {
+  const go = await facts({ 'a.go': 'package a\n\ntype Base struct{ N int }\n\ntype Child struct {\n\tBase\n\tM int\n}\n' });
+  const gd = draftClassView({ view: 'v', title: 'V', files: go });
+  assert.deepEqual(gd.view.relations.filter((r) => r.from === 'child').map((r) => [r.to, r.kind]), [['base', 'composes']]);
+  assert.deepEqual(checked(gd.view, go).filter((i) => i.status !== 'ok'), []);
+  const rb = await facts({ 'a.rb': 'module Greet\n  def hi\n    1\n  end\nend\n\nclass Person\n  include Greet\n  def name\n    2\n  end\nend\n' });
+  const rd = draftClassView({ view: 'v', title: 'V', files: rb });
+  assert.deepEqual(rd.view.relations.filter((r) => r.from === 'person').map((r) => [r.to, r.kind]), [['greet', 'implements']]);
+  assert.deepEqual(checked(rd.view, rb).filter((i) => i.status !== 'ok'), []);
+});

@@ -16,9 +16,10 @@ import { AtlasEdge, Controls, MIN_ZOOM, type EdgeData } from '../map/MapView';
 import { layout as runElk } from '../map/elk';
 import { useReportRender } from '../renderState';
 import type { RendererProps } from '../types';
+import { itemStatuses } from './itemStatuses';
 import { classTextMeasurer } from './measure';
-import { RELATION_INFO, type RelationEnd } from './relations';
-import { VISIBILITY_GLYPH, classTypes, fromClassElk, toClassElkGraph, typeRows, type ClassLayout, type LaidType, type Row } from './toClassElkGraph';
+import { RELATION_INFO, markerId, relationMarkers, type RelationEnd } from './relations';
+import { CLASS_MIN_FIT_ZOOM, VISIBILITY_GLYPH, classTypes, fromClassElk, toClassElkGraph, typeRows, type ClassLayout, type LaidType, type Row } from './toClassElkGraph';
 
 const cache = new Map<string, ClassLayout>();
 
@@ -26,19 +27,6 @@ const cache = new Map<string, ClassLayout>();
 const LOUD = new Set<Status>(['missing', 'ambiguous', 'differs', 'changed', 'unreachable']);
 const worst = (ss: (Status | undefined)[]): Status | undefined => (STATUS_ORDER as readonly Status[]).find((s) => ss.includes(s));
 
-/** The statuses `reply.status.items` give the view's types, members and relations. */
-export function itemStatuses(items: AnchorStatus[] | undefined) {
-  const types = new Map<string, AnchorStatus>();
-  const members = new Map<string, AnchorStatus>();
-  const relations = new Map<number, AnchorStatus>();
-  for (const a of items ?? []) {
-    const o = a.owner;
-    if (o.type !== undefined && o.member !== undefined) members.set(`${o.type}#${o.member}`, a);
-    else if (o.type !== undefined) types.set(o.type, a);
-    else if (o.relation !== undefined) relations.set(o.relation, a);
-  }
-  return { types, members, relations };
-}
 type Statuses = ReturnType<typeof itemStatuses>;
 
 type TypeData = { laid: LaidType; props: RendererProps; statuses: Statuses };
@@ -51,6 +39,7 @@ function RowView({ row, typeId, data }: { row: Row; typeId: string; data: TypeDa
     return (
       <div className="atlas-type-row atlas-type-more" data-atlas-status={st && LOUD.has(st) ? st : undefined} data-change={change ?? undefined} title={row.hidden.map((r) => r.text).join('\n')}>
         <span className="atlas-type-text">+{row.hidden.length} more</span>
+        {change && <ChangeTag change={change} />}
         {st && LOUD.has(st) && <StatusDot status={st} />}
       </div>
     );
@@ -61,15 +50,16 @@ function RowView({ row, typeId, data }: { row: Row; typeId: string; data: TypeDa
   const link = a?.editorLink;
   return (
     <div
-      className={cn('atlas-type-row', link && 'is-link')}
+      className={cn('atlas-type-row', 'is-link')}
       data-atlas-status={a?.status}
       data-change={change ?? undefined}
       data-member-kind={member.kind}
       title={[a?.reason ? `${a.status}: ${a.reason}` : null, text].filter(Boolean).join('\n')}
-      onClick={link ? (e) => { e.stopPropagation(); openLink(link); } : undefined}
+      onClick={(e) => { e.stopPropagation(); if (link) openLink(link); props.onActivate(typeId); }}
     >
-      <span className="atlas-type-vis" aria-hidden>{VISIBILITY_GLYPH[member.visibility ?? ''] ?? ''}</span>
+      <span className="atlas-type-vis" title={member.visibility} role={member.visibility ? 'img' : undefined} aria-label={member.visibility}>{VISIBILITY_GLYPH[member.visibility ?? ''] ?? ''}</span>
       <span className="atlas-type-text">{text}</span>
+      {change && <ChangeTag change={change} />}
       {a?.approximate && <ApproximateMark />}
       {a && LOUD.has(a.status) && <StatusDot status={a.status} />}
     </div>
@@ -102,7 +92,7 @@ function TypeNode({ data }: NodeProps<Node<TypeData>>) {
       {own && <StatusBadge status={own} />}
       {change && <ChangeTag change={change} />}
       <div className="atlas-type-head">
-        <span className="atlas-type-kind">{str(t.kind)}{a?.approximate && <> <ApproximateMark /></>}</span>
+        <span className="atlas-type-kind">«{str(t.kind)}»{a?.approximate && <> <ApproximateMark /></>}</span>
         <span className="atlas-type-name" title={str(t.name)}>{str(t.name)}</span>
       </div>
       {rows.fields.length > 0 && <div className="atlas-type-compartment">{rows.fields.map((r, i) => <RowView key={i} row={r} typeId={t.id} data={data} />)}</div>}
@@ -115,7 +105,6 @@ function TypeNode({ data }: NodeProps<Node<TypeData>>) {
 const nodeTypes = { classType: TypeNode };
 const edgeTypes = { atlas: AtlasEdge };
 
-const markerId = (end: RelationEnd, change: Change | null | 'active') => `atlas-class-${end}${change ? `-${change}` : ''}`;
 const ENDS: RelationEnd[] = ['triangle', 'diamond', 'diamond-hollow', 'open'];
 
 /** The marker shapes: a hollow triangle, a filled and a hollow diamond, an open arrowhead; each in the edge colour and, in a transition, in each change's. */
@@ -175,7 +164,7 @@ function ClassCanvas(props: RendererProps) {
   const [hovered, setHovered] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useReportRender(props.onRenderState, error ? 'error' : layout ? 'ready' : 'pending');
-  const statuses = useMemo(() => itemStatuses(props.reply.status.items), [props.reply.status.items]);
+  const statuses = useMemo(() => itemStatuses(props.reply.status.items, props.reply.status.anchors), [props.reply.status.items, props.reply.status.anchors]);
 
   const nodes = useMemo<Node[]>(() => (layout?.types ?? []).map((t): Node<TypeData> => ({ id: t.id, type: 'classType', position: { x: t.x, y: t.y }, width: t.width, height: t.height, data: { laid: t, props, statuses }, zIndex: 20, selectable: false, draggable: false, focusable: false })), [layout, props, statuses]);
 
@@ -188,11 +177,9 @@ function ClassCanvas(props: RendererProps) {
       const active = focus.has(from) || focus.has(to);
       const change = props.marks?.relations?.[r.index] ?? null;
       const a = statuses.relations.get(r.index);
-      const atFrom = info.end === 'diamond' || info.end === 'diamond-hollow';
-      const mark = markerId(info.end, change);
       return {
         id: r.id, source: from, target: to, type: 'atlas', className: active ? 'is-active' : undefined, zIndex: active ? 15 : 10, selectable: false, focusable: false,
-        data: { change, points: r.points, label: str(label) || undefined, technology: undefined, box: r.label, active, labelsAlways: false, lines: r.label?.lines ?? [], markerEnd: atFrom ? undefined : `url(#${mark})`, markerStart: atFrom ? `url(#${mark})` : undefined, dashed: info.dashed, href: a?.editorLink ?? null },
+        data: { change, points: r.points, label: str(label) || undefined, technology: undefined, box: r.label, active, labelsAlways: false, lines: r.label?.lines ?? [], ...relationMarkers(kind, change), dashed: info.dashed, href: a?.editorLink ?? null },
       };
     });
   }, [layout, hovered, props.selected, props.marks, statuses]);
@@ -223,7 +210,7 @@ function ClassCanvas(props: RendererProps) {
           onEdgeClick={(_, e) => { const href = (e.data as EdgeData | undefined)?.href; if (href) openLink(href); }}
           zoomOnDoubleClick={false}
         >
-          <Controls layout={layout} box={box} clearOverlays={false} focus={undefined} chrome={props.chrome} />
+          <Controls layout={layout} box={box} clearOverlays={false} focus={undefined} chrome={props.chrome} minFitZoom={props.chrome ? CLASS_MIN_FIT_ZOOM : undefined} />
         </ReactFlow>
       </div>
     </ReactFlowProvider>

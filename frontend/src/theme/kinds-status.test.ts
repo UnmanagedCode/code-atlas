@@ -10,7 +10,11 @@ describe('display vocabularies', () => {
     expect(Object.keys(STATUS_INFO).sort()).toEqual([...VIEW_STATUSES].sort());
   });
 
-  it('isStale is exactly STALE', () => {
-    for (const s of VIEW_STATUSES) expect(isStale(s)).toBe((STALE as string[]).includes(s));
+  // Invariant: the statuses that mean the description no longer matches the code are exactly these four, `differs` (a class item the
+  // code contradicts) among them; a calm status is never stale.
+  it('isStale is exactly missing, ambiguous, differs and changed', () => {
+    expect([...STALE].sort()).toEqual(['ambiguous', 'changed', 'differs', 'missing']);
+    expect(VIEW_STATUSES.filter((s) => isStale(s)).sort()).toEqual(['ambiguous', 'changed', 'differs', 'missing']);
+    for (const s of ['planned', 'unverified', 'ok', 'unsupported', 'unreachable', 'invalid']) expect(isStale(s)).toBe(false);
   });
 });

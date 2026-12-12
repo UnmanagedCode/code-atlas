@@ -9,6 +9,10 @@ export const TYPE_MIN_W = 200;
 export const TYPE_MAX_W = 400;
 /** A type shows at most this many rows; the rest fold into a final `+n more` row. */
 export const TYPE_ROWS_MAX = 24;
+/** A member row's text size (px): `.atlas-type-row`. */
+export const ROW_FONT_PX = 11.5;
+/** The smallest zoom the interactive fit goes down to: member rows stay at 10 px or more on screen. A bigger picture is cropped at fit and pans. */
+export const CLASS_MIN_FIT_ZOOM = 10 / ROW_FONT_PX;
 export const HEAD_H = 50;
 export const ROW_H = 20;
 /** The vertical padding of a compartment, its hairline included. */

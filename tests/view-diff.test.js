@@ -151,3 +151,18 @@ test('diffClass pairs overloads by signature and ignores whitespace-only edits',
   after.types[0].members[1].signature = 'f(x: boolean): void';
   assert.deepEqual(diffClass(CLS, after).members.a, [null, 'changed', null], 'the unmatched overload pairs in order and reads changed');
 });
+
+// Invariant (diffClass): a change of an anchor (path or symbol) on a type, a member or a relation, and of a type's description,
+// each reads `changed`, and the type carries a changed member.
+test('diffClass: an anchor change on a type, member or relation, and a description change, each read changed', () => {
+  const base = { id: 'c', title: 'C', tier: 'schema', type: 'class', types: [{ id: 'a', name: 'A', kind: 'class', description: 'one', anchor: { path: 'a.ts', symbol: 'A' }, members: [{ name: 'f', kind: 'method', anchor: { path: 'a.ts', symbol: 'A.f' } }] }, { id: 'b', name: 'B', kind: 'class' }], relations: [{ from: 'a', to: 'b', kind: 'uses', anchor: { path: 'a.ts', symbol: 'A' } }] };
+  const mod = (fn) => { const x = clone(base); fn(x); return diffClass(base, x); };
+  assert.equal(mod((x) => { x.types[0].anchor.symbol = 'A2'; }).types.a, 'changed', 'type anchor symbol');
+  assert.equal(mod((x) => { x.types[0].anchor.path = 'b.ts'; }).types.a, 'changed', 'type anchor path');
+  assert.equal(mod((x) => { x.types[0].description = 'two'; }).types.a, 'changed', 'type description');
+  const m = mod((x) => { x.types[0].members[0].anchor.path = 'c.ts'; });
+  assert.deepEqual(m.members.a, ['changed'], 'member anchor');
+  assert.equal(m.types.a, 'changed', 'the type carries its changed member');
+  assert.deepEqual(mod((x) => { x.relations[0].anchor.symbol = 'A2'; }).relations, ['changed'], 'relation anchor');
+  assert.equal(mod(() => {}).types.a, null);
+});

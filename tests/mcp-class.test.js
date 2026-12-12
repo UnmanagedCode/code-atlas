@@ -206,12 +206,13 @@ test('overloaded Java members each meet their own overload', async (t) => {
 test('draft_class_view writes nothing and refuses cross, no inputs, an unknown element and too many types', async (t) => {
   const { repo, call, app } = await setup(t);
   const before = JSON.stringify(fs.existsSync(path.join(repo, '.atlas')) ? fs.readdirSync(path.join(repo, '.atlas')) : null);
-  const execsBefore = app.fake.execs?.length;
+  const execsBefore = app.fake.state.execCalls.length;
   const d = await call('draft_class_view', { view: 'x', paths: ['src/store.ts', 'nope.ts', 'README.md'] });
   assert.deepEqual(d.files.map((f) => [f.path, !!f.skipped]), [['src/store.ts', false], ['nope.ts', true], ['README.md', true]]);
   assert.equal(d.view.title, 'Classes in src/store.ts');
   assert.equal(JSON.stringify(fs.existsSync(path.join(repo, '.atlas')) ? fs.readdirSync(path.join(repo, '.atlas')) : null), before);
-  if (execsBefore !== undefined) assert.ok(app.fake.execs.slice(execsBefore).every((e) => !/write/.test(JSON.stringify(e))));
+  const ops = app.fake.state.execCalls.slice(execsBefore).map((e) => e.argv[5]);
+  assert.ok(ops.length > 0 && ops.every((op) => op.startsWith('read-')), `only read ops ran: ${ops}`);
   const refusal = (r) => r.error?.code ?? r.code;
   assert.equal(refusal(await call('draft_class_view', { view: 'x' })), 'INVALID_ARGUMENT');
   assert.equal(refusal(await call('draft_class_view', { view: 'x', paths: ['src/store.ts'], atlas: 'cross' })), 'INVALID_ARGUMENT');
@@ -233,4 +234,51 @@ test('draft_class_view from an element reads that element\'s anchored files; its
   const text = await call('draft_class_view', { view: 'by-el', element: 'store-el' }, 'text');
   assert.match(text, /drafted by-el: 3 types, \d+ members, \d+ relations from 1 files/);
   assert.ok(text.split('\n').at(-1).startsWith('{"id":"by-el"'));
+});
+
+// Invariant: a type whose own anchor does not resolve has no item (the anchor already says so), and the status the viewer shows for it comes
+// from the view's `anchors` entry with owner `{view, type}`.
+test('an unresolved type anchor reports through status.anchors, not items', async (t) => {
+  const { call, draftPut } = await setup(t);
+  await draftPut('gone', ['src/store.ts'], (v) => ({ ...v, types: v.types.map((x) => (x.id === 'store' ? { ...x, anchor: { path: 'src/nope.ts', symbol: 'Store' } } : x)) }));
+  const c = await call('check');
+  const view = c.views.find((v) => v.id === 'gone');
+  assert.ok(!view.items.some((i) => i.owner.type === 'store' && i.owner.member === undefined), 'no item for the type itself');
+  const own = view.anchors.find((a) => a.owner.type === 'store' && a.owner.member === undefined);
+  assert.equal(own?.status, 'missing');
+  assert.equal(view.status, 'missing');
+});
+
+// Invariant (structure-only rule for every class anchor kind): a class view whose member is anchored in another file (a Go method) and
+// whose relation carries an anchor stamps ok (never unverified or changed), stores no hash or blob in either anchor, and a body edit
+// of that method afterwards leaves the view ok.
+test('member and relation anchors in other files stamp ok, carry no hash, and ignore body edits', async (t) => {
+  const { repo, call, draftPut } = await setup(t, { 'lib/store_get.go': 'package store\n\ntype Other struct{}\n\nfunc (s *Store) Fetch(o Other) int {\n\treturn 1\n}\n' });
+  const { doc } = await draftPut('go3', ['lib/store.go', 'lib/store_get.go'], (v) => ({
+    ...v,
+    relations: v.relations.map((r) => (r.from === 'store' && r.to === 'other' ? { ...r, anchor: { path: 'lib/store_get.go', symbol: 'Store.Fetch' } } : r)),
+  }));
+  assert.ok(doc.relations.some((r) => r.from === 'store' && r.to === 'other' && r.anchor), 'the draft has the uses relation, anchored by the edit');
+  const stamp = await call('check', { stamp: true, views: ['go3'] });
+  const view = stamp.views.find((v) => v.id === 'go3');
+  assert.equal(view.status, 'ok');
+  const stored = JSON.parse(fs.readFileSync(path.join(repo, '.atlas/views/go3.json'), 'utf8'));
+  assert.ok(stored.verifiedAt);
+  assert.ok(!/"(hash|blob)"/.test(JSON.stringify(stored.types) + JSON.stringify(stored.relations)));
+  assert.ok(stored.types.find((x) => x.id === 'store').members.some((m) => m.anchor?.path === 'lib/store_get.go'), 'a member is anchored in the second file');
+  edit(repo, 'lib/store_get.go', (s) => s.replace('return 1', 'return 2'));
+  const after = (await call('check', { views: ['go3'] })).views.find((v) => v.id === 'go3');
+  assert.equal(after.status, 'ok');
+  assert.ok(![...after.anchors, ...after.items].some((a) => a.status === 'changed' || a.status === 'unverified'));
+});
+
+// Invariant: a symbol with more than one definition in a file (the same class name in two C++ namespaces) is drafted without an anchor and
+// with a note, so the draft checks clean instead of reading ambiguous.
+test('draft_class_view leaves a type with several definitions unanchored, notes it, and checks clean', async (t) => {
+  const { call, draftPut } = await setup(t, { 'lib/dup.cpp': 'namespace a { class Store { public: int get() { return 1; } }; }\nnamespace b { class Store { public: int put() { return 2; } }; }\n' });
+  const { doc, draft } = await draftPut('dup', ['lib/dup.cpp']);
+  assert.ok(doc.types.length >= 1 && doc.types.every((x) => !x.anchor), 'no anchor on a symbol with two definitions');
+  assert.ok(draft.notes.some((n) => /more than one definition/.test(n)), draft.notes.join('|'));
+  const c = await call('check');
+  assert.ok(!items(c, 'dup').some((i) => i.status === 'ambiguous' || i.status === 'missing'));
 });

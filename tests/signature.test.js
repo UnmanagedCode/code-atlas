@@ -80,3 +80,13 @@ test('a draft signature always matches the code signature it came from, across t
   }
   assert.ok(checked >= 12, `only ${checked} signatures sampled`);
 });
+
+// Invariant: a code signature the facts cut before the member name has nothing comparable, so it matches by name (never differs),
+// and the draft omits a signature whose text cannot contain the name.
+test('a code signature cut before the name matches by name, and its draft is omitted', () => {
+  const cut = `public static final java.util.Map<${'String, '.repeat(40)}…`;
+  assert.ok(signatureMatches('get(id: string)', cut, 'get'), 'nothing to compare: matches by name');
+  assert.ok(!signatureMatches('get(id: string)', 'put(id: string)', 'get'), 'an uncut code signature without the name still differs');
+  assert.equal(draftSignature(cut, 'get'), undefined);
+  assert.equal(draftSignature('public int get(int a)', 'get'), 'int get(int a)');
+});

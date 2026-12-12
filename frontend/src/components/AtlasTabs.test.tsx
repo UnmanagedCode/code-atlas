@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import type { AtlasReply, CheckReply, Target } from '@/lib/types';
+import type { AnchorOwner, AnchorStatus, AtlasReply, CheckReply, Conformance, ConformanceItem, Target } from '@/lib/types';
 import { AppContext, type AppCtx } from '@/state/appContext';
 import { SHOP } from '@/test/fixtures';
 import { AtlasTabs } from './AtlasTabs';
@@ -41,5 +41,43 @@ describe('AtlasTabs', () => {
     render(<AppContext.Provider value={ctx}><TooltipProvider><AtlasTabs target={target} read={read} check={drifted} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
     expect(screen.getByText(/· edge 2/)).toBeTruthy();
     expect(screen.queryByText(/canvas link/)).toBeNull();
+  });
+
+  // Invariant: a class view's stale items (not only its anchors) appear in the Drift list, named by owner, each with the approximate
+  // mark when read by text; a calm item (planned, ok) does not.
+  it('the drift tab lists a class view’s stale items with their owner and the approximate mark', () => {
+    const ctx = { route: {}, target, nav: { go: () => {} }, state: {}, store: {} } as unknown as AppCtx;
+    const it = (owner: AnchorOwner, status: AnchorStatus['status'], extra: Partial<AnchorStatus> = {}): AnchorStatus => ({ ref: 'src/order.ts#Order.total', owner, status, line: 1, endLine: 2, editorLink: null, reason: null, change: null, ...extra });
+    const drifted: CheckReply = {
+      ...check, valid: true,
+      views: [{
+        id: 'cls', status: 'differs', verifiedAt: null, rearranged: false, commitReachable: null, elements: [], problems: [], anchors: [],
+        items: [it({ view: 'cls', type: 'order', member: 2 }, 'differs', { reason: 'signature differs' }), it({ view: 'cls', relation: 0 }, 'missing', { approximate: true }), it({ view: 'cls', type: 'order' }, 'planned'), it({ view: 'cls', type: 'money' }, 'ok')],
+      }],
+    };
+    render(<AppContext.Provider value={ctx}><TooltipProvider><AtlasTabs target={target} read={{ ...read, views: [{ id: 'cls', title: 'Order model', tier: 'schema', type: 'class' }] }} check={drifted} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
+    expect(screen.getByText(/member 2 of type order in cls/)).toBeTruthy();
+    expect(screen.getByText(/relation 0 of cls/)).toBeTruthy();
+    expect(screen.queryByText(/type money of cls/), 'an ok item is not drift').toBeNull();
+    expect(screen.getAllByLabelText('approximate')).toHaveLength(1);
+  });
+
+  // Invariant: in transition mode the Build tab counts class items with the anchors ("… and class-view items"), lists the ones still to
+  // build or diverged with their owner and reason, and marks an approximate one.
+  it('the Build tab counts class items with the anchors and lists the open ones', () => {
+    const ctx = { route: {}, target, nav: { go: () => {} }, state: {}, store: {} } as unknown as AppCtx;
+    const row = (ref: string, owner: AnchorOwner, status: ConformanceItem['status'], verdict: ConformanceItem['verdict'], extra: Partial<ConformanceItem> = {}): ConformanceItem => ({ ref, owner, status, verdict, reason: null, ...extra });
+    const transition: Conformance = {
+      id: 't', counts: { resolved: 1, pending: 1, diverged: 1, unknown: 0 }, conflicts: [], notices: [],
+      anchors: [row('src/a.ts#A', { element: 'a' }, 'ok', 'resolved')],
+      items: [row('src/inv.ts#Invoice', { view: 'cls', type: 'invoice' }, 'planned', 'pending', { reason: 'not built yet' }), row('src/o.ts#Order.total', { view: 'cls', type: 'order', member: 1 }, 'differs', 'diverged', { reason: 'signature differs', approximate: true })],
+    };
+    const after: AtlasReply = { ...read, transition: { id: 't', title: 'T', description: null, changes: null, conflicts: 0, valid: true, links: null, entries: { elements: [], views: [] }, problems: [] } };
+    render(<AppContext.Provider value={ctx}><TooltipProvider><AtlasTabs target={target} read={after} check={{ ...check, transition }} tab="drift" onTab={() => {}} /></TooltipProvider></AppContext.Provider>);
+    expect(screen.getByText(/1 of 3 anchors and class-view items built/)).toBeTruthy();
+    expect(screen.getByText(/type invoice of cls/)).toBeTruthy();
+    expect(screen.getByText(/member 1 of type order in cls/)).toBeTruthy();
+    expect(screen.getByText(/not built yet/)).toBeTruthy();
+    expect(screen.getAllByLabelText('approximate')).toHaveLength(1);
   });
 });

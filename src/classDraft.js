@@ -63,7 +63,7 @@ export function draftClassView({ view, title, files, types: keep, ambiguous = ne
         const member = {
           name: m.name, kind: m.kind,
           ...(m.visibility ? { visibility: m.visibility } : {}),
-          ...(m.signature && !t.approximate ? { signature: draftSignature(m.signature, m.name) } : {}),
+          ...(m.signature && !t.approximate && draftSignature(m.signature, m.name) ? { signature: draftSignature(m.signature, m.name) } : {}),
         };
         if (!own) {
           if (ambiguous.has(`${path}\u0000${m.symbol}`)) notes.push(`${m.symbol} has more than one definition in ${path}: drafted without an anchor, so it reads missing from the type's own file`);

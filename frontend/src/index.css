@@ -82,8 +82,8 @@
   /* Line heights are the ones toElkGraph reserves (LABEL_LINE_H, TECH_LINE_H), so a pill is never taller than its ELK box. */
   .atlas-map .atlas-edge { font-size: 12px; line-height: 16px; max-width: 220px; }
   /* Transition marks on map edges and flow steps (the shared rules are in theme/atlas.css). */
-  .atlas-map .react-flow__edge-path[data-change='added'], .atlas-map .react-flow__edge-path[data-change='changed'] { --xy-edge-stroke: var(--atlas-change); --xy-edge-stroke-width: 2; }
-  .atlas-map .react-flow__edge-path[data-change='removed'] { --xy-edge-stroke: var(--atlas-change-removed); --xy-edge-stroke-width: 1.5; stroke-dasharray: 6 4; opacity: 0.45; }
+  .atlas-map .react-flow__edge-path[data-change='added'], .atlas-map .react-flow__edge-path[data-change='changed'], .atlas-class .react-flow__edge-path[data-change='added'], .atlas-class .react-flow__edge-path[data-change='changed'] { --xy-edge-stroke: var(--atlas-change); --xy-edge-stroke-width: 2; }
+  .atlas-map .react-flow__edge-path[data-change='removed'], .atlas-class .react-flow__edge-path[data-change='removed'] { --xy-edge-stroke: var(--atlas-change-removed); --xy-edge-stroke-width: 1.5; stroke-dasharray: 6 4; opacity: 0.45; }
   .atlas-flow-arrow[data-change='added'] :is(line, path), .atlas-flow-arrow[data-change='changed'] :is(line, path) { stroke: var(--atlas-change) !important; }
   .atlas-flow-arrow[data-change='removed'] { opacity: 0.45; }
   .atlas-flow-arrow[data-change='removed'] :is(line, path) { stroke-dasharray: 5 4; }

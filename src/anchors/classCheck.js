@@ -76,7 +76,8 @@ export function checkClassView(view, deps) {
   const add = (owner, anchor, symbol, status, reason, extra = {}) => {
     out.push({
       owner, ref: formatAnchor({ project: anchor.project, path: anchor.path, symbol }), status, reason: reason ?? null,
-      line: extra.line ?? null, endLine: extra.endLine ?? null, approximate: extra.approximate === true, source: sourceOf(anchor), path: anchor.path,
+      // The path and source are those of the file the line comes from (`extra.evidence`: a member's own anchor, a Go method's file), else the anchor's.
+      line: extra.line ?? null, endLine: extra.endLine ?? null, approximate: extra.approximate === true, source: sourceOf(extra.evidence ?? anchor), path: (extra.evidence ?? anchor).path,
     });
   };
   const plan = new Map(); // type id → {mode, ...}
@@ -115,10 +116,10 @@ export function checkClassView(view, deps) {
     const found = facts.types.find((x) => x.symbol === t.anchor.symbol);
     if (found) {
       const differs = !approximate && found.kind && t.kind && found.kind !== t.kind;
-      add(owner, t.anchor, t.anchor.symbol, differs ? 'differs' : 'ok', differs ? `kind differs: view ${t.kind}, code ${found.kind}` : null, { line: found.line, endLine: found.endLine, approximate });
+      add(owner, t.anchor, t.anchor.symbol, differs ? 'differs' : 'ok', differs ? `kind differs: view ${t.kind}, code ${found.kind}` : null, { line: found.line, endLine: found.endLine, approximate, evidence: t.anchor });
     } else {
       const decl = facts.declarations.find((d) => d.symbol === t.anchor.symbol);
-      if (decl) add(owner, t.anchor, t.anchor.symbol, 'differs', `${t.anchor.symbol} is a ${decl.kind ?? 'declaration'}, not a type`, { line: decl.line, endLine: decl.endLine, approximate });
+      if (decl) add(owner, t.anchor, t.anchor.symbol, 'differs', `${t.anchor.symbol} is a ${decl.kind ?? 'declaration'}, not a type`, { line: decl.line, endLine: decl.endLine, approximate, evidence: t.anchor });
       else add(owner, t.anchor, t.anchor.symbol, 'unsupported', `the code facts have no type ${t.anchor.symbol}`, { approximate });
     }
 
@@ -154,7 +155,7 @@ export function checkClassView(view, deps) {
         if (key && !versions) r = { status: 'planned', reason: 'not built yet' };
         else if (key && versions.some((v) => evalOne(v).status === 'ok')) r = { status: 'planned', reason: 'still as before: to change' };
       }
-      add(memberOwner(j), anchor, symbol, r.status, r.reason, { line: r.candidate?.line, endLine: r.candidate?.endLine, approximate: r.approximate ?? approximate });
+      add(memberOwner(j), anchor, symbol, r.status, r.reason, { line: r.candidate?.line, endLine: r.candidate?.endLine, approximate: r.approximate ?? approximate, evidence: r.evidence });
     });
   }
 
@@ -173,7 +174,7 @@ export function checkClassView(view, deps) {
       const fk = keyOf(from.anchor);
       if (fk && !base.relations.has(`${fk}\u0000${rel.kind}\u0000${target}`)) r = { status: 'planned', reason: 'not built yet' };
     }
-    add(owner, from.anchor, from.anchor.symbol, r.status, r.reason, { line: r.line ?? p.line, endLine: r.endLine ?? p.endLine, approximate: false });
+    add(owner, from.anchor, from.anchor.symbol, r.status, r.reason, r.line != null ? { line: r.line, endLine: r.endLine, approximate: false, evidence: r.evidence } : { line: p.line, endLine: p.endLine, approximate: false, evidence: from.anchor });
   });
   return out;
 }
@@ -181,67 +182,73 @@ export function checkClassView(view, deps) {
 /** One member against the code: `{status, reason, candidate?, approximate?}`. */
 function evalMember(m, t, tfs, factsOf, typeApproximate) {
   let candidates;
+  let evidence;
   let approximate = typeApproximate;
   if (m.anchor?.symbol) {
     const f = factsOf(m.anchor);
     approximate = f?.approximate === true;
     candidates = f ? [...f.types.flatMap((x) => x.members ?? []), ...f.declarations].filter((c) => c.symbol === m.anchor.symbol) : [];
+    evidence = m.anchor;
   } else {
-    candidates = tfs.flatMap(({ tf }) => (tf.members ?? []).filter((c) => c.name === m.name));
+    // An unanchored member is looked up in the type anchor's own file only (a member in another file carries its own anchor).
+    evidence = t.anchor;
+    candidates = tfs.filter(({ anchor }) => anchor === t.anchor).flatMap(({ tf }) => (tf.members ?? []).filter((c) => c.name === m.name));
   }
-  if (!candidates.length) return { status: 'missing', reason: `no member ${m.name} in the code of ${t.name}`, approximate };
-  if (approximate) return { status: 'ok', reason: null, candidate: candidates[0], approximate };
+  if (!candidates.length) return { status: 'missing', reason: `no member ${m.name} in the code of ${t.name}`, approximate, evidence };
+  if (approximate) return { status: 'ok', reason: null, candidate: candidates[0], approximate, evidence };
   let kept = candidates;
   if (typeof m.signature === 'string') {
     kept = candidates.filter((c) => c.signature === null || signatureMatches(m.signature, c.signature, m.name));
     if (!kept.length) {
-      return { status: 'differs', reason: `signature differs: view "${m.signature}", code ${quoteList(candidates.map((c) => c.signature))}`, candidate: candidates[0], approximate };
+      return { status: 'differs', reason: `signature differs: view "${m.signature}", code ${quoteList(candidates.map((c) => c.signature))}`, candidate: candidates[0], approximate, evidence };
     }
   }
   const c = kept[0];
-  if (m.kind && c.kind && m.kind !== c.kind) return { status: 'differs', reason: `kind differs: view ${m.kind}, code ${c.kind}`, candidate: c, approximate };
-  if (m.visibility && c.visibility && m.visibility !== c.visibility) return { status: 'differs', reason: `visibility differs: view ${m.visibility}, code ${c.visibility}`, candidate: c, approximate };
-  return { status: 'ok', reason: null, candidate: c, approximate };
+  if (m.kind && c.kind && m.kind !== c.kind) return { status: 'differs', reason: `kind differs: view ${m.kind}, code ${c.kind}`, candidate: c, approximate, evidence };
+  if (m.visibility && c.visibility && m.visibility !== c.visibility) return { status: 'differs', reason: `visibility differs: view ${m.visibility}, code ${c.visibility}`, candidate: c, approximate, evidence };
+  return { status: 'ok', reason: null, candidate: c, approximate, evidence };
 }
 
 const INHERITS = ['extends', 'embeds', 'mixes-in', null];
 const IMPLEMENTS = ['implements', 'mixes-in', null];
 
-/** One relation `kind` to the type named `target`, against the TypeFacts `tfs` (`{tf, anchor}`): `{status, reason, line?, endLine?}`. */
+/** One relation `kind` to the type named `target`, against the TypeFacts `tfs` (`{tf, anchor}`): `{status, reason, line?, endLine?, evidence?}`; `evidence` is the anchor of the file the line is in.
+ * @returns {{status: string, reason: string, line?: any, endLine?: any, evidence?: any}} */
 function evalRelation(kind, target, tfs, linesOf) {
   if (!tfs.length) return { status: 'unsupported', reason: 'the code facts have no such type' };
-  const supers = tfs.flatMap(({ tf }) => tf.supertypes ?? []);
+  const supers = tfs.flatMap(({ tf, anchor }) => (tf.supertypes ?? []).map((s) => ({ ...s, anchor })));
   const named = supers.filter((s) => s.name === target || lastSegment(s.name) === target);
+  const at = (x) => ({ line: x.line, endLine: x.endLine ?? x.line, evidence: x.anchor });
   if (kind === 'inherits' || kind === 'implements') {
     const ok = kind === 'inherits' ? INHERITS : IMPLEMENTS;
     const hit = named.find((s) => ok.includes(s.relation));
-    if (hit) return { status: 'ok', reason: null, line: hit.line, endLine: hit.line };
-    if (named.length) return { status: 'differs', reason: `${target} is a supertype by ${named.map((s) => s.relation).join(', ')}, not ${kind}`, line: named[0].line, endLine: named[0].line };
+    if (hit) return { status: 'ok', reason: null, ...at(hit) };
+    if (named.length) return { status: 'differs', reason: `${target} is a supertype by ${named.map((s) => s.relation).join(', ')}, not ${kind}`, ...at(named[0]) };
     if (tfs.every(({ tf }) => tf.supertypes === null)) return { status: 'unsupported', reason: 'supertypes are not known for this language' };
     return { status: 'missing', reason: `no supertype ${target} in the code` };
   }
-  const allMembers = tfs.flatMap(({ tf }) => tf.members ?? []);
+  const allMembers = tfs.flatMap(({ tf, anchor }) => (tf.members ?? []).map((m) => ({ ...m, anchor })));
   if (tfs.every(({ tf }) => tf.members === null)) return { status: 'unsupported', reason: 'members are not known for this language' };
   if (kind === 'composes' || kind === 'aggregates') {
     const field = allMembers.find((m) => FIELDISH.has(m.kind) && mentions(m.signature, target));
-    if (field) return { status: 'ok', reason: null, line: field.line, endLine: field.endLine };
+    if (field) return { status: 'ok', reason: null, ...at(field) };
     const embeds = named.find((s) => s.relation === 'embeds');
-    if (embeds) return { status: 'ok', reason: null, line: embeds.line, endLine: embeds.line };
+    if (embeds) return { status: 'ok', reason: null, ...at(embeds) };
     return { status: 'missing', reason: `no field, property or embedding of ${target} in the code` };
   }
   // uses
   const sig = allMembers.find((m) => mentions(m.signature, target));
-  if (sig) return { status: 'ok', reason: null, line: sig.line, endLine: sig.endLine };
+  if (sig) return { status: 'ok', reason: null, ...at(sig) };
   for (const m of allMembers) {
     const call = (m.calls ?? []).find((c) => mentions(c.callee, target) || mentions(c.receiver, target));
-    if (call) return { status: 'ok', reason: null, line: call.line, endLine: call.line };
+    if (call) return { status: 'ok', reason: null, ...at({ line: call.line, anchor: m.anchor }) };
   }
   for (const { tf, anchor } of tfs) {
     const ranges = [[tf.line, tf.endLine], ...(tf.members ?? []).map((m) => [m.line, m.endLine])].filter(([a, b]) => a && b);
     for (const [from, to] of ranges) {
       const lines = linesOf(anchor, from, to);
       const i = lines.findIndex((l) => mentions(l, target));
-      if (i !== -1) return { status: 'ok', reason: null, line: from + i, endLine: from + i };
+      if (i !== -1) return { status: 'ok', reason: null, ...at({ line: from + i, anchor }) };
     }
   }
   return { status: 'missing', reason: `${target} is not mentioned by the code of the type` };

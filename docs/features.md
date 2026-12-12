@@ -32,6 +32,7 @@ Details: [storage.md](storage.md).
 |---|---|
 | `code-atlas__read_atlas` | see what is already described before adding to it |
 | `code-atlas__put_elements` | add or replace elements, anchored to code; the reply resolves each anchor (did-you-mean on a missing symbol) |
+| `code-atlas__draft_class_view` | draft a class view from a component's code (types, members, relations, anchors); writes nothing ([class-views.md](class-views.md)) |
 | `code-atlas__put_view` | add or replace a view |
 | `code-atlas__get_view` | read one view with its elements and live status |
 | `code-atlas__delete` | remove elements and views (refused while still referenced) |

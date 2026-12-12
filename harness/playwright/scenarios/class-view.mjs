@@ -1,9 +1,9 @@
 // Class views on the `classes` project's `class-model` (14 types, four languages, every relation kind) at 1920×1080, 2560×1440 and
-// 3440×1440: the picture is whole (not cropped), no type box overlaps another, every relation is drawn with its UML end, no line
+// 3440×1440: rows stay at 10px or more (at 1920×1080 the fit stops at the minimum zoom and the view is cropped and pannable), no type box overlaps another, every relation is drawn with its UML end, no line
 // crosses a type it does not join, a drifted member reads differs and a deleted one missing (the class view's own statuses, while the
-// element on the same class reads changed), Kotlin items carry the approximate mark, a click selects a type and opens its Inspector,
+// element on the same class reads changed), Kotlin items carry the approximate mark, a click on a member row opens its code and selects the type, a click on a relation opens its code, a click on a header selects a type and opens its Inspector,
 // and the module's drill opens the view. In transition mode (`class-change`): the added type, edited members and relation changes
-// are marked, removed ones drawn in place. Prints a `metrics` line per step.
+// are marked, removed ones drawn in place, relation lines take the change's computed stroke colour and each relation kind ends in its own marker. Prints a `metrics` line per step.
 import { boxOverlaps, effectivePx, truncated } from '../measure.mjs';
 import { CLASS_TRANSITION, CLASS_VIEW } from '../fixtures/classes.mjs';
 
@@ -12,6 +12,28 @@ const Q = `?project=classes&view=${CLASS_VIEW}`;
 const TYPES = 14;
 const RELATIONS = 12;
 const metric = (step, m) => console.log(`  metrics ${step} ${JSON.stringify(m)}`);
+
+/** The computed stroke of each edge path by its change (null = unmarked), and the marker ids the paths reference. */
+const paint = (frame) => frame.evaluate(() => [...document.querySelectorAll('.react-flow__edge-path')].map((p) => ({
+  change: p.getAttribute('data-change'), stroke: getComputedStyle(p).stroke, dash: getComputedStyle(p).strokeDasharray,
+  marker: /url\(#([^)]+)\)/.exec(p.getAttribute('marker-end') ?? p.getAttribute('marker-start') ?? '')?.[1] ?? null,
+})));
+
+/** A point on an edge that the edge itself receives (no type box above it), in screen coordinates. */
+const edgePoints = (frame) => frame.evaluate(() => {
+  const out = [];
+  for (const g of document.querySelectorAll('.react-flow__edge')) {
+    const path = g.querySelector('.react-flow__edge-path');
+    if (!path) continue;
+    const m = path.getScreenCTM(); const len = path.getTotalLength();
+    for (let f = 0.15; f < 0.9; f += 0.05) {
+      const q = path.getPointAtLength(len * f);
+      const x = m.a * q.x + m.c * q.y + m.e; const y = m.b * q.x + m.d * q.y + m.f;
+      if (document.elementFromPoint(x, y)?.closest('.react-flow__edge') === g) { out.push({ x, y }); break; }
+    }
+  }
+  return out;
+});
 
 /** Relations drawn, those whose marker exists, and lines running through a type box they do not join (screen coordinates). */
 const edges = (frame) => frame.evaluate(() => {
@@ -62,14 +84,17 @@ export default async function classView(ctx) {
     await ready();
     const stage = app().locator('.atlas-class');
     check(await app().locator('.atlas-type').count() === TYPES, `${tag}: ${TYPES} type boxes`);
-    check(await stage.getAttribute('data-atlas-cropped') === null, `${tag}: the picture is whole (not cropped)`);
     check(await boxOverlaps(app(), '.atlas-type') === 0, `${tag}: no type box overlaps another`);
     const e = await edges(app());
     metric(`${tag} edges`, e);
     check(e.drawn === RELATIONS, `${tag}: all ${RELATIONS} relations drawn (${e.drawn})`);
     check(e.marked === RELATIONS, `${tag}: every relation ends in an existing UML marker (${e.marked})`);
     check(e.through === 0, `${tag}: no relation line runs through a type it does not join (${e.through})`);
-    metric(`${tag} text`, { namePx: await effectivePx(app(), '.atlas-type-name'), rowPx: await effectivePx(app(), '.atlas-type-row'), zoom: await stage.getAttribute('data-atlas-zoom'), cut: (await truncated(app(), '.atlas-type-text')).length });
+    const rowPx = await effectivePx(app(), '.atlas-type-row');
+    const cropped = await stage.getAttribute('data-atlas-cropped');
+    metric(`${tag} text`, { namePx: await effectivePx(app(), '.atlas-type-name'), rowPx, zoom: await stage.getAttribute('data-atlas-zoom'), cropped, cut: (await truncated(app(), '.atlas-type-text')).length });
+    check(rowPx >= 9.95, `${tag}: member rows are at least 10px on screen (${rowPx?.toFixed(1)})`);
+    if (w === 1920) check(cropped !== null, `${tag}: the fit stops at the minimum zoom and the view is marked cropped`);
     await shot(`fit-${tag}`);
   }
 
@@ -84,6 +109,31 @@ export default async function classView(ctx) {
   check(await app().locator('.atlas-type-row[data-atlas-status="ok"]').count() > 30, 'the members that match read ok');
   check((await app().locator('.atlas-view-stage').getAttribute('data-atlas-render')) === 'ready', 'the stage reports ready');
   check(await app().locator('h2').first().locator('xpath=following::*[contains(@class,"atlas-badge")][1]').getAttribute('data-status') === 'missing', 'the view reads missing (its worst item)');
+
+  // Relation kinds: one marker per UML end and dashing per kind (unmarked, so the plain markers).
+  const plain = await paint(app());
+  const ends = new Set(plain.map((e) => e.marker));
+  check(ends.size === 4 && [...ends].every((m) => /^atlas-class-(triangle|diamond|diamond-hollow|open)$/.test(m ?? '')), `relations end in the four UML markers, plain colour (${[...ends]})`);
+  check(plain.some((e) => e.dash !== 'none') && plain.some((e) => e.dash === 'none'), 'implements and uses lines are dashed, the others solid');
+
+  // A click on a member row opens its code and selects its type; a click on a relation opens its code.
+  const opened0 = (await ctx.opened()).length;
+  await app().locator('.atlas-type[data-atlas-type="order"] .atlas-type-row').first().click();
+  check((await ctx.opened()).length === opened0 + 1, 'a click on a member row opens its code');
+  check((await ctx.search()).includes('el=order'), 'and selects its type');
+  await app().getByRole('button', { name: 'Close inspector' }).click();
+  await page.waitForTimeout(500);
+  const before = (await ctx.opened()).length;
+  let relationOpened = false;
+  for (const pt of await edgePoints(app())) {
+    await page.mouse.move(pt.x, pt.y);
+    await page.mouse.click(pt.x, pt.y);
+    await page.waitForTimeout(80);
+    if ((await ctx.opened()).length > before) { relationOpened = true; break; }
+  }
+  check(relationOpened, 'a click on a relation line opens its code');
+  await ctx.open(Q);
+  await ready();
 
   // Click a type: it is selected (route el) and its Inspector opens, with the member statuses.
   // The header: a click on a member row opens its code instead.
@@ -120,6 +170,12 @@ export default async function classView(ctx) {
     check(await app().locator('.atlas-type-row[data-atlas-status="planned"]').count() >= 2, `${tag}: rows still to build read planned`);
     const rel = (c) => app().locator(`.react-flow__edge-path[data-change="${c}"]`);
     check(await rel('added').count() === 1 && await rel('removed').count() === 1, `${tag}: the added and the removed relation are marked`);
+    const lines = await paint(app());
+    const stroke = (c) => lines.filter((l) => l.change === c).map((l) => l.stroke);
+    const plainStroke = lines.find((l) => l.change === null)?.stroke;
+    check(stroke('added').length === 1 && stroke('removed').length === 1 && stroke('added')[0] !== plainStroke && stroke('removed')[0] !== plainStroke && stroke('added')[0] !== stroke('removed')[0], `${tag}: the added and removed relation lines take their own stroke colour (${stroke('added')} / ${stroke('removed')} / plain ${plainStroke})`);
+    check(lines.filter((l) => l.change === 'added' || l.change === 'removed').every((l) => /-(added|removed)$/.test(l.marker ?? '')), `${tag}: marked relations end in the marker of their change`);
+    check(await app().locator('.atlas-type-row > .atlas-change-tag').count() === 4, `${tag}: each changed member row carries its change tag`);
     check(await boxOverlaps(app(), '.atlas-type') === 0, `${tag}: no overlap with the ghosts drawn`);
     await shot(`transition-${tag}`);
   }

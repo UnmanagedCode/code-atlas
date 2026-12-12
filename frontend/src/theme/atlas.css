@@ -483,7 +483,7 @@
     background: color-mix(in oklab, var(--atlas-type-stroke) 14%, var(--card));
     min-width: 0;
   }
-  .atlas-type-kind { display: block; height: 14px; color: var(--muted-foreground); font: 500 10.5px/14px var(--atlas-font); letter-spacing: 0.04em; text-transform: uppercase; }
+  .atlas-type-kind { display: block; height: 14px; color: var(--muted-foreground); font: 500 10.5px/14px var(--atlas-font); letter-spacing: 0.01em; }
   .atlas-type-name { display: block; height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/22px var(--atlas-font); }
   .atlas-type-compartment { flex: none; padding: 4px 0; border-top: 1px solid var(--border); }
   .atlas-type-row {
@@ -515,9 +515,16 @@
   .atlas-type > .atlas-change-tag { position: absolute; top: -9px; left: -6px; z-index: 1; box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent); }
   .atlas-type:has(> .atlas-badge) > .atlas-change-tag { top: auto; bottom: -9px; }
   .atlas-type[data-change='added'], .atlas-type[data-change='changed'] { outline: 2px solid var(--atlas-change); outline-offset: 2px; }
-  .atlas-type[data-change='removed'] { border-style: dashed; border-color: var(--atlas-change-removed); box-shadow: none; opacity: 0.45; }
+  .atlas-type[data-change='removed'] { border-style: dashed; border-color: var(--atlas-change-removed); box-shadow: none; opacity: 0.6; }
   .atlas-type[data-change='removed'] .atlas-type-name { text-decoration: line-through; }
   .atlas-type-row[data-change='added'], .atlas-type-row[data-change='changed'] { border-left-color: var(--atlas-change); background: color-mix(in oklab, var(--atlas-change) 12%, transparent); }
-  .atlas-type-row[data-change='removed'] { border-left-color: var(--atlas-change-removed); opacity: 0.55; text-decoration: line-through; }
+  /* A removed row stays readable: struck through at full contrast over a tint, never faded. */
+  .atlas-type-row[data-change='removed'] {
+    border-left-color: var(--atlas-change-removed);
+    background: color-mix(in oklab, var(--atlas-change-removed) 16%, transparent);
+    color: color-mix(in oklab, var(--foreground) 75%, var(--card));
+  }
+  .atlas-type-row[data-change='removed'] .atlas-type-text { text-decoration: line-through; }
+  .atlas-type-row > .atlas-change-tag { flex: none; height: 14px; padding: 0 5px; font-size: 9.5px; }
 
 }

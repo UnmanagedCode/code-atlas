@@ -108,6 +108,8 @@ A code file with no grammar is read by `textDefinitions.js` ([languages.md → T
 
 ## Planned anchors
 
+Class-view items (types, members, relations) are planned like any anchor use in a transition ([class-views.md](class-views.md#in-a-transition)).
+
 `planned` is inferred, never written: an anchor carries no flag. It exists only in a transition's after picture (a base reply never contains it).
 
 - Inside a transition, an anchor use reads `planned` when it resolves `missing` because its file is absent or no definition has that name (not a path leading outside the checkout or to a non-file), **and** its key (the checkout it reads plus its path and symbol) appears in no anchor of the base picture: the base atlas's element and view anchors, plus, in the cross atlas, the anchors of the external elements its base views show (read from main checkouts, whatever the transition's `links`).
@@ -123,6 +125,7 @@ Conformance (`check` with `transition`) gives a verdict to each anchor use in th
 |---|---|
 | `planned` | `pending`: the code still to build |
 | `missing`, `ambiguous` | `diverged`: the code contradicts the plan |
+| `differs` | `diverged`: the code contradicts the plan |
 | `unreachable` | `unknown` |
 | anything else | `resolved` |
 

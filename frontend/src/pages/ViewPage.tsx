@@ -186,7 +186,7 @@ function LoadedView({ target, read, check, reply, marks, change, selected, focus
   const classType = !render && doc?.tier === 'schema' && doc.type === 'class' && selected ? (doc as ClassDoc).types.find((t) => t.id === selected) : undefined;
 
   const picture = (
-    <div ref={stageRef} className={cn('atlas-view-stage relative', render ? 'h-full' : 'min-h-0 flex-1')} data-atlas-render={renderState} data-inspector-open={inspector ? '' : undefined}>
+    <div ref={stageRef} className={cn('atlas-view-stage relative', render ? 'h-full' : 'min-h-0 flex-1')} data-atlas-render={renderState} data-inspector-open={inspector || classType ? '' : undefined}>
       {!doc ? (
         <div className="h-full overflow-y-auto">
           <EmptyState icon={OctagonAlert} tone="destructive" title="This view can't be read">Its file does not parse or is over its size cap.</EmptyState>
@@ -210,7 +210,7 @@ function LoadedView({ target, read, check, reply, marks, change, selected, focus
         <CanvasView {...props} target={target} transition={nav.route().transition} side={nav.route().side} />
       )}
       {!render && doc && doc.tier !== 'canvas' && <DockedLegend tier={tier === 'map' || tier === 'flow' || tier === 'class' ? tier : null} transition={!!marks} />}
-      {classType && <TypeInspector data={{ type: classType, doc: doc as ClassDoc, items: reply.status.items ?? [] }} onClose={() => select(undefined, nav)} />}
+      {classType && <TypeInspector data={{ type: classType, doc: doc as ClassDoc, items: reply.status.items ?? [], anchors: reply.status.anchors }} onClose={() => select(undefined, nav)} />}
       {inspector && (
         <Inspector
           data={inspector}

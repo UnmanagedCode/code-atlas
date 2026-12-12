@@ -156,3 +156,39 @@ test('transition: new keys and still-as-before code read planned; a base key mat
   const r = items.filter((i) => i.owner.relation !== undefined);
   assert.deepEqual(r.map((i) => [i.status, i.reason]), [['planned', 'not built yet'], ['missing', r[1].reason]], 'a new relation is planned, a base one stays missing');
 });
+
+// Invariant: an item cites the file of its own evidence: a relation found in a method of a second file (a Go method, a C# partial)
+// reports that file's path and lines, not the type anchor's; an unanchored member is looked up in the type anchor's file only.
+test('items cite the file of their evidence, and an unanchored member is not found through a sibling anchor', () => {
+  const a = { path: 'a.go', symbol: 'Store' };
+  const b = { path: 'b.go', symbol: 'Store.Get' };
+  const view = VIEW([
+    { id: 'store', name: 'Store', kind: 'struct', anchor: a, members: [{ name: 'Get', kind: 'method', anchor: b }, { name: 'Only', kind: 'method' }] },
+    { id: 'other', name: 'Other', kind: 'struct' },
+  ], [{ from: 'store', to: 'other', kind: 'uses' }]);
+  const files = {
+    'a.go': FACTS([TF({ kind: 'struct', line: 1, endLine: 4, members: [] })]),
+    'b.go': FACTS([TF({ kind: 'struct', line: 50, endLine: 60, members: [M('Get', { signature: 'Get(o Other)', line: 52, endLine: 55 }), M('Only', { line: 57, endLine: 58 })] })]),
+  };
+  const items = run(view, files);
+  const rel = items.find((i) => i.owner.relation === 0);
+  assert.deepEqual([rel.status, rel.path, rel.line, rel.endLine], ['ok', 'b.go', 52, 55]);
+  const get = items.find((i) => i.owner.member === 0);
+  assert.deepEqual([get.path, get.line], ['b.go', 52]);
+  const only = items.find((i) => i.owner.member === 1);
+  assert.equal(only.status, 'missing', 'Only is in b.go, not in the type anchor file');
+});
+
+// Invariant: the base index keys a member by its own anchor when it has one (a member in a second file), else by its type's anchor and
+// its name; a relation by its from-type's anchor, kind and target; a member of an unanchored type has no key.
+test('baseItemIndex keys a member by its own anchor, an unanchored one by its type and name', () => {
+  const keyOf = (a) => (a?.path ? `${a.path}#${a.symbol}` : null);
+  const view = VIEW([
+    { id: 'store', name: 'Store', kind: 'struct', anchor: { path: 'a.go', symbol: 'Store' }, members: [{ name: 'Get', kind: 'method', anchor: { path: 'b.go', symbol: 'Store.Get' } }, { name: 'Put', kind: 'method' }] },
+    { id: 'free', name: 'Free', kind: 'struct', members: [{ name: 'X', kind: 'field' }] },
+    { id: 'other', name: 'Other', kind: 'struct' },
+  ], [{ from: 'store', to: 'other', kind: 'uses' }]);
+  const idx = baseItemIndex([view], keyOf);
+  assert.deepEqual([...idx.members.keys()].sort(), ['a.go#Store\u0000Put', 'b.go#Store.Get']);
+  assert.deepEqual([...idx.relations], ['a.go#Store\u0000uses\u0000Other']);
+});

@@ -27,20 +27,20 @@ Single sources: vocabularies in `src/model/schema.js` (`TYPE_KINDS`, `MEMBER_KIN
 - **Member**: `name`, `kind` (`MEMBER_KINDS`), optional `visibility` (`VISIBILITIES`), `signature`, `anchor`. Order is the display order.
 - **Relation**: `from`, `to` (type ids of this view), `kind` (`RELATION_KINDS`), optional `label`, `anchor`.
 - **Anchors are optional.** A type or member without one is not checked: it reads as the author's claim. A member without its own anchor is looked up by `name` in the type's anchored code.
-- **Duplicates** (`CLASS_ITEM_DUPLICATE`): two types with one id; two members of a type with one name and normalised signature (overloads differ by signature); two relations with one `from|to|kind`. `KIND_UNKNOWN` covers a kind outside its vocabulary.
+- **Duplicates** (`CLASS_ITEM_DUPLICATE`): two types with one id; two members of a type with one name and normalised signature (overloads differ by signature); two relations with one `from|to|kind`. `KIND_UNKNOWN` covers a type or member kind outside its vocabulary; a relation kind or visibility outside it is `FIELD_INVALID`.
 - **Limit**: `VIEW_ITEMS_MAX` per list (types, members of a type, relations).
 - Owners in `AnchorStatus`: `{view, type}`, `{view, type, member}` (member index), `{view, relation}` (relation index).
 
 ## Items and statuses
 
-`check` and `get_view` add `items` to a class view's status: one `AnchorStatus` per type, member and relation that has an anchor (or can be looked up). The view's status is the worst of its items.
+`check` and `get_view` add `items` to a class view's status: one `AnchorStatus` per type, member and relation that has an anchor (or can be looked up). The view's status is the worst of its anchors (`status.anchors`) and its items. A type whose own anchor does not resolve reads that status in the badge and the Type Inspector: the type badge is the worst of its anchor and its item.
 
 | Status | Item reads it when |
 |---|---|
 | `ok` | the code has it and agrees |
 | `differs` | the code has it, and its kind, visibility, signature or relation contradicts the view |
 | `missing` | the code lacks it |
-| `ambiguous` | the anchor names more than one definition |
+| `unreachable` | the anchor's file cannot be read |
 | `unsupported` | the file cannot be parsed or has no grammar and the item needs one (a relation in a text-matched file) |
 | `planned` | transition only ([below](#in-a-transition)) |
 
@@ -49,10 +49,12 @@ Single sources: vocabularies in `src/model/schema.js` (`TYPE_KINDS`, `MEMBER_KIN
 - **Approximate facts** (a file read by text match, `approximate: true` on the item): existence only. Signature, visibility and relations are not compared.
 - **Overloads** are matched by signature: each view member meets its own overload.
 - **TS interface members and overload signatures** are facts members but not anchor definitions: never anchor them. The member without an anchor is looked up by name.
+- **Evidence file.** An item's `path` and line are the file of the code it cites (the member's or relation's own anchor, else the type's). An unanchored member is looked up only in the type anchor's file.
+- **Known limit:** an empty `impl T for S {}` in another file than `S` is not drafted as a relation, and a relation added by hand for it reads `missing`: check reads the type anchor's file and the files of member anchors only.
 
 ### Signatures
 
-Compared as tokens (`signatureMatches`), never by characters, so formatting never differs. The view may omit what precedes the name (visibility, modifiers, declaration keywords, `SIGNATURE_PREFIX_WORDS`); what follows the name must be equal, except that a view signature ending in `…` may truncate. A `$` or `#` sigil belongs to the name (PHP, Ruby).
+Compared as tokens (`signatureMatches`), never by characters, so formatting never differs. The view may omit what precedes the name (visibility, modifiers, declaration keywords, `SIGNATURE_PREFIX_WORDS`); what follows the name must be equal, and a signature the code cut before the name (`SIGNATURE_MAX_CHARS`) matches by name; except that a view signature ending in `…` may truncate. A `$` or `#` sigil belongs to the name (PHP, Ruby).
 
 ### Relations
 
@@ -73,14 +75,15 @@ Evaluated in the transition's after picture against the code:
 
 - Inputs: `view`, optional `title`, and `paths` (files of the checkout) and/or `element` (its anchors name the files), optional `types` (symbols to keep). Refused: the cross atlas, no inputs, too many types (`VIEW_ITEMS_MAX`) or a draft over the view-file size cap.
 - Output: `{atlas, view, files, notes}`. `files` lists each file's language, `approximate` and any `skipped` reason. `notes` explain what the draft left out (ambiguous types are drafted without an anchor).
-- The draft writes type and member anchors, token-normalised signatures, relations from supertypes (`inherits`, `implements`, `composes` for embedded types), `composes` from field types and `uses` from calls, only where a type of the draft is the target. A draft of unchanged code checks with no `missing`, `differs` or diverged item.
+- The draft writes type and member anchors, token-normalised signatures (omitted when the code's signature is cut before the member name), relations from supertypes (`inherits`, `implements`, `composes` for embedded types), `composes` from field types and `uses` from calls, only where a type of the draft is the target. A draft of unchanged code checks with no `missing`, `differs` or diverged item.
 - The agent then edits (descriptions, labels, `aggregates` which code cannot show) and calls `put_view`. The text reply ends with the document as JSON.
 
 ## The viewer
 
-- Renderer: `frontend/src/renderers/class/` — React Flow over an ELK layered layout, top-down, supertypes above their subtypes (`toClassElkGraph.ts`). A type is a box: kind line, name, a fields compartment, a constructors-and-methods compartment; rows past `TYPE_ROWS_MAX` fold into `+n more`; a row's full text is its `title`.
-- Row status shows as a left bar and dot; a type's own stale status as a corner badge. `≈` marks an approximate item (also on map nodes, flow steps and sketches).
+- Renderer: `frontend/src/renderers/class/` — React Flow over an ELK layered layout, top-down, supertypes above their subtypes (`toClassElkGraph.ts`). A type is a box: kind line (`«interface»`), name, a fields compartment, a constructors-and-methods compartment; rows past `TYPE_ROWS_MAX` fold into `+n more`; a row's full text is its `title`.
+- Row status shows as a left bar, a dot and a change tag; a visibility glyph's `title` names the visibility; a type's own stale status as a corner badge. `≈` marks an approximate item (also on map nodes, flow steps and sketches).
 - Relations use UML ends (`RELATION_INFO` in `relations.ts`): `inherits` solid + hollow triangle, `implements` dashed + hollow triangle, `composes` filled diamond, `aggregates` hollow diamond, `uses` dashed + open arrow. Diamonds sit at the `from` end.
-- A click on a type's header selects it (`route.el` = its id) and opens the **Type Inspector** (members and relations with their statuses and editor links); a click on a member row opens its code.
+- A click on a type's header selects it (`route.el` = its id) and opens the **Type Inspector** (members and relations with their statuses and editor links); a click on a member row opens its code (`editorLink`) and selects its type; a row without a link only selects. A click on a relation edge opens its link.
+- Fit: a class view never fits below `CLASS_MIN_FIT_ZOOM` (rows stay at least 10px); a larger picture is cropped (`data-atlas-cropped`) and pannable. The Legend shows Relations first and no Elements section.
 - Transition mode marks types, members and relations from `diffClass` (new, edited, removed ghosts in place); `planned` rows read in italics.
 - `render_view` draws class views like maps.

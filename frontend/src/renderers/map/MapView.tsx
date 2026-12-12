@@ -85,25 +85,25 @@ const MIN_UNCOVERED = 0.4;
  * and `top` px of its top (a banner over it), never above 100%. The padding is FIT_PAD on a roomy stage and shrinks
  * with a small one, so the map keeps the space.
  */
-export function fitted(layout: { width: number; height: number }, cw: number, ch: number, cover = 0, top = 0) {
+export function fitted(layout: { width: number; height: number }, cw: number, ch: number, cover = 0, top = 0, minZoom = MIN_ZOOM) {
   const room = cw - cover >= cw * MIN_UNCOVERED ? cw - cover : cw;
   const inset = ch - top >= ch * MIN_UNCOVERED ? top : 0;
   const rh = ch - inset;
   const pad = Math.min(FIT_PAD, Math.max(8, Math.min(room, rh) * 0.08));
-  const zoom = Math.max(MIN_ZOOM, Math.min(1, (room - pad * 2) / layout.width, (rh - pad * 2) / layout.height));
-  return { zoom, x: (room - layout.width * zoom) / 2, y: inset + (layout.height * zoom > rh - pad * 2 ? pad : (rh - layout.height * zoom) / 2) };
+  const zoom = Math.max(minZoom, Math.min(1, (room - pad * 2) / layout.width, (rh - pad * 2) / layout.height));
+  return { zoom, x: layout.width * zoom > room - pad * 2 ? pad : (room - layout.width * zoom) / 2, y: inset + (layout.height * zoom > rh - pad * 2 ? pad : (rh - layout.height * zoom) / 2) };
 }
 /** Gap (px) kept between the focus banner and the map under it. */
 const BANNER_GAP = 8;
 /** Fits `layout` to the stage; a focused map stays clear of the Inspector (over the stage's right side) and of the banner (over its top). */
-const fitIn = (layout: { width: number; height: number }, el: HTMLElement, clearOverlays: boolean) => {
+const fitIn = (layout: { width: number; height: number }, el: HTMLElement, clearOverlays: boolean, minZoom?: number) => {
   const inspector = clearOverlays ? el.closest('.atlas-view-stage')?.querySelector<HTMLElement>('.atlas-inspector') : null;
   const banner = clearOverlays ? el.querySelector<HTMLElement>('.atlas-focus-banner') : null;
-  return fitted(layout, el.clientWidth, el.clientHeight, inspector?.offsetWidth ?? 0, banner ? banner.offsetTop + banner.offsetHeight + BANNER_GAP : 0);
+  return fitted(layout, el.clientWidth, el.clientHeight, inspector?.offsetWidth ?? 0, banner ? banner.offsetTop + banner.offsetHeight + BANNER_GAP : 0, minZoom);
 };
 
 /** Fits on first show and on every resize until the user pans or zooms; the controls (drawn only with `chrome`) zoom or re-fit. */
-export function Controls({ layout, box, clearOverlays, focus, chrome }: { layout: { width: number; height: number }; box: React.RefObject<HTMLDivElement | null>; clearOverlays: boolean; focus: FocusControl | undefined; chrome: boolean }) {
+export function Controls({ layout, box, clearOverlays, focus, chrome, minFitZoom }: { layout: { width: number; height: number }; box: React.RefObject<HTMLDivElement | null>; clearOverlays: boolean; focus: FocusControl | undefined; chrome: boolean; /** The lowest zoom the fit goes to (default `MIN_ZOOM`): a picture that cannot fit above it is cropped and pans. */ minFitZoom?: number }) {
   const rf = useReactFlow();
   const touched = useRef(false);
   useEffect(() => {
@@ -111,7 +111,7 @@ export function Controls({ layout, box, clearOverlays, focus, chrome }: { layout
     if (!el) return;
     const fit = () => {
       if (touched.current) return;
-      const v = fitIn(layout, el, clearOverlays);
+      const v = fitIn(layout, el, clearOverlays, minFitZoom);
       // For render_view, beside `data-atlas-picture`: the zoom this fit drew at, and whether it could not show the whole map (MIN_ZOOM).
       el.dataset.atlasZoom = String(v.zoom);
       el.toggleAttribute('data-atlas-cropped', runsPast(v.x, v.y, v.zoom, layout.width, layout.height, el.clientWidth, el.clientHeight));
@@ -124,14 +124,14 @@ export function Controls({ layout, box, clearOverlays, focus, chrome }: { layout
     el.addEventListener('wheel', touch, { passive: true });
     el.addEventListener('pointerdown', touch);
     return () => { ro.disconnect(); el.removeEventListener('wheel', touch); el.removeEventListener('pointerdown', touch); };
-  }, [layout, rf, box, clearOverlays]);
+  }, [layout, rf, box, clearOverlays, minFitZoom]);
   if (!chrome) return null;
   return (
     <StageControls
       focus={focus}
       onZoomIn={() => { touched.current = true; void rf.zoomIn({ duration: 150 }); }}
       onZoomOut={() => { touched.current = true; void rf.zoomOut({ duration: 150 }); }}
-      onFit={() => { touched.current = false; if (box.current) void rf.setViewport(fitIn(layout, box.current, clearOverlays), { duration: 200 }); }}
+      onFit={() => { touched.current = false; if (box.current) void rf.setViewport(fitIn(layout, box.current, clearOverlays, minFitZoom), { duration: 200 }); }}
     />
   );
 }
