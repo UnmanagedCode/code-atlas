@@ -140,33 +140,32 @@ test('a base put_view after the entry is a conflict; a re-put into the transitio
 // Invariant (f): apply writes nothing while the transition is unbuilt, conflicting, or adds error problems.
 test('apply refuses TRANSITION_UNBUILT, TRANSITION_CONFLICT and ATLAS_INVALID, writing nothing', async (t) => {
   const { repo, call } = await setup(t);
-  const before = baseFiles(repo);
+  // Each refusal is bracketed: the base files just before the apply equal the base files just after it.
+  const refusedApply = async (code) => {
+    const snapshot = baseFiles(repo);
+    const r = await call('apply_transition', T);
+    assert.equal(r.code, code);
+    assert.deepEqual(baseFiles(repo), snapshot, `${code} wrote no base file`);
+    assert.ok(fs.existsSync(transitionPath(repo)), `${code} kept the transition`);
+    return r;
+  };
   await call('put_transition', { id: 'retry', title: 'Retry' });
   await call('put_elements', { elements: [RETRY], ...T });
-  const unbuilt = await call('apply_transition', T);
-  assert.equal(unbuilt.code, 'TRANSITION_UNBUILT');
+  const unbuilt = await refusedApply('TRANSITION_UNBUILT');
   assert.deepEqual(unbuilt.details.anchors.map((a) => `${a.ref} ${a.verdict}`), ['src/retry.js#Retry.run pending']);
   write(repo, 'src/retry.js', 'export class Retry {\n  run() { return 1; }\n}\n');
 
   await call('put_view', { view: { ...MAP, title: 'New title' }, ...T });
   await call('put_view', { view: { ...MAP, description: 'moved' } });
-  const moved = baseFiles(repo);
-  const conflict = await call('apply_transition', T);
-  assert.equal(conflict.code, 'TRANSITION_CONFLICT');
+  const conflict = await refusedApply('TRANSITION_CONFLICT');
   assert.deepEqual(conflict.details.conflicts.map((c) => c.id), ['main']);
   await call('put_view', { view: { ...MAP, title: 'New title', description: 'moved', nodes: ['api'], edges: [] }, ...T });
 
   // A base view comes to show the element the transition deletes: the after picture would dangle.
   assert.deepEqual((await call('delete', { elements: ['svc'], ...T })).deleted.elements, ['svc']);
   await call('put_view', { view: { id: 'other', title: 'Other', tier: 'schema', type: 'map', nodes: ['svc'] } });
-  const dangling = await call('apply_transition', T);
-  assert.equal(dangling.code, 'ATLAS_INVALID');
+  const dangling = await refusedApply('ATLAS_INVALID');
   assert.ok(dangling.details.problems.some((p) => p.code === 'REF_DANGLING' && p.file === 'views/other.json'), JSON.stringify(dangling.details.problems));
-  const after = baseFiles(repo);
-  delete after['views/other.json'];
-  assert.deepEqual(after, moved, 'no refusal wrote a base file');
-  assert.ok(fs.existsSync(transitionPath(repo)), 'the transition is kept');
-  assert.notDeepEqual(before, moved);
 });
 
 // Invariant (g): apply writes what the same direct puts write (stamps carried over), removes the transition last, and the result stamps.
@@ -468,4 +467,123 @@ test('a transition is drafted, imported, checked and applied in a project with n
     assert.equal(stamped.views.find((v) => v.id === 'main').status, 'ok', `${where}: the new view stamps`);
   }
   assert.ok(fs.existsSync(path.join(repo, '.atlas/views/main.json')) && fs.existsSync(path.join(wt, '.atlas/views/main.json')), 'each checkout has its own in-tree atlas');
+});
+
+// Invariant: conformance covers every anchor the transition's views own (a flow step's, a sketch node's and edge's, a
+// canvas data-atlas-anchor), not only element anchors: unbuilt ones are pending and block apply, built ones resolve.
+test('view anchors are in the conformance: pending while unbuilt, listed by TRANSITION_UNBUILT, resolved once built', async (t) => {
+  const { repo, call } = await setup(t);
+  const A = (p, symbol) => ({ path: p, symbol });
+  await call('put_transition', { id: 'retry', title: 'Retry' });
+  await call('put_view', { ...T, view: { id: 'steps', title: 'Steps', tier: 'schema', type: 'flow', style: 'sequence', participants: ['api', 'svc'], steps: [{ from: 'api', to: 'svc', label: 'run', anchor: A('src/flow.js', 'stepRun') }] } });
+  await call('put_view', { ...T, view: { id: 'sk', title: 'Sketch', tier: 'sketch', nodes: { A: { anchor: A('src/sk.js', 'nodeGo') } }, edges: [{ from: 'A', to: 'B', anchor: A('src/sk.js', 'edgeGo') }] }, source: 'flowchart LR\n  A --> B\n' });
+  await call('put_view', { ...T, view: { id: 'board', title: 'Board', tier: 'canvas' }, source: '<p><span data-atlas-anchor="src/cv.js#paint">paint</span></p>' });
+  const REFS = ['src/cv.js#paint', 'src/flow.js#stepRun', 'src/sk.js#edgeGo', 'src/sk.js#nodeGo'];
+  const verdicts = (anchors) => Object.fromEntries(anchors.filter((a) => REFS.includes(a.ref)).map((a) => [a.ref, `${a.status} ${a.verdict}`]));
+
+  const pending = await call('check', T);
+  assert.deepEqual(verdicts(pending.transition.anchors), Object.fromEntries(REFS.map((r) => [r, 'planned pending'])));
+  const refused = await call('apply_transition', T);
+  assert.equal(refused.code, 'TRANSITION_UNBUILT');
+  assert.deepEqual(refused.details.anchors.map((a) => a.ref).sort(), REFS);
+
+  write(repo, 'src/flow.js', 'export function stepRun() {\n  return 1;\n}\n');
+  write(repo, 'src/sk.js', 'export function nodeGo() {\n  return 1;\n}\n\nexport function edgeGo() {\n  return 2;\n}\n');
+  write(repo, 'src/cv.js', 'export function paint() {\n  return 3;\n}\n');
+  const built = await call('check', T);
+  assert.deepEqual(Object.values(verdicts(built.transition.anchors)).map((v) => v.split(' ')[1]), REFS.map(() => 'resolved'));
+  assert.equal((await call('apply_transition', T)).transition, 'retry');
+});
+
+// Invariant: `planned` is only for code no base anchor names: an entry anchor already in the base that no longer
+// resolves reads `missing`, which conformance counts as `diverged`, never as still to build.
+test('an entry anchor the base already names that does not resolve is missing and diverged', async (t) => {
+  const { call } = await setup(t);
+  const GONE = { id: 'gone', kind: 'module', name: 'Gone', anchors: [{ path: 'src/gone.js', symbol: 'Gone.run' }] };
+  await call('put_elements', { elements: [GONE] });
+  await call('put_transition', { id: 'retry', title: 'Retry' });
+  await call('put_elements', { ...T, elements: [{ ...GONE, name: 'Gone, renamed' }] });
+  const checked = await call('check', T);
+  const a = checked.transition.anchors.find((x) => x.ref === 'src/gone.js#Gone.run');
+  assert.deepEqual([a.status, a.verdict], ['missing', 'diverged']);
+  assert.equal(checked.transition.counts.diverged, 1);
+  assert.equal(checked.transition.counts.pending, 0);
+});
+
+// Invariant: `planned` needs code that is merely absent: an anchor whose path leads outside the checkout or to a
+// non-file reads `missing` inside a transition too.
+test('inside a transition, an anchor outside the checkout or at a non-file is missing, not planned', async (t) => {
+  const { repo, call } = await setup(t);
+  const outside = path.join(mkTmp(t), 'outside.js');
+  fs.writeFileSync(outside, 'export function far() {}\n');
+  fs.symlinkSync(outside, path.join(repo, 'src/far.js'));
+  await call('put_transition', { id: 'retry', title: 'Retry' });
+  await call('put_elements', { ...T, elements: [{ id: 'far', kind: 'module', name: 'Far', anchors: [{ path: 'src/far.js', symbol: 'far' }, { path: 'src' }] }] });
+  const anchors = (await call('check', T)).transition.anchors;
+  assert.deepEqual(anchors.filter((a) => a.owner.element === 'far').map((a) => `${a.ref} ${a.status} ${a.verdict}`), ['src/far.js#far missing diverged', 'src missing diverged']);
+});
+
+// Invariant: a delete entry conflicts when the base item changes after it, apply then refuses TRANSITION_CONFLICT
+// (change "delete"), and deleting the item again re-records the base and clears the conflict.
+test('a delete entry conflicts when the base item changes; apply refuses; a re-delete clears it', async (t) => {
+  const { call } = await setup(t);
+  await call('put_view', { view: { id: 'extra', title: 'Extra', tier: 'schema', type: 'map', nodes: ['api'] } });
+  await call('put_transition', { id: 'retry', title: 'Retry' });
+  assert.deepEqual((await call('delete', { ...T, views: ['extra'] })).deleted.views, ['extra']);
+  await call('put_view', { view: { id: 'extra', title: 'Extra, edited', tier: 'schema', type: 'map', nodes: ['api'] } });
+  const checked = await call('check', T);
+  assert.deepEqual(checked.transition.conflicts.map((c) => `${c.kind} ${c.id} ${c.change}`), ['view extra delete']);
+  const refused = await call('apply_transition', T);
+  assert.equal(refused.code, 'TRANSITION_CONFLICT');
+  assert.deepEqual(refused.details.conflicts.map((c) => c.change), ['delete']);
+  assert.deepEqual((await call('delete', { ...T, views: ['extra'] })).deleted.views, ['extra'], 'a re-delete is accepted');
+  assert.deepEqual((await call('check', T)).transition.conflicts, []);
+  assert.deepEqual((await call('apply_transition', T)).applied.views, { added: 0, changed: 0, removed: 1 });
+});
+
+// Invariant: an atlas holds at most TRANSITIONS_MAX transitions: the last one fits, one more is refused through
+// put_transition and import_transition alike, and replacing an existing id is never counted as one more.
+test('TRANSITIONS_MAX: the limit fits, one over is refused by put_transition and import_transition', async (t) => {
+  const { TRANSITIONS_MAX } = await import('../src/limits.js');
+  const { repo, call } = await setup(t, { stamp: false });
+  for (let i = 0; i < TRANSITIONS_MAX - 1; i++) assert.equal((await call('put_transition', { id: `t${i}`, title: `T${i}` })).created, true);
+  assert.equal((await call('import_transition', { text: blockText({ id: 'last', title: 'Last', calls: [] }) })).created, true, 'the limit itself fits');
+  const files = () => fs.readdirSync(path.join(repo, '.atlas/transitions')).sort();
+  const at = files();
+  assert.equal(at.length, TRANSITIONS_MAX);
+  for (const [tool, args] of [['put_transition', { id: 'over', title: 'Over' }], ['import_transition', { text: blockText({ id: 'over', title: 'Over', calls: [] }) }]]) {
+    const r = await call(tool, args);
+    assert.equal(r.code, 'ATLAS_INVALID', tool);
+    assert.deepEqual(r.details.problems.map((p) => p.code), ['COUNT_EXCEEDED'], tool);
+    assert.deepEqual(files(), at, `${tool} wrote nothing`);
+  }
+  assert.equal((await call('put_transition', { id: 't0', title: 'Replaced' })).created, false, 'replacing is not one more');
+  assert.equal((await call('import_transition', { text: blockText({ id: 'last', title: 'Again', calls: [] }) })).created, false);
+});
+
+// Invariant: a write that would store a transition over TRANSITION_BYTES_MAX is refused ATLAS_INVALID (TOO_LARGE), and
+// the stored transition is left as it was.
+test('a put that would grow the transition past TRANSITION_BYTES_MAX is refused and writes nothing', async (t) => {
+  const { TRANSITION_BYTES_MAX } = await import('../src/limits.js');
+  const { repo, call } = await setup(t, { stamp: false });
+  await call('put_transition', { id: 'retry', title: 'Retry' });
+  const chunk = 1_000_000;
+  const source = (i) => `<p>${String(i).repeat(chunk)}</p>`;
+  let i = 0;
+  for (; (i + 1) * chunk < TRANSITION_BYTES_MAX; i++) assert.equal((await call('put_view', { ...T, view: { id: `big-${i}`, title: `Big ${i}`, tier: 'canvas' }, source: source(i % 10) })).transition, 'retry');
+  const before = fs.readFileSync(transitionPath(repo));
+  const r = await call('put_view', { ...T, view: { id: `big-${i}`, title: `Big ${i}`, tier: 'canvas' }, source: source(i % 10) });
+  assert.equal(r.code, 'ATLAS_INVALID');
+  assert.deepEqual(r.details.problems.map((p) => `${p.code} ${p.file}`), ['TOO_LARGE transitions/retry.json']);
+  assert.ok(fs.readFileSync(transitionPath(repo)).equals(before), 'the stored transition is unchanged');
+});
+
+// Invariant: import_transition replaces a transition file that does not parse instead of refusing it.
+test('import_transition replaces a corrupt transition file', async (t) => {
+  const { repo, call } = await setup(t);
+  write(repo, '.atlas/transitions/retry.json', '{ not json');
+  assert.equal((await call('put_transition', { id: 'retry', title: 'Retry' })).code, 'ATLAS_INVALID', 'put_transition refuses it');
+  const imported = await call('import_transition', { text: blockText(RETRY_BLOCK) });
+  assert.equal(imported.created, false);
+  assert.equal(JSON.parse(fs.readFileSync(transitionPath(repo), 'utf8')).title, RETRY_BLOCK.title);
 });

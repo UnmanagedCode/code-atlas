@@ -22,7 +22,9 @@ const MAX_TIMEOUT_MS = 600_000;
 const MAX_OUTPUT_BYTES = 128 * 1024 * 1024;
 const BODY_LIMIT = 16 * 1024 * 1024;
 const ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+// A flat character run, not a repeated 4-char group: V8 recurses per group and overflows on multi-megabyte bodies.
+const B64_RE = /^[A-Za-z0-9+/]*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const isB64 = (s) => s.length % 4 === 0 && B64_RE.test(s);
 
 class Answer extends Error {
   constructor(status, body) { super(body.error); this.status = status; this.body = body; }
@@ -60,7 +62,7 @@ function parse(state, body) {
   }
   if (body.stdin !== undefined && body.stdinB64 !== undefined) throw invalid('give at most one of stdin and stdinB64');
   if (body.stdin !== undefined && typeof body.stdin !== 'string') throw invalid('stdin must be a string');
-  if (body.stdinB64 !== undefined && (typeof body.stdinB64 !== 'string' || !B64_RE.test(body.stdinB64))) throw invalid('stdinB64 must be strict base64');
+  if (body.stdinB64 !== undefined && (typeof body.stdinB64 !== 'string' || !isB64(body.stdinB64))) throw invalid('stdinB64 must be strict base64');
   if (body.encoding !== undefined && !['utf8', 'base64'].includes(body.encoding)) throw invalid("encoding must be 'utf8' or 'base64'");
   const proj = state.projects[body.project];
   if (!proj) throw new Answer(404, { error: `project '${body.project}' not found`, code: 'PROJECT_UNKNOWN' });

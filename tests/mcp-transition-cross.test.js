@@ -133,3 +133,32 @@ test('a non-id-shaped linked worktree name is resolved, and an unknown one gets 
   assert.deepEqual(checked.transition.notices.map((n) => n.replace(/ \(.*$/, '')), ["shop: cc does not know worktree 'Gone.Branch_2'"]);
 });
 
+// Invariant: an anchor whose project cannot be reached reads `unreachable` inside a transition, which conformance
+// counts as `unknown`: neither still to build nor diverged.
+test('a transition anchor in an unreachable project is unreachable and unknown', async (t) => {
+  const lib = makeRepo(t, { name: 'lib' });
+  const app = await startApp(t, { projects: { down: { dir: lib } }, dataDir: mkTmp(t) });
+  const call = async (tool, args) => (await app.call(tool, args, { format: 'json' })).structured;
+  await call('put_transition', { ...CROSS, id: 'far', title: 'Far' });
+  const sketch = { id: 'far', title: 'Far', tier: 'sketch', nodes: { A: { anchor: { project: 'down', path: 'src/far.js', symbol: 'far' } } } };
+  assert.equal((await call('put_view', { ...CROSS, transition: 'far', view: sketch, source: 'flowchart LR\n  A --> B\n' })).transition, 'far');
+  app.fake.systemDown('down');
+  const checked = await call('check', { ...CROSS, transition: 'far' });
+  assert.deepEqual(checked.transition.anchors.map((a) => `${a.ref} ${a.status} ${a.verdict}`), ['@down/src/far.js#far unreachable unknown']);
+  assert.deepEqual(checked.transition.counts, { resolved: 0, pending: 0, diverged: 0, unknown: 1 });
+});
+
+// Invariant: a cross block's `links` are in force while its calls replay and are stored with the transition, so a
+// `<project>:<id>` ref only the linked transition adds is accepted, kept, and resolved by later reads.
+test('import_transition of a cross block with links stores them and resolves refs through them', async (t) => {
+  const { call } = await setup(t);
+  const block = { id: 'imported', title: 'Imported landscape', atlas: 'cross', links: LINKED, calls: [{ tool: 'put_view', view: LAND_AFTER }] };
+  const text = `\`\`\`atlas-transition\n${JSON.stringify(block, null, 2)}\n\`\`\`\n`;
+  const imported = await call('import_transition', { ...CROSS, text });
+  assert.equal(imported.transition, 'imported', JSON.stringify(imported));
+  const read = await call('read_atlas', { ...CROSS, transition: 'imported' });
+  assert.deepEqual(read.transition.links, LINKED);
+  const view = await call('get_view', { ...CROSS, transition: 'imported', view: 'land' });
+  assert.deepEqual(view.status.elements.map((e) => `${e.ref} ${e.status}`), ['shop:api unverified', 'shop:retry-queue planned']);
+  assert.deepEqual(view.transition.elements, { 'shop:retry-queue': 'added' });
+});

@@ -82,6 +82,15 @@ test('composeAfter remaps problems of embedded documents and sources into the tr
   assert.deepEqual(at('SOURCE_MISSING'), ['transitions/t.json $.views.cv.put'], 'a canvas without its source');
 });
 
+// Invariant: an entry's key is the id it writes: a `put.id` that differs from its key is ID_MISMATCH at that entry.
+test('composeAfter: a put.id other than its entry key is ID_MISMATCH in the transition file', () => {
+  const { files, model } = baseOf([API, DB], [[MAP]]);
+  const doc = { ...tdoc(), elements: { api: { base: itemHash('element', API), put: { ...API, id: 'apx' } } }, views: { fresh: { base: null, put: { ...MAP, id: 'other' } } } };
+  const after = composeAfter(files, model, doc, 't');
+  const problems = after.remap(validateAtlas(after.model, { scope: 'project' }));
+  assert.deepEqual(problems.filter((p) => p.code === 'ID_MISMATCH').map((p) => `${p.file} ${p.path}`).sort(), ['transitions/t.json $.elements.api.put.id', 'transitions/t.json $.views.fresh.put.id']);
+});
+
 // Invariant: the per-kind caps apply to the files a transition writes, so apply never writes an oversized file.
 test('composeAfter applies the per-kind size caps to the written files', () => {
   const { files, model } = baseOf([API]);
