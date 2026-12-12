@@ -427,6 +427,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   const transitions = createTransitionOps({
     open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf: (ctx, view) => viewReplyOf(ctx, view),
     commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo, pictureOf,
+    checkElementsInput, checkViewInput, deleteLists,
   });
 
   /** The `read_atlas` reply for an opened atlas: the base picture, and a summary of each transition. */
@@ -560,7 +561,10 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
   async function check(args, caller) {
     if (args.verbose !== undefined && typeof args.verbose !== 'boolean') throw invalid('verbose must be a boolean');
     const requested = args.views === undefined ? null : idList(args.views, 'views');
-    if (args.stamp === true && args.transition !== undefined) throw invalid('stamp records the base atlas against the code: a transition is never stamped (apply it, then stamp)');
+    if (args.stamp === true && (args.transition !== undefined || args.draft !== undefined)) throw invalid('stamp records the base atlas against the code: a transition is never stamped (apply it, then stamp)');
+    if (args.draft !== undefined && args.transition !== undefined) throw invalid('draft checks a block not imported yet; transition checks a stored one: pass one of them');
+    if (args.id !== undefined && args.draft === undefined) throw invalid('id picks a block of draft: pass draft too');
+    if (args.draft !== undefined) return transitions.checkDraft(args, caller, requested);
     if (args.transition !== undefined) return transitions.check(args, caller, requested);
     const ctx = await context(args, caller, requested);
     if (args.stamp === true) refuseMissingLink(ctx.info);
@@ -679,6 +683,6 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
 
   return {
     readAtlas, getView, putElements, putView, remove, check, listAtlases, viewSource, renderSnapshot,
-    putTransition: transitions.putTransition, applyTransition: transitions.applyTransition, discardTransition: transitions.discardTransition,
+    putTransition: transitions.putTransition, importTransition: transitions.importTransition, applyTransition: transitions.applyTransition, discardTransition: transitions.discardTransition,
   };
 }

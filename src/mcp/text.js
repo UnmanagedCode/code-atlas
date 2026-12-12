@@ -147,6 +147,7 @@ export const views = {
     ...problemsBlock(d.problems),
   ].join('\n'),
   putTransition: (d) => `${where(d)}: ${d.created ? 'created' : 'updated'}`,
+  importTransition: (d) => [`${where(d)}: ${d.created ? 'imported' : 'replaced'} (${changesText(d.changes)})`, ...putAnchors(d.anchors)].join('\n'),
   applyTransition: (d) => `${where(d)}: applied (${changesText(d.applied)}); the transition file is removed. Check, render and stamp the views it touched.`,
   discardTransition: (d) => `${atlasWhere(d.atlas)}: discarded transition ${d.discarded}`,
   renderView: (d) => [

@@ -64,6 +64,7 @@ A transition (`transitions/<id>.json`) is a named change set on its atlas: the b
 | Step | Tool | Files touched |
 |---|---|---|
 | create, retitle | `put_transition` | `transitions/<id>.json` |
+| create or replace from a plan's block | `import_transition` | `transitions/<id>.json` |
 | describe the change | `put_elements`, `put_view`, `delete` with `transition` | `transitions/<id>.json` only |
 | read the after picture | `read_atlas`, `get_view`, `check` with `transition` | none |
 | land it | `apply_transition` | the base element and view files it changes, then `transitions/<id>.json` removed |

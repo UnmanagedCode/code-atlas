@@ -132,7 +132,7 @@ test('every status, scope and mode enum in every output schema is the code’s o
     }
   }
   const statusTools = manifest.mcp.tools.filter((t) => enumsNamed(t.outputSchema, 'status').length).map((t) => t.name).sort();
-  assert.deepEqual(statusTools, ['check', 'get_view', 'put_elements', 'put_view']);
+  assert.deepEqual(statusTools, ['check', 'get_view', 'import_transition', 'put_elements', 'put_view']);
 });
 
 // cc's validateFrontend accepts only these keys; menuItems entries are {label ≤ MENU_LABEL_MAX, scope, path}.
@@ -200,7 +200,7 @@ const tool = (name) => manifest.mcp.tools.find((t) => t.name === name);
 
 test('the put replies’ anchor items are check’s AnchorStatus schema', () => {
   const checked = tool('check').outputSchema.properties.views.items.properties.anchors.items;
-  for (const name of ['put_elements', 'put_view']) {
+  for (const name of ['put_elements', 'put_view', 'import_transition']) {
     const o = tool(name).outputSchema;
     assert.ok(o.required.includes('anchors'), name);
     assert.deepEqual(o.properties.anchors.items, checked, name);
@@ -302,12 +302,16 @@ test('every owner schema has the same properties, including edge', () => {
 });
 
 // Invariant: transition mode is an input of exactly the tools that answer or write a transition, with the transition id rule.
-test('transition is an input of the read, write and check tools, with the id pattern', () => {
+test('transition is an input of the read, write and check tools, with the id pattern; check takes a draft and import a text', () => {
   const takes = manifest.mcp.tools.filter((t) => 'transition' in t.inputSchema.properties).map((t) => t.name).sort();
   assert.deepEqual(takes, ['apply_transition', 'check', 'delete', 'discard_transition', 'get_view', 'put_elements', 'put_view', 'read_atlas']);
   for (const name of takes) assert.equal(new RegExp(tool(name).inputSchema.properties.transition.pattern).source, ID_RE.source, name);
   for (const name of ['apply_transition', 'discard_transition']) assert.deepEqual(tool(name).inputSchema.required, ['transition']);
   assert.deepEqual(tool('put_transition').inputSchema.required, ['id', 'title']);
+  assert.deepEqual(tool('import_transition').inputSchema.required, ['text']);
+  const check = tool('check').inputSchema.properties;
+  assert.equal(check.draft.type, 'string');
+  assert.equal(new RegExp(check.id.pattern).source, ID_RE.source);
 });
 
 // Invariant: the transition reply fields are declared where the code returns them.

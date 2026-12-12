@@ -348,3 +348,78 @@ test('check text with a transition: the header names it, then the conformance se
   assert.match(text, /conformance: resolved 0, pending 1, diverged 0/);
   assert.match(text, /pending\s+planned\s+src\/retry\.js#Retry\.run — element retry — no such file/);
 });
+
+const blockText = (b) => `# Plan\n\nBuild the retry queue.\n\n\`\`\`atlas-transition\n${JSON.stringify(b, null, 2)}\n\`\`\`\n`;
+const RETRY_BLOCK = {
+  id: 'retry', title: 'Retry failed payments',
+  calls: [
+    { tool: 'put_elements', elements: [{ ...RETRY, name: 'First name' }] },
+    { tool: 'put_elements', elements: [RETRY] },
+    { tool: 'put_view', view: { ...MAP, nodes: ['api', 'svc', 'retry'] } },
+  ],
+};
+const ops = (app) => app.fake.state.execCalls.map((b) => b.argv[5]);
+
+// Invariant (j): check with a draft replays and checks the block in memory and never writes; stamp or transition with it is refused.
+test('check with a draft answers the after picture and conformance, and makes no write exec', async (t) => {
+  const { app, call } = await setup(t);
+  const from = app.fake.state.execCalls.length;
+  const checked = await call('check', { draft: blockText(RETRY_BLOCK) });
+  assert.equal(checked.transition.id, 'retry');
+  assert.deepEqual(checked.transition.counts, { resolved: 0, pending: 1, diverged: 0, unknown: 0 });
+  assert.deepEqual(checked.views.find((v) => v.id === 'main').elements.map((e) => e.ref).sort(), ['api', 'retry', 'svc']);
+  assert.deepEqual(app.fake.state.execCalls.slice(from).map((b) => b.argv[5]).filter((op) => op === 'write' || op === 'delete'), [], 'no write or delete exec');
+  assert.equal((await call('read_atlas')).transitions.length, 0, 'nothing stored');
+  for (const extra of [{ stamp: true }, { transition: 'retry' }]) assert.equal((await call('check', { draft: blockText(RETRY_BLOCK), ...extra })).code, 'INVALID_ARGUMENT', JSON.stringify(extra));
+  assert.equal((await call('check', { id: 'retry' })).code, 'INVALID_ARGUMENT', 'id without draft');
+  const none = await call('check', { draft: '# a plan without a block' });
+  assert.deepEqual([none.code, none.details], ['TRANSITION_BLOCK_INVALID', { blocks: [] }]);
+  const text = await call('check', { draft: blockText(RETRY_BLOCK) }, 'text');
+  assert.match(text.split('\n')[0], /, transition retry: /);
+  assert.match(text, /pending\s+planned\s+src\/retry\.js#Retry\.run/);
+});
+
+// Invariant (m): import replays the calls in order into one stored transition; importing the same id again replaces it.
+test('import_transition replays in order, writes one file, and replaces an existing id', async (t) => {
+  const { repo, app, call } = await setup(t);
+  const before = baseFiles(repo);
+  const from = app.fake.state.execCalls.length;
+  const imported = await call('import_transition', { text: blockText(RETRY_BLOCK) });
+  assert.deepEqual([imported.transition, imported.created], ['retry', true]);
+  assert.deepEqual(imported.changes, { elements: { added: 1, changed: 0, removed: 0 }, views: { added: 0, changed: 1, removed: 0 } });
+  assert.deepEqual(imported.anchors.map((a) => `${a.ref} ${a.status}`), ['src/retry.js#Retry.run planned']);
+  assert.deepEqual(ops(app).slice(from).filter((op) => op === 'write'), ['write'], 'one write: the transition file');
+  assert.deepEqual(baseFiles(repo), before);
+  const stored = JSON.parse(fs.readFileSync(transitionPath(repo), 'utf8'));
+  assert.equal(stored.elements.retry.put.name, 'Retry queue', 'the later put wins');
+  assert.equal(stored.elements.retry.base, null);
+
+  await call('put_elements', { elements: [{ ...API, name: 'Extra' }], ...T });
+  const again = await call('import_transition', { text: blockText({ ...RETRY_BLOCK, title: 'Second', calls: [{ tool: 'delete', views: ['main'] }] }) });
+  assert.equal(again.created, false);
+  const replaced = JSON.parse(fs.readFileSync(transitionPath(repo), 'utf8'));
+  assert.equal(replaced.title, 'Second');
+  assert.deepEqual([Object.keys(replaced.elements), Object.keys(replaced.views)], [[], ['main']], 'nothing of the old transition is kept');
+});
+
+// Invariant: import refuses, writing nothing, a block that does not fit the call, a call the tool would refuse (naming it), and new errors.
+test('import_transition refusals write nothing', async (t) => {
+  const { repo, app, call } = await setup(t);
+  const from = app.fake.state.execCalls.length;
+  const refusals = [
+    [{ text: blockText({ ...RETRY_BLOCK, atlas: 'cross' }) }, 'TRANSITION_BLOCK_INVALID', /cross atlas/],
+    [{ text: `${blockText(RETRY_BLOCK)}${blockText({ ...RETRY_BLOCK, id: 'two' })}` }, 'TRANSITION_BLOCK_INVALID', /name one with id/],
+    [{ text: blockText({ ...RETRY_BLOCK, calls: [{ tool: 'delete', elements: ['nope'] }] }) }, 'ELEMENT_UNKNOWN', /^calls\[0\] \(delete\): /],
+    [{ text: blockText({ ...RETRY_BLOCK, calls: [{ tool: 'delete', elements: ['svc'] }] }) }, 'REFERENCED', /^calls\[0\] \(delete\): /],
+    [{ text: blockText({ ...RETRY_BLOCK, calls: [{ tool: 'put_view', view: { ...MAP, nodes: ['api', 'ghost'] } }] }) }, 'ATLAS_INVALID', /block's transition/],
+    [{ text: blockText(RETRY_BLOCK), worktree: '@main' }, 'INVALID_ARGUMENT', /@main|main checkout/],
+  ];
+  for (const [args, code, message] of refusals) {
+    const r = await call('import_transition', args);
+    assert.equal(r.code, code, JSON.stringify(args).slice(0, 80));
+    assert.match(r.error, message);
+  }
+  assert.deepEqual((await call('import_transition', { text: `${blockText(RETRY_BLOCK)}${blockText({ ...RETRY_BLOCK, id: 'two' })}` })).details, { blocks: ['retry', 'two'] });
+  assert.deepEqual(ops(app).slice(from).filter((op) => op === 'write' || op === 'delete'), []);
+  assert.equal(fs.existsSync(path.join(repo, '.atlas/transitions')), false);
+});

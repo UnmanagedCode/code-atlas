@@ -1,9 +1,10 @@
 // Transition mode of the atlas operations (docs/protocol.md → Transitions): reads of the after picture, writes into a
 // transition file, conformance, apply and discard. Composed into createOps (src/ops.js), which hands it the core it shares.
-import { DESCRIPTION_MAX, TITLE_MAX, TRANSITIONS_MAX, TRANSITION_BYTES_MAX } from './limits.js';
+import { DESCRIPTION_MAX, MCP_BODY_MAX_BYTES, TITLE_MAX, TRANSITIONS_MAX, TRANSITION_BYTES_MAX } from './limits.js';
 import { viewAnchors } from './model/refs.js';
 import { isId } from './model/schema.js';
 import { ITEM_KINDS, changesOf, composeAfter, conflictsOf, deleteEntry, entriesOf, putEntry, validateTransition } from './model/transition.js';
+import { parseBlocks } from './model/transitionBlock.js';
 import { isError, problem, problemKey } from './model/validate.js';
 import { Refusal } from './refusals.js';
 import { sketchEdgeProblems } from './sketch/parse.js';
@@ -40,7 +41,7 @@ export function transitionArg(args, name = 'transition') {
 /**
  * `core` is createOps's: `{open, anchorResolver, statuses, atlasProblems, loadExternal, crossRefsOf, viewReplyOf,
  * commitStatesOf, refuseMissingLink, refuseUnsupported, refuseMainSelector, ensureMeta, written, anchorKeysOf, referencesTo,
- * pictureOf}`.
+ * pictureOf, checkElementsInput, checkViewInput, deleteLists}`.
  */
 export function createTransitionOps(core) {
   /** The atlas with transition `tid` loaded: `ctx.tid`, `ctx.tentry` (`{file, doc, problems}`). A write refuses a transition file that does not parse. */
@@ -84,6 +85,20 @@ export function createTransitionOps(core) {
     problems: ev.raw, baseKeys: core.anchorKeysOf(ctx.model, ctx.info, ev.baseExternal),
   });
 
+  /** Registers with resolver `r` every anchor use in the put entries of `doc`, as the after picture `actx` holds them. */
+  function addEntryUses(r, actx, doc) {
+    for (const { kind, id, entry } of entriesOf(doc)) {
+      if (entry.delete) continue;
+      if (kind === 'element') {
+        const el = actx.model.elements.get(id)?.doc;
+        if (Array.isArray(el?.anchors)) el.anchors.forEach((a) => r.addUse(a, { element: id }, a?.hash, a?.blob));
+      } else {
+        const v = actx.model.views.get(id);
+        if (v?.doc) for (const va of viewAnchors(v.doc, v.source)) if (va.anchor) r.addUse(va.anchor, va.owner, va.hash, va.blob);
+      }
+    }
+  }
+
   /** `ViewStatus` with its problems pointed into the transition file. */
   const remapStatus = (ev, s) => ({ ...s, problems: ev.remap(s.problems) });
 
@@ -96,16 +111,7 @@ export function createTransitionOps(core) {
    */
   async function conformance(actx, doc, preset = null) {
     const r = core.anchorResolver(actx);
-    for (const { kind, id, entry } of entriesOf(doc)) {
-      if (entry.delete) continue;
-      if (kind === 'element') {
-        const el = actx.model.elements.get(id)?.doc;
-        if (Array.isArray(el?.anchors)) el.anchors.forEach((a) => r.addUse(a, { element: id }, a?.hash, a?.blob));
-      } else {
-        const v = actx.model.views.get(id);
-        if (v?.doc) for (const va of viewAnchors(v.doc, v.source)) if (va.anchor) r.addUse(va.anchor, va.owner, va.hash, va.blob);
-      }
-    }
+    addEntryUses(r, actx, doc);
     await r.resolve(preset);
     const anchors = r.uses.map((u) => {
       const s = r.anchorStatusOf(u);
@@ -179,7 +185,19 @@ export function createTransitionOps(core) {
   /** check with `transition`: the after picture's statuses, and the transition's conformance. */
   async function check(args, caller, requested) {
     const ctx = await openTransition(args, caller);
-    const ev = await evaluate(ctx, ctx.tentry.doc, { fileProblems: ctx.tentry.problems });
+    return checkReply(ctx, await evaluate(ctx, ctx.tentry.doc, { fileProblems: ctx.tentry.problems }), requested);
+  }
+
+  /** check with `draft`: the block replayed in memory and checked as a stored transition would be; nothing is written. */
+  async function checkDraft(args, caller, requested) {
+    const block = blockOf(args, 'draft');
+    const ctx = Object.assign(await core.open(args, caller), { tid: block.id, tentry: null });
+    const doc = await replay(ctx, block);
+    return checkReply(ctx, await evaluate(ctx, doc), requested);
+  }
+
+  /** The check reply of evaluation `ev` of the opened transition: the after picture's statuses and the conformance. */
+  async function checkReply(ctx, ev, requested) {
     const actx = afterContext(ctx, ev);
     const ids = requested ?? [...ev.model.views.keys()].sort();
     for (const id of ids) if (!ev.model.views.has(id)) throw new Refusal('VIEW_UNKNOWN', `no view '${id}' in this atlas or transition '${ctx.tid}'`);
@@ -187,6 +205,90 @@ export function createTransitionOps(core) {
     return {
       atlas: ctx.info, valid: !ev.problems.some(isError), problems: ev.problems, views: ids.map((id) => remapStatus(ev, st.statusOf(id))), stamped: null,
       transition: await conformance(actx, ev.doc, st.resolved),
+    };
+  }
+
+  // ── blocks ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** The block of argument `name` (a plan or a bare block; `args.id` picks one), refused TRANSITION_BLOCK_INVALID when the text holds none that fits this call. */
+  function blockOf(args, name) {
+    const text = args[name];
+    if (typeof text !== 'string' || text === '') throw invalid(`${name} must be the text of a plan or of an atlas-transition block`);
+    if (Buffer.byteLength(text) > MCP_BODY_MAX_BYTES) throw invalid(`${name} is over ${MCP_BODY_MAX_BYTES} bytes`);
+    const id = args.id === undefined ? undefined : transitionArg(args, 'id');
+    const r = parseBlocks(text, id);
+    if (r.error) throw new Refusal('TRANSITION_BLOCK_INVALID', r.error, { blocks: r.blocks });
+    const scope = args.atlas ?? 'project';
+    if ((r.block.atlas ?? 'project') !== scope) {
+      throw new Refusal('TRANSITION_BLOCK_INVALID', `the block is for the ${r.block.atlas ?? 'project'} atlas, this call targets the ${scope} atlas`, { blocks: r.blocks });
+    }
+    return r.block;
+  }
+
+  /**
+   * The transition document block `block` builds over the opened atlas: its calls replayed in memory, in order, with the
+   * entry functions and argument checks the tools use. A call's refusal is refused with its index; new error problems
+   * are judged by the caller, once, on the result.
+   */
+  async function replay(ctx, block) {
+    const doc = {
+      id: block.id, title: block.title, ...(block.description !== undefined ? { description: block.description } : {}),
+      ...(block.links !== undefined ? { links: block.links } : {}), elements: {}, views: {},
+    };
+    for (const [i, call] of block.calls.entries()) {
+      try {
+        if (call.tool === 'put_elements') {
+          core.checkElementsInput(call.elements);
+          for (const e of call.elements) putEntry(doc, 'element', e.id, e, undefined, ctx.model.elements.get(e.id));
+        } else if (call.tool === 'put_view') {
+          const parsed = await core.checkViewInput(call.view, call.source);
+          putEntry(doc, 'view', call.view.id, call.view, call.source, ctx.model.views.get(call.view.id));
+          if (parsed) refuseAdded(sketchEdgeProblems(viewFile(call.view.id), call.view, call.source, parsed), `view '${call.view.id}'`);
+        } else {
+          const { elements, views } = core.deleteLists(call);
+          const before = composeAfter(ctx.files, ctx.model, doc, block.id).model;
+          for (const [kind, ids] of [['element', elements], ['view', views]]) {
+            for (const id of ids) {
+              if (deleteEntry(doc, kind, id, ctx.model[ITEM_KINDS[kind]].get(id)) === 'unknown') {
+                throw new Refusal(kind === 'element' ? 'ELEMENT_UNKNOWN' : 'VIEW_UNKNOWN', `no ${kind} '${id}' in this atlas or the block's earlier calls`);
+              }
+            }
+          }
+          const references = core.referencesTo(before, elements, views);
+          if (references.length) throw new Refusal('REFERENCED', `${references.length} reference(s) outside this call still point at what it deletes`, { references });
+        }
+      } catch (e) {
+        if (e instanceof Refusal) throw new Refusal(e.code, `calls[${i}] (${call.tool}): ${e.message}`, e.details);
+        throw e;
+      }
+    }
+    return doc;
+  }
+
+  async function importTransition(args, caller) {
+    core.refuseMainSelector(args);
+    const block = blockOf(args, 'text');
+    const ctx = await core.open(args, caller);
+    core.refuseMissingLink(ctx.info);
+    core.refuseUnsupported(ctx.model);
+    const tid = block.id;
+    Object.assign(ctx, { tid, tentry: null });
+    refuseTooMany(ctx.model, tid);
+    const doc = await replay(ctx, block);
+    const ev = await evaluate(ctx, doc);
+    const own = ev.own.filter(isError);
+    if (own.length) throw new Refusal('ATLAS_INVALID', `the block's transition is invalid: ${own.slice(0, 3).map((p) => `${p.code} ${p.path}`).join('; ')}`, { problems: own });
+    const baseProblems = await core.atlasProblems(ctx.model, { scope: ctx.info.scope, external: ev.external });
+    refuseAdded(newErrors(baseProblems, ev.problems), `the block's transition '${tid}'`);
+    const text = transitionText(tid, doc);
+    const r = core.anchorResolver(afterContext(ctx, ev));
+    addEntryUses(r, afterContext(ctx, ev), doc);
+    await r.resolve();
+    await core.ensureMeta(ctx.store, ctx.model);
+    await ctx.store.write(transitionFile(tid), text);
+    return {
+      atlas: core.written(ctx.info), transition: tid, created: !ctx.model.transitions.has(tid),
+      changes: changesOf(ctx.model, doc).counts, anchors: r.uses.map(r.anchorStatusOf),
     };
   }
 
@@ -345,8 +447,8 @@ export function createTransitionOps(core) {
   }
 
   return {
-    openTransition, evaluate, afterContext, conformance, summaries, readAtlas, getView, check, putElements, putView, remove,
-    putTransition, applyTransition, discardTransition, transitionText,
+    openTransition, evaluate, afterContext, conformance, summaries, readAtlas, getView, check, checkDraft, putElements, putView, remove,
+    putTransition, importTransition, applyTransition, discardTransition, transitionText,
   };
 }
 
