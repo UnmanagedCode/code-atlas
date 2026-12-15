@@ -10,9 +10,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * One HTTP exchange with cc at `ccUrl`. `retry: true` repeats a connection failure (never a timeout or an HTTP answer).
- * Resolves {res, text}; a transport failure or a missing `ccUrl` throws CONDUCTOR_UNAVAILABLE.
+ * Resolves {res, text}; a transport failure or a missing `ccUrl` throws CONDUCTOR_UNAVAILABLE, and no answer within
+ * `timeoutMs` throws `timeoutCode` (exec passes TIMEOUT: there the wait is on the project's System, not on cc).
  */
-export async function ccFetch(ccUrl, path, { method = 'GET', headers = undefined, body = undefined } = {}, { timeoutMs, retry = false }) {
+export async function ccFetch(ccUrl, path, { method = 'GET', headers = undefined, body = undefined } = {}, { timeoutMs, retry = false, timeoutCode = 'CONDUCTOR_UNAVAILABLE' }) {
   if (!ccUrl) throw new Refusal('CONDUCTOR_UNAVAILABLE', 'CONDUCTOR_URL is not set: run code-atlas inside code-conductor');
   for (let attempt = 0; ; attempt++) {
     try {
@@ -23,8 +24,8 @@ export async function ccFetch(ccUrl, path, { method = 'GET', headers = undefined
         await sleep(RETRY_DELAYS_MS[attempt]);
         continue;
       }
-      const cause = e?.name === 'TimeoutError' ? `no answer within ${timeoutMs} ms` : (e?.cause?.code ?? e?.message);
-      throw new Refusal('CONDUCTOR_UNAVAILABLE', `code-conductor ${method} ${path}: ${cause}`);
+      if (e?.name === 'TimeoutError') throw new Refusal(timeoutCode, `code-conductor ${method} ${path}: no answer within ${timeoutMs} ms`);
+      throw new Refusal('CONDUCTOR_UNAVAILABLE', `code-conductor ${method} ${path}: ${e?.cause?.code ?? e?.message}`);
     }
   }
 }

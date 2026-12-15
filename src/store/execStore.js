@@ -9,9 +9,9 @@ import { parseAtlasFrames, parseCommitStates, parseFileFrames, parseHead, parseP
 export function execStore(ccUrl, target) {
   const run = (op, args, opts = {}) => runOp(ccUrl, target, op, args, { timeoutMs: EXEC_TIMEOUT_MS, maxOutputBytes: ATLAS_MAX_BYTES, ...opts });
   return {
-    /** What `.atlas` is, never resolved: 'in-tree' | 'out-of-tree' (a link, dangling included) | 'absent'. One short exec, no retry. */
-    async presence() {
-      return parsePresence(await run('presence', [], { timeoutMs: PRESENCE_TIMEOUT_MS, maxOutputBytes: 1024 }));
+    /** What `.atlas` is, never resolved: 'in-tree' | 'out-of-tree' (a link, dangling included) | 'absent'. One short exec under `timeoutMs`, no retry. */
+    async presence(timeoutMs = PRESENCE_TIMEOUT_MS) {
+      return parsePresence(await run('presence', [], { timeoutMs, maxOutputBytes: 1024 }));
     },
     /** `{root, mode, ignored, main, files}`: root = the checkout's absolute path on its System; main = the main checkout from the `L` frame, else null. */
     async readAll() {

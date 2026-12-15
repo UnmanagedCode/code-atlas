@@ -24,14 +24,23 @@ export async function exec(ccUrl, target, argv, { env = undefined, stdin = undef
     timeoutMs,
     maxOutputBytes,
   };
-  // Past cc's own deadline, so cc reports EXEC_TIMEOUT first.
-  const { res, text } = await ccFetch(ccUrl, '/api/exec', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-  }, { timeoutMs: timeoutMs + Math.min(10_000, timeoutMs), retry });
+  const where = target.worktree ? `${target.project}/${target.worktree}` : target.project;
+  // Past cc's own deadline, so cc reports EXEC_TIMEOUT first. No answer even then is the exec's TIMEOUT too: a hung
+  // System must not read as cc being down (api/atlases leaves a TIMEOUT checkout out, but refuses on CONDUCTOR_UNAVAILABLE).
+  const wait = timeoutMs + Math.min(10_000, timeoutMs);
+  let reply;
+  try {
+    reply = await ccFetch(ccUrl, '/api/exec', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }, { timeoutMs: wait, retry, timeoutCode: 'TIMEOUT' });
+  } catch (e) {
+    if (e?.code === 'TIMEOUT') throw new Refusal('TIMEOUT', `code-conductor did not answer the operation in ${where} within ${wait} ms`);
+    throw e;
+  }
+  const { res, text } = reply;
   const out = parseJson(text);
   if (!out || typeof out !== 'object') throw new Refusal('CONDUCTOR_UNAVAILABLE', `code-conductor /api/exec: HTTP ${res.status} with a non-JSON body`);
   if (res.status === 200) return { exitCode: out.exitCode, stdout: b64(out.stdout), stderr: b64(out.stderr) };
-  const where = target.worktree ? `${target.project}/${target.worktree}` : target.project;
   const code = out.code;
   if (code === 'PROJECT_UNKNOWN') throw new Refusal(code, String(out.error ?? code));
   if (code === 'WORKTREE_UNKNOWN') throw new Refusal(code, `${out.error ?? code}: name a worktree of ${target.project} as cc lists it, or worktree: "${MAIN_CHECKOUT}" for its main checkout.`);

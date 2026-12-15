@@ -135,6 +135,21 @@ test("api/atlases keeps a checkout whose probe fails otherwise, and refuses when
   assert.equal(refused.body.code, 'CONDUCTOR_UNAVAILABLE');
 });
 
+// Invariant: a probe cc never answers (a hung remote) leaves only its own checkout out, with one logged line; the
+// healthy projects are still listed and the request answers 200, not CONDUCTOR_UNAVAILABLE.
+test('api/atlases drops a checkout whose probe cc never answers and still lists the rest', async (t) => {
+  const base = mkTmp(t);
+  const srv = await startApp(t, { presenceTimeoutMs: 20, projects: { app: { dir: withAtlas(t, base, 'app') }, stuck: { dir: withAtlas(t, base, 'stuck'), system: 'docker' } } });
+  srv.fake.state.execHook = (b) => (b.project === 'stuck' ? 'hold' : undefined);
+  const errors = t.mock.method(console, 'error', () => {});
+  const r = await srv.raw('GET', '/api/atlases');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.projects.map((p) => p.name), ['app']);
+  const logged = errors.mock.calls.map((c) => c.arguments.join(' ')).filter((l) => l.includes('stuck'));
+  assert.equal(logged.length, 1, logged.join('\n'));
+  assert.match(logged[0], /TIMEOUT/);
+});
+
 // Invariant: the probes run in parallel, PRESENCE_CONCURRENCY at a time and never more.
 test('api/atlases probes in parallel', { timeout: 60_000 }, async (t) => {
   const N = limits.PRESENCE_CONCURRENCY;

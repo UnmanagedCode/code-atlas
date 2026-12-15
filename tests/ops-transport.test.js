@@ -82,3 +82,17 @@ test('the bootstrap keeps each script line’s leading and trailing whitespace',
   const r = spawnSync(argv[0], argv.slice(1), { input: stdin });
   assert.equal(r.stdout.toString(), '  lead  |   indented  \n');
 });
+
+// Invariant: an exec cc never answers is the exec's TIMEOUT (the System behind it hangs), never CONDUCTOR_UNAVAILABLE,
+// which stays for cc itself failing: a refused connection, a reply that is not JSON, no exec route.
+test('an exec cc never answers is refused TIMEOUT; cc failing outright stays CONDUCTOR_UNAVAILABLE', async (t) => {
+  const [{ fake, target }] = await targets(t);
+  fake.state.execHook = () => 'hold';
+  await assert.rejects(exec(fake.url, target, ['true'], { timeoutMs: 20, maxOutputBytes: 1024 }), { code: 'TIMEOUT', message: /loc/ });
+  fake.state.execHook = () => ({ status: 502, raw: '<html>bad gateway</html>' });
+  await assert.rejects(exec(fake.url, target, ['true'], LIMITS), { code: 'CONDUCTOR_UNAVAILABLE' });
+  fake.state.execHook = () => ({ status: 404, body: {} });
+  await assert.rejects(exec(fake.url, target, ['true'], LIMITS), { code: 'CONDUCTOR_UNAVAILABLE' });
+  await assert.rejects(exec('http://127.0.0.1:1', target, ['true'], LIMITS), { code: 'CONDUCTOR_UNAVAILABLE' });
+  await assert.rejects(exec(null, target, ['true'], LIMITS), { code: 'CONDUCTOR_UNAVAILABLE' });
+});

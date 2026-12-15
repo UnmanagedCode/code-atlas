@@ -39,7 +39,7 @@ export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onReche
       {onHome && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="sm" className="shrink-0 px-2 has-[>svg]:px-2" onClick={onHome} aria-label="All projects">
+            <Button variant="ghost" size="sm" className="shrink-0 px-2 has-[>svg]:px-2 lg:has-[>svg]:px-2.5" onClick={onHome} aria-label="All projects">
               <LayoutGrid />
               <span className="hidden sm:inline">All projects</span>
             </Button>

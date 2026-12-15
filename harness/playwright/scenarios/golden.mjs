@@ -19,6 +19,9 @@ export default async function golden(ctx) {
   }
   check(await tree.getByRole('button', { name: /No atlas/ }).count() === 0, 'the tree has no "No atlas" group');
   check(await app().getByRole('button', { name: 'All projects' }).count() === 0, 'the landing offers no All projects control');
+  // Every card reserves its summary row, so filling in counts and badges never changes a card's height.
+  const heights = await cards.getByRole('button').evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().height));
+  check(new Set(heights).size === 1, `every landing card has one height, badges or not (${[...new Set(heights)].join(', ')})`);
   await shot('landing');
 
   // An out-of-tree project's worktree is tagged with its mode.

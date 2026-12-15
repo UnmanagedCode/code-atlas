@@ -190,7 +190,7 @@ export function deleteLists(args) {
   return { elements, views };
 }
 
-export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
+export function createOps({ ccUrl, dataDir, now = () => new Date(), presenceTimeoutMs = undefined }) {
   /** The store of another project's main checkout (cross refs, anchors naming a project). */
   const mainStore = (project) => execStore(ccUrl, { project, worktree: null });
 
@@ -829,7 +829,7 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
 
   /** The atlases a human can browse: the checkouts that have one, and the cross atlas (src/atlasList.js). */
   function listAtlases() {
-    return listCheckoutAtlases({ ccUrl, dataDir });
+    return listCheckoutAtlases({ ccUrl, dataDir, presenceTimeoutMs });
   }
 
   /** A canvas view's title and HTML source (null when its file is missing or over its cap), for an opened atlas. */

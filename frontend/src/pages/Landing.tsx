@@ -29,7 +29,8 @@ function Card({ t, label, sub }: { t: Target; label: string; sub?: string }) {
         </div>
         {s && s.mode !== 'in-tree' && <span className="rounded border px-1.5 text-[10px] leading-4 text-muted-foreground">{s.mode}</span>}
       </div>
-      <div className="mt-3 flex items-center gap-3 text-xs text-muted-foreground">
+      {/* A fixed reserve (a badge's height), so skeletons, counts and badges keep the card one height. */}
+      <div className="mt-3 flex min-h-[18px] items-center gap-3 text-xs text-muted-foreground">
         {s ? (
           <>
             <span>{plural(s.views, 'view')}</span>
