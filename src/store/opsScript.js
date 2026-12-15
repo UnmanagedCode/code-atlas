@@ -147,6 +147,13 @@ export function parseFileFrames(buf, count, { blobs = false, ids = [] } = {}) {
   return { root, results };
 }
 
+/** `presence` output → 'in-tree' | 'out-of-tree' | 'absent'; anything but that one line is a malformed reply. */
+export function parsePresence(buf) {
+  const m = /^M (in-tree|out-of-tree|absent)\n$/.exec(buf.toString('utf8'));
+  if (!m) throw new Refusal('INTERNAL', 'ops.sh answered a malformed presence reply');
+  return m[1];
+}
+
 /** `head` output → `{commit, dirty}`: the HEAD sha (null outside git or without HEAD) and the `paths` with uncommitted changes (null when unknown). */
 export function parseHead(buf, paths) {
   const lines = buf.toString('utf8').split('\n').filter((l) => l !== '');

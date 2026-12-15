@@ -1,7 +1,7 @@
-// The atlas list: the cross atlas, each project's main checkout with its worktrees nested, and the projects without an
-// atlas folded into one group.
+// The atlas list: the cross atlas, then the projects the list names (each has an atlas in its main checkout or a
+// worktree), main checkout first with its listed worktrees nested. Membership is the list's alone; probes fill the counts.
 import { ChevronRight, CloudOff, FolderGit2, GitBranch, Globe, Loader2, TriangleAlert } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { targetKey } from '@/lib/route';
 import type { AtlasReply, AtlasesReply, Target } from '@/lib/types';
@@ -34,8 +34,7 @@ function Row({ depth = 0, icon, label, right, selected, disabled, dim, onClick, 
   );
 }
 
-function ProbeRight({ load, unreachable }: { load: Load<AtlasReply> | undefined; unreachable?: string | null }) {
-  if (unreachable) return <CloudOff className="size-3.5" aria-label="unreachable" />;
+function ProbeRight({ load }: { load: Load<AtlasReply> | undefined }) {
   if (!load || load.status === 'loading' && !load.data) return <Loader2 className="size-3.5 animate-spin opacity-60" aria-label="loading" />;
   if (load.status === 'error' && !load.data) {
     const down = load.error?.code === 'SYSTEM_UNREACHABLE' || load.error?.code === 'TIMEOUT';
@@ -52,27 +51,20 @@ function ProbeRight({ load, unreachable }: { load: Load<AtlasReply> | undefined;
 }
 
 export function AtlasTree({ atlases, reads, expanded, selected, onSelect, onExpand }: Props) {
-  const [showAbsent, setShowAbsent] = useState(false);
-  const isAbsent = (k: string) => reads[k]?.data?.atlas.mode === 'absent';
-  const withAtlas = atlases.projects.filter((p) => p.unreachable || !isAbsent(targetKey({ scope: 'project', project: p.name, worktree: null })) || p.worktrees.length > 0);
-  const absent = atlases.projects.filter((p) => !withAtlas.includes(p));
-  const absentSelected = absent.some((p) => selected === `p:${p.name}`);
-
-  const project = (p: (typeof atlases.projects)[number], dim = false, depth = 0) => {
+  const project = (p: (typeof atlases.projects)[number]) => {
     const t: Target = { scope: 'project', project: p.name, worktree: null };
     const k = targetKey(t);
     const open = !!expanded[p.name];
     return (
       <li key={p.name} role="treeitem" aria-selected={selected === k} aria-expanded={p.worktrees.length ? open : undefined}>
         <Row
-          depth={depth}
           icon={<FolderGit2 />}
           label={p.name}
-          title={p.unreachable ? `${p.name}: ${p.unreachable}` : undefined}
-          dim={dim || !!p.unreachable || isAbsent(k)}
+          title={p.atlas ? undefined : `${p.name}: only its worktrees have an atlas`}
+          dim={!p.atlas}
           selected={selected === k}
           onClick={() => onSelect(t)}
-          right={<ProbeRight load={reads[k]} unreachable={p.unreachable} />}
+          right={p.atlas ? <ProbeRight load={reads[k]} /> : null}
           expander={p.worktrees.length ? (
             <button type="button" aria-label={`${open ? 'Collapse' : 'Expand'} ${p.name} worktrees`} aria-expanded={open} onClick={() => onExpand(p.name, !open)} className="flex size-5 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
               <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
@@ -86,7 +78,7 @@ export function AtlasTree({ atlases, reads, expanded, selected, onSelect, onExpa
               const wk = targetKey(wt);
               return (
                 <li key={w} role="treeitem" aria-selected={selected === wk}>
-                  <Row depth={depth + 1} icon={<GitBranch />} label={w} dim={isAbsent(wk)} selected={selected === wk} onClick={() => onSelect(wt)} right={<ProbeRight load={reads[wk]} unreachable={p.unreachable} />} />
+                  <Row depth={1} icon={<GitBranch />} label={w} selected={selected === wk} onClick={() => onSelect(wt)} right={<ProbeRight load={reads[wk]} />} />
                 </li>
               );
             })}
@@ -97,7 +89,7 @@ export function AtlasTree({ atlases, reads, expanded, selected, onSelect, onExpa
   };
 
   const crossRow = (
-    <Row icon={<Globe />} label="Cross-project" selected={selected === 'cross'} disabled={!atlases.cross.available} onClick={() => onSelect({ scope: 'cross' })} right={atlases.cross.available ? <ProbeRight load={reads.cross} /> : null} />
+    <Row icon={<Globe />} label="Cross-project" selected={selected === 'cross'} disabled={!atlases.cross.available} onClick={() => onSelect({ scope: 'cross' })} right={atlases.cross.atlas ? <ProbeRight load={reads.cross} /> : null} />
   );
 
   return (
@@ -110,19 +102,7 @@ export function AtlasTree({ atlases, reads, expanded, selected, onSelect, onExpa
           </Tooltip>
         )}
       </li>
-      {withAtlas.map((p) => project(p))}
-      {absent.length > 0 && (
-        <li role="treeitem" aria-expanded={showAbsent || absentSelected} aria-selected={false}>
-          <Row
-            icon={<FolderGit2 className="opacity-60" />}
-            label={`No atlas (${absent.length})`}
-            dim
-            onClick={() => setShowAbsent(!showAbsent)}
-            expander={<ChevronRight aria-hidden className={cn('size-3.5 text-muted-foreground transition-transform', (showAbsent || absentSelected) && 'rotate-90')} />}
-          />
-          {(showAbsent || absentSelected) && <ul role="group">{absent.map((p) => project(p, true, 1))}</ul>}
-        </li>
-      )}
+      {atlases.projects.map(project)}
     </ul>
   );
 }

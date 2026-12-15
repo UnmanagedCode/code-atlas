@@ -183,7 +183,7 @@ function run(state, spec, req, res, body) {
  * `projects`: {name: {dir, workspace?, system?, remoteId?, worktrees?: {name: dir}, systemUnreachable?, degraded?, hideTools?: [names]}}.
  * Knobs on the returned object: `state.instances` (the rows GET /api/instances answers), `state.instancesHook()` → `{status, body}` | `'reset'`, `state.execCalls`, `state.violations` (any form-B or shell use), `state.disconnects`,
  * `pluginTheme: true` also serves cc's host theme: a stub `/pluginTheme.css` and `/pluginTheme/fonts/x.woff2`.
- * `state.execHook(body)` → `{status, body}` | `{status, raw}` | `'hold'` | `'reset'` | undefined, `systemDown(project, down)`.
+ * `state.execHook(body)` → `{status, body}` | `{status, raw}` | `'hold'` | `'reset'` | undefined, or a Promise of one (the exec waits for it), `systemDown(project, down)`.
  */
 export async function fakeCc({ projects = {}, pluginTheme = false } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ce-fakecc-'));
@@ -228,15 +228,18 @@ export async function fakeCc({ projects = {}, pluginTheme = false } = {}) {
           if (!(e instanceof Answer)) throw e;
           return send(res, e.body, e.status);
         }
+        const answer = (hooked) => {
+          if (hooked === 'reset') return req.socket.destroy();
+          if (hooked === 'hold') { // never answered; a client disconnect is recorded
+            res.on('close', () => { if (!res.writableEnded) { state.disconnects.push(body); notify(state, 'disconnect'); } });
+            return;
+          }
+          if (hooked?.raw !== undefined) { res.statusCode = hooked.status; return res.end(hooked.raw); }
+          if (hooked) return send(res, hooked.body, hooked.status);
+          run(state, spec, req, res, body);
+        };
         const hooked = state.execHook?.(body);
-        if (hooked === 'reset') return req.socket.destroy();
-        if (hooked === 'hold') { // never answered; a client disconnect is recorded
-          res.on('close', () => { if (!res.writableEnded) { state.disconnects.push(body); notify(state, 'disconnect'); } });
-          return;
-        }
-        if (hooked?.raw !== undefined) { res.statusCode = hooked.status; return res.end(hooked.raw); }
-        if (hooked) return send(res, hooked.body, hooked.status);
-        run(state, spec, req, res, body);
+        if (typeof hooked?.then === 'function') hooked.then(answer); else answer(hooked);
       });
       return;
     }

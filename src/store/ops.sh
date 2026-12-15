@@ -1,5 +1,6 @@
 # code-atlas target-side helper. Run through opsInvocation (src/store/opsScript.js): the BOOTSTRAP reads this script's lines from stdin and evals it, so $0 = code-atlas, $1 = <op>; for write, stdin after the script is the payload (cwd = the checkout, LC_ALL=C).
 # Confinement follows the code-editor plugin's ops.sh. Exit codes: EXIT_REFUSALS in src/store/opsScript.js.
+#   presence                    M <in-tree|out-of-tree|absent>: what .atlas is, never resolved (a dangling link reads out-of-tree)
 #   read-atlas <max>            R <root> / M <mode> / I <0|1> / [L <d> <w> <main>: only when .atlas is absent and ignored in a linked worktree: <main> is the main checkout,
 #                               d 1 when its .atlas is a real directory, w 1 on Windows (Git Bash)] / then per layout file: F <size> <rel>\n<bytes>\n | B <size> <rel> | X <rel>
 #   read-files <max> <rel>...   R <root> / then one header per argument, in order: F <size> | M | X | B <size> | N / then the bytes of every F, concatenated in order
@@ -40,13 +41,19 @@ in_root() {
   ! has_git "${1#"$ROOT"}"
 }
 
-# Sets MODE (in-tree | out-of-tree | absent) and, unless absent, ATLAS (the resolved .atlas directory). Returns 1 when absent.
-# An out-of-tree .atlas (a link) may resolve outside the checkout (the main checkout's copy); never to / or into .git.
-atlas_dir() {
+# Sets MODE from what .atlas is, without resolving it: out-of-tree (a link, dangling included), in-tree (anything else that exists), absent.
+atlas_kind() {
   if [ -L .atlas ]; then MODE=out-of-tree
   elif [ -e .atlas ]; then MODE=in-tree
-  else MODE=absent; return 1
+  else MODE=absent
   fi
+}
+
+# Sets MODE (atlas_kind) and, unless absent, ATLAS (the resolved .atlas directory). Returns 1 when absent.
+# An out-of-tree .atlas (a link) may resolve outside the checkout (the main checkout's copy); never to / or into .git.
+atlas_dir() {
+  atlas_kind
+  [ "$MODE" != absent ] || return 1
   ATLAS=$(realpath -e -- .atlas 2>/dev/null) || exit "$E_NOTDIR"
   [ -d "$ATLAS" ] || exit "$E_NOTDIR"
   [ "$ATLAS" != / ] || exit "$E_REFUSED"
@@ -355,6 +362,12 @@ read_files_batch() {
 }
 
 case $op in
+  presence)
+    atlas_kind
+    printf 'M %s\n' "$MODE"
+    exit 0
+    ;;
+
   read-atlas)
     [ $# -ge 1 ] || exit 64
     max=$1

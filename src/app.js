@@ -44,10 +44,11 @@ function readBody(req, max) {
 /**
  * The backend server (not yet listening) for cc at `ccUrl`, the plugin data dir `dataDir`, the clock `now`, and the
  * built viewer in `distDir`. `searchPath` is the PATH render_view searches for a Chromium. `capture` is the screenshot step of render_view: by default a pooled headless Chromium
- * (closed when the server closes); tests inject a fake.
+ * (closed when the server closes); tests inject a fake. `presenceTimeoutMs` overrides api/atlases' probe deadline
+ * (`PRESENCE_TIMEOUT_MS`), for tests.
  */
-export function createServer({ ccUrl, dataDir, now = () => new Date(), distDir = DEFAULT_DIST, searchPath = '', capture = undefined }) {
-  const ops = createOps({ ccUrl, dataDir, now });
+export function createServer({ ccUrl, dataDir, now = () => new Date(), distDir = DEFAULT_DIST, searchPath = '', capture = undefined, presenceTimeoutMs = undefined }) {
+  const ops = createOps({ ccUrl, dataDir, now, presenceTimeoutMs });
   const pool = capture ? null : createBrowserPool({ launch: () => launchChromium({ pathVar: searchPath }) });
   const renderer = createRenderer({
     ops, ccUrl, dataDir, distDir, capture: capture ?? createCapture({ pool }),

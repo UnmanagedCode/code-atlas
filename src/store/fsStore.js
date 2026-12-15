@@ -16,6 +16,10 @@ export function fsStore(dataDir) {
     if (!ATLAS_FILE_RE.test(rel)) throw new Refusal('STORE_FAILED', `'${rel}' is not an atlas file name`);
   };
   return {
+    /** 'in-tree' when the cross atlas's directory exists, else 'absent' (execStore.js presence). */
+    async presence() {
+      return fs.existsSync(root()) ? 'in-tree' : 'absent';
+    },
     async readAll() {
       const dir = root();
       if (!fs.existsSync(dir)) return { root: dir, mode: 'absent', ignored: false, main: null, files: [] };

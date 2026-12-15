@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AtlasStore } from '@/state/atlasStore';
 import { App } from './App';
-import { fakeFetch } from './test/fixtures';
+import type { AtlasesReply } from '@/lib/types';
+import { BILLING, SHOP, fakeFetch } from './test/fixtures';
 
 describe('App', () => {
   beforeEach(() => {
@@ -89,5 +90,75 @@ describe('App', () => {
     render(<App store={new AtlasStore()} />);
     expect(await screen.findByRole('region', { name: 'Checkout: flow' })).toBeTruthy();
     expect(screen.queryByText('Loading atlases…')).toBeNull();
+  });
+
+  // Invariant: the landing's first painted list is the reply's set, never an unfiltered intermediate: while the list
+  // is pending nothing is listed, and the probes landing later (one answering absent) never add or remove a card or row.
+  it("the landing shows only the reply's atlases from its first painted list", async () => {
+    const list: AtlasesReply = {
+      projects: [
+        { name: 'billing', system: 'local', atlas: true, worktrees: [] },
+        { name: 'shop', system: 'local', atlas: true, worktrees: [] },
+        { name: 'solo', system: 'local', atlas: false, worktrees: ['x'] },
+      ],
+      cross: { available: false, atlas: false },
+    };
+    const held: Record<string, (() => void)[]> = { list: [], reads: [] };
+    const hold = (key: string) => new Promise<void>((resolve) => { held[key].push(resolve); });
+    /** Answers every held request of `key` until none arrives any more. */
+    const releaseAll = async (key: string) => {
+      while (held[key].length) await act(async () => held[key].splice(0).forEach((r) => r()));
+    };
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    vi.stubGlobal('fetch', (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://x/');
+      if (url.pathname === '/api/atlases') { await hold('list'); return json(list); }
+      if (url.pathname === '/api/atlas') { await hold('reads'); return json(url.searchParams.get('project') === 'billing' ? BILLING : SHOP); }
+      return json({ error: 'not found', code: 'VIEW_UNKNOWN' }, 404);
+    }) as typeof fetch);
+    render(<App store={new AtlasStore()} />);
+    expect(await screen.findByText('Loading atlases…')).toBeTruthy();
+    expect(screen.queryByRole('tree')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Atlases' })).toBeNull();
+    const shown = () => ({
+      cards: within(screen.getByRole('list', { name: 'Atlases' })).getAllByRole('button').map((b) => b.textContent!.match(/^(billing|shop|solo|x)/)?.[0]),
+      rows: within(screen.getByRole('tree', { name: 'Atlases' })).getAllByRole('button').map((b) => b.textContent!.match(/^(Cross-project|billing|shop|solo|x)/)?.[0]).filter(Boolean),
+    });
+    await waitFor(() => expect(held.list).toHaveLength(1));
+    await releaseAll('list');
+    await screen.findByRole('heading', { name: 'Pick an atlas' });
+    const first = shown();
+    expect(first.cards).toEqual(['billing', 'shop', 'x']);
+    expect(first.rows).toEqual(['Cross-project', 'billing', 'shop', 'solo']);
+    await waitFor(() => expect(held.reads).toHaveLength(3)); // billing, shop and solo/x: the listed checkouts' probes
+    await releaseAll('reads');
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Atlases' })).getByRole('button', { name: /^billing/ }).textContent).toContain('0 views'));
+    expect(shown()).toEqual(first);
+  });
+
+  // Invariant: inside an atlas the header offers a way back to the landing (an empty query); the landing itself has none.
+  it('inside an atlas, All projects returns to the landing', async () => {
+    const user = userEvent.setup();
+    history.replaceState(null, '', '/?project=shop&view=flow');
+    render(<App store={new AtlasStore()} />);
+    await screen.findByRole('region', { name: 'Checkout: flow' });
+    await user.click(screen.getByRole('button', { name: 'All projects' }));
+    expect(location.search).toBe('');
+    expect(await screen.findByRole('heading', { name: 'Pick an atlas' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'All projects' })).toBeNull();
+  });
+
+  // Invariant: leaving a checkout out of the list never blocks it: a deep link to it still reads it and shows the read's
+  // own outcome (here its machine is down).
+  it('a deep link to a checkout the list omits still opens', async () => {
+    const listed = fakeFetch();
+    vi.stubGlobal('fetch', (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://x/');
+      if (url.searchParams.get('project') === 'down') return new Response(JSON.stringify({ error: 'the System of down is unreachable (SYSTEM_UNREACHABLE)', code: 'SYSTEM_UNREACHABLE' }), { status: 502, headers: { 'content-type': 'application/json' } });
+      return listed(input);
+    }) as typeof fetch);
+    history.replaceState(null, '', '/?project=down');
+    render(<App store={new AtlasStore()} />);
+    expect(await screen.findByRole('heading', { name: "down's machine can't be reached" })).toBeTruthy();
   });
 });

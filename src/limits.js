@@ -47,6 +47,9 @@ export const CHANGE_MEMBERS_MAX = 8; // the innermost symbols a change names
 export const CC_EXEC_OUTPUT_MAX = 128 * 1024 * 1024;
 export const EXEC_TIMEOUT_MS = 30_000;
 export const CC_FETCH_TIMEOUT_MS = 15_000;
+// The atlas list's presence probes (src/atlasList.js): each one's exec deadline, and how many run at once.
+export const PRESENCE_TIMEOUT_MS = 3_000;
+export const PRESENCE_CONCURRENCY = 8;
 
 // The MCP request body (put_view carries a canvas source).
 export const MCP_BODY_MAX_BYTES = 8 * 1024 * 1024;

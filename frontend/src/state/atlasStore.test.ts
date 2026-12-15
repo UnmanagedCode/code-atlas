@@ -7,10 +7,10 @@ const wt: Target = { scope: 'project', project: 'shop', worktree: 'feature-x' };
 
 const LIST: AtlasesReply = {
   projects: [
-    { name: 'shop', system: 'local', unreachable: null, worktrees: ['feature-x'] },
-    { name: 'billing', system: 'local', unreachable: null, worktrees: [] },
+    { name: 'shop', system: 'local', atlas: true, worktrees: ['feature-x'] },
+    { name: 'billing', system: 'local', atlas: true, worktrees: [] },
   ],
-  cross: { available: false },
+  cross: { available: false, atlas: false },
 };
 
 const reply = (project: string, worktree: string | null, shared: boolean, views = 2): AtlasReply => ({
@@ -22,7 +22,7 @@ const reply = (project: string, worktree: string | null, shared: boolean, views 
 });
 
 /** A fetch answering the REST routes; `hold` names URL fragments whose answers wait until `release()`. */
-function fakeApi(opts: { shared: boolean; hold?: string[] }) {
+function fakeApi(opts: { shared: boolean; hold?: string[]; list?: AtlasesReply }) {
   const calls: string[] = [];
   const held: { url: string; resolve: () => void }[] = [];
   /** One-shot holds: the next request each predicate matches waits for `release`. */
@@ -40,7 +40,7 @@ function fakeApi(opts: { shared: boolean; hold?: string[] }) {
     const failAt = failing.findIndex((m) => m(url));
     if (failAt >= 0) { failing.splice(failAt, 1); return new Response(JSON.stringify({ error: 'bad gateway', code: 'SYSTEM_UNREACHABLE' }), { status: 502, headers: { 'content-type': 'application/json' } }); }
     const q = new URL(url, 'http://x/').searchParams;
-    if (url.startsWith('api/atlases')) return json(LIST);
+    if (url.startsWith('api/atlases')) return json(opts.list ?? LIST);
     if (url.startsWith('api/atlas?')) return json(reply(q.get('project')!, q.get('worktree'), opts.shared, views));
     if (url.startsWith('api/view?')) return json({ atlas: reply('shop', null, opts.shared).atlas, view: null, source: null, elements: [], status: { id: q.get('view'), status: 'ok', verifiedAt: null, elements: [], anchors: [], problems: [] } });
     if (url.startsWith('api/check?')) return json({ atlas: reply('shop', null, opts.shared).atlas, valid: true, problems: [], views: [], stamped: null });
@@ -59,6 +59,24 @@ function fakeApi(opts: { shared: boolean; hold?: string[] }) {
 describe('AtlasStore', () => {
   beforeEach(() => vi.useRealTimers());
   afterEach(() => vi.unstubAllGlobals());
+
+  // Invariant: the list's own flags decide what is probed: a main checkout only when it has an atlas, the cross atlas
+  // only when it exists, and a project whose main has none has its listed worktrees probed (their landing cards' counts).
+  it('loadAtlases probes only listed atlas checkouts', async () => {
+    const list: AtlasesReply = {
+      projects: [
+        { name: 'shop', system: 'local', atlas: true, worktrees: ['feature-x'] },
+        { name: 'solo', system: 'local', atlas: false, worktrees: ['x'] },
+      ],
+      cross: { available: true, atlas: false },
+    };
+    const api = fakeApi({ shared: false, list });
+    vi.stubGlobal('fetch', api.fetchFn);
+    const store = new AtlasStore();
+    await store.loadAtlases();
+    await vi.waitFor(() => expect(Object.values(store.getState().reads).every((r) => r.status === 'ready')).toBe(true));
+    expect(api.calls.filter((c) => c.startsWith('api/atlas?')).sort()).toEqual(['api/atlas?project=shop', 'api/atlas?project=solo&worktree=x']);
+  });
 
   // Invariant: Reload atlases drops every cache and loads again what the page shows: the shown read (a transition's
   // after picture included, which no probe fetches), its check and its view, so the page never waits on a dropped load.
