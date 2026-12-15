@@ -153,6 +153,7 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
               onMenu={() => setDrawer(true)}
               tier={legendTier(tier)}
               transition={!!transition}
+              onHome={target ? () => { nav.go({}); setDrawer(false); } : undefined}
             />
             {transition && target && <TransitionBar id={transition} detail={read?.data?.transition} conformance={check?.transition} />}
             </>
@@ -166,9 +167,9 @@ export function App({ store = defaultStore }: { store?: AtlasStore }) {
   );
 }
 
-function Unreachable({ name, reason, onRetry }: { name: string; reason: string; onRetry?: () => void }) {
+function Unreachable({ name, reason, onRetry }: { name: string; reason: string; onRetry: () => void }) {
   return (
-    <EmptyState icon={CloudOff} title={`${name}'s machine can't be reached`} action={onRetry && <Button variant="outline" onClick={onRetry}>Try again</Button>}>
+    <EmptyState icon={CloudOff} title={`${name}'s machine can't be reached`} action={<Button variant="outline" onClick={onRetry}>Try again</Button>}>
       <p>Its atlas lives on that machine, so it shows again once the machine answers.</p>
       <p className="mt-2 font-mono text-xs opacity-80">{reason}</p>
     </EmptyState>
@@ -190,10 +191,6 @@ function Main({ target }: { target: Target | null }) {
     return <Landing atlases={state.atlases.data} />;
   }
   const tk = dataKey(target, route.transition);
-  if (target.scope === 'project') {
-    const row = state.atlases.data?.projects.find((p) => p.name === target.project);
-    if (row?.unreachable) return <Unreachable name={target.project} reason={row.unreachable} />;
-  }
   const read = state.reads[tk];
   if (!read?.data) {
     if (read?.status === 'error') {

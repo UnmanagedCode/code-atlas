@@ -65,7 +65,7 @@ function transitionFetch(views: Record<string, ViewReply>): typeof fetch {
     const url = new URL(String(input), 'http://x/');
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
     const inT = url.searchParams.get('transition') === T;
-    if (url.pathname === '/api/atlases') return json({ projects: [{ name: 'shop', system: 'local', unreachable: null, worktrees: [] }], cross: { available: false } });
+    if (url.pathname === '/api/atlases') return json({ projects: [{ name: 'shop', system: 'local', atlas: true, worktrees: [] }], cross: { available: false, atlas: false } });
     if (url.pathname === '/api/atlas') return json(inT ? AFTER_READ : BASE);
     if (url.pathname === '/api/check') return json(inT ? CONFORMANCE : SHOP_CHECK);
     if (url.pathname === '/api/view') return json(inT ? views[url.searchParams.get('view')!] : SHOP_MAP_VIEW);

@@ -1,5 +1,6 @@
-// The golden path, embedded in a cc-like host: landing → shop overview → map (stale badges, groups, inspector, drill) →
-// flows → sketches → canvas → drift and problems → empty and unreachable projects → cross atlas → legend.
+// The golden path, embedded in a cc-like host: landing (atlas checkouts only) → shop overview → map (stale badges, groups,
+// inspector, drill) → flows → sketches → canvas → drift and problems → empty and unreachable projects by deep link →
+// cross atlas → legend → All projects back to the landing.
 export const options = { embedded: true };
 
 export default async function golden(ctx) {
@@ -9,6 +10,15 @@ export default async function golden(ctx) {
   await ctx.open();
   await app().getByRole('heading', { name: 'Pick an atlas' }).waitFor();
   await app().getByRole('button', { name: /^shop/ }).filter({ hasText: 'views' }).waitFor();
+  // Only checkouts with an atlas are listed: billing has none, ledger's machine is down.
+  const cards = app().getByRole('list', { name: 'Atlases' });
+  const tree = app().getByRole('tree', { name: 'Atlases' });
+  for (const name of ['billing', 'ledger']) {
+    check(await cards.getByRole('button', { name: new RegExp(`^${name}`) }).count() === 0, `${name} has no landing card`);
+    check(await tree.getByRole('button', { name: new RegExp(`^${name}`) }).count() === 0, `${name} has no tree row`);
+  }
+  check(await tree.getByRole('button', { name: /No atlas/ }).count() === 0, 'the tree has no "No atlas" group');
+  check(await app().getByRole('button', { name: 'All projects' }).count() === 0, 'the landing offers no All projects control');
   await shot('landing');
 
   // An out-of-tree project's worktree is tagged with its mode.
@@ -93,13 +103,12 @@ export default async function golden(ctx) {
   await app().getByRole('tab', { name: /Problems/ }).click();
   await shot('problems');
 
-  // A project without an atlas, then one whose machine is down.
-  await app().getByRole('button', { name: /No atlas/ }).click();
-  await app().getByRole('tree').getByRole('button', { name: /^billing/ }).click();
+  // Unlisted checkouts still open by deep link: a project without an atlas, then one whose machine is down.
+  await ctx.open('?project=billing');
   await app().getByRole('heading', { name: 'No atlas in billing yet' }).waitFor();
   await shot('empty');
 
-  await app().getByRole('tree').getByRole('button', { name: /^ledger/ }).click();
+  await ctx.open('?project=ledger');
   await app().getByRole('heading', { name: /machine can't be reached/ }).waitFor();
   await shot('unreachable');
 
@@ -113,6 +122,13 @@ export default async function golden(ctx) {
   await app().getByRole('button', { name: 'Legend', exact: true }).first().click();
   await app().getByRole('dialog').getByText('Stale: the code moved on').waitFor();
   await shot('legend');
+  await ctx.page.keyboard.press('Escape');
+
+  // The way back: from inside an atlas, All projects returns to the landing.
+  await app().getByRole('button', { name: 'All projects' }).click();
+  await app().getByRole('heading', { name: 'Pick an atlas' }).waitFor();
+  check(await ctx.search() === '', 'All projects leaves an empty query (the landing route)');
+  await shot('back-to-projects');
 }
 
 async function waitFor(fn, timeoutMs = 10000) {

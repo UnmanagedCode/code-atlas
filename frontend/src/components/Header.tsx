@@ -1,4 +1,4 @@
-import { ChevronRight, Map as MapIcon, MenuIcon, MoreHorizontal, RefreshCw, RotateCcw, Shapes, TriangleAlert } from 'lucide-react';
+import { ChevronRight, LayoutGrid, Map as MapIcon, MenuIcon, MoreHorizontal, RefreshCw, RotateCcw, Shapes, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -22,9 +22,11 @@ interface Props {
   tier: LegendTier;
   /** Transition mode: the legend explains its marks. */
   transition?: boolean;
+  /** Back to the landing (every atlas); the control shows only when given. */
+  onHome?: () => void;
 }
 
-export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onRecheck, onReload, onMenu, tier, transition = false }: Props) {
+export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onRecheck, onReload, onMenu, tier, transition = false, onHome }: Props) {
   const { lead, hidden, tail } = collapseCrumbs(crumbs);
   const items: (Crumb | { hidden: Crumb[] })[] = [...lead, ...(hidden.length ? [{ hidden }] : []), ...tail];
   return (
@@ -33,6 +35,18 @@ export function Header({ crumbs, stale, onStale, canRecheck, rechecking, onReche
       <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary"><MapIcon className="size-3.5" strokeWidth={2.25} /></span>
       {/* Below sm the title is for assistive tech only: the tile carries the brand and the controls keep their room. */}
       <h1 className="sr-only text-sm font-semibold whitespace-nowrap sm:not-sr-only sm:shrink-0">Code Atlas</h1>
+      {/* Outside the breadcrumb, which is hidden below sm: a docked viewer keeps its way back (icon only). */}
+      {onHome && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button variant="ghost" size="sm" className="shrink-0 px-2 has-[>svg]:px-2" onClick={onHome} aria-label="All projects">
+              <LayoutGrid />
+              <span className="hidden sm:inline">All projects</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>All projects</TooltipContent>
+        </Tooltip>
+      )}
       {crumbs.length > 0 && (
         <nav aria-label="Breadcrumb" className="ml-1 hidden min-w-0 flex-1 sm:block">
           <ol className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">

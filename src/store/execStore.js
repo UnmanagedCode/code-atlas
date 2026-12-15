@@ -1,6 +1,6 @@
 // A project atlas (`<checkout>/.atlas/`) over cc's exec, so local and remote Systems behave alike.
-import { ATLAS_FILE_BYTES_MAX, ATLAS_MAX_BYTES, CC_EXEC_OUTPUT_MAX, EXEC_TIMEOUT_MS, SOURCES_PER_READ_MAX, SOURCE_MAX_BYTES } from '../limits.js';
-import { parseAtlasFrames, parseCommitStates, parseFileFrames, parseHead, runOp } from './opsScript.js';
+import { ATLAS_FILE_BYTES_MAX, ATLAS_MAX_BYTES, CC_EXEC_OUTPUT_MAX, EXEC_TIMEOUT_MS, PRESENCE_TIMEOUT_MS, SOURCES_PER_READ_MAX, SOURCE_MAX_BYTES } from '../limits.js';
+import { parseAtlasFrames, parseCommitStates, parseFileFrames, parseHead, parsePresence, runOp } from './opsScript.js';
 
 /**
  * The store for `target` = `{project, worktree}` (worktree null = the main checkout). Every method is one or more
@@ -9,6 +9,10 @@ import { parseAtlasFrames, parseCommitStates, parseFileFrames, parseHead, runOp 
 export function execStore(ccUrl, target) {
   const run = (op, args, opts = {}) => runOp(ccUrl, target, op, args, { timeoutMs: EXEC_TIMEOUT_MS, maxOutputBytes: ATLAS_MAX_BYTES, ...opts });
   return {
+    /** What `.atlas` is, never resolved: 'in-tree' | 'out-of-tree' (a link, dangling included) | 'absent'. One short exec, no retry. */
+    async presence() {
+      return parsePresence(await run('presence', [], { timeoutMs: PRESENCE_TIMEOUT_MS, maxOutputBytes: 1024 }));
+    },
     /** `{root, mode, ignored, main, files}`: root = the checkout's absolute path on its System; main = the main checkout from the `L` frame, else null. */
     async readAll() {
       return parseAtlasFrames(await run('read-atlas', [String(ATLAS_FILE_BYTES_MAX)], { retry: true }));

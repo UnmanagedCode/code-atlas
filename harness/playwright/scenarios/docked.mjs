@@ -91,6 +91,11 @@ export default async function docked(ctx) {
     await conductor.click();
     await app().getByRole('heading', { name: 'conductor' }).waitFor();
     await noOverflow(`${tag} overview`);
+    // The way back stays in the docked header (the breadcrumb is hidden there), icon only, inside the frame.
+    const home = app().getByRole('button', { name: 'All projects' });
+    const [hb, fb] = [await home.boundingBox(), await frameBox()];
+    expect(await home.isVisible() && (await home.innerText()).trim() === '', `${tag}: the All projects control shows, icon only`);
+    expect(!!hb && hb.x >= fb.x - 0.5 && hb.x + hb.width <= fb.x + fb.width + 0.5, `${tag}: ...inside the frame`);
     await shot(`overview-${W}`);
     const nav = app().getByRole('navigation', { name: 'Views' });
     if (!(await nav.isVisible().catch(() => false))) await app().getByRole('button', { name: 'Open navigation' }).click();

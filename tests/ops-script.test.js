@@ -818,3 +818,22 @@ test('write and delete: transitions/ is confined like elements/ and views/', (t)
   assert.equal(run(d, 'write', ['transitions/t.json'], 'x').code, 66, 'a symlinked transitions/ is refused');
   assert.deepEqual(fs.readdirSync(path.join(base, 'elsewhere')), []);
 });
+
+// Invariant: `presence` answers what `.atlas` is (absent, a real directory: in-tree, a link: out-of-tree) and never
+// resolves it, so a dangling link still reads out-of-tree with exit 0.
+test('presence reports absent, a real directory and a link (dangling included) without resolving', (t) => {
+  const presence = (cwd) => {
+    const r = run(cwd, 'presence');
+    return [r.code, r.out.toString()];
+  };
+  const d = mkTmp(t);
+  assert.deepEqual(presence(d), [0, 'M absent\n']);
+  write(d, '.atlas/atlas.json', '{}');
+  assert.deepEqual(presence(d), [0, 'M in-tree\n']);
+  const w = mkTmp(t);
+  fs.symlinkSync(path.join(d, '.atlas'), path.join(w, '.atlas'));
+  assert.deepEqual(presence(w), [0, 'M out-of-tree\n']);
+  const e = mkTmp(t);
+  fs.symlinkSync(path.join(e, 'nowhere'), path.join(e, '.atlas'));
+  assert.deepEqual(presence(e), [0, 'M out-of-tree\n']);
+});

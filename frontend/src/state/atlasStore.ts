@@ -63,7 +63,10 @@ export class AtlasStore {
     this.set({ [key]: { ...this.state[key], [k]: v } } as Partial<StoreState>);
   }
 
-  /** Loads the atlas list, then probes every reachable project's main checkout and the cross atlas. */
+  /**
+   * Loads the atlas list, then probes what it lists: the cross atlas when it exists, each main checkout that has an
+   * atlas, and the worktrees of a project whose main has none (their landing cards) or whose row is expanded.
+   */
   async loadAtlases(): Promise<void> {
     const gen = ++this.generation;
     this.set({ atlases: { status: 'loading', data: this.state.atlases.data } });
@@ -71,11 +74,10 @@ export class AtlasStore {
       const data = await api.atlases();
       if (gen !== this.generation) return;
       this.set({ atlases: { status: 'ready', data } });
-      if (data.cross.available) this.probe({ scope: 'cross' });
+      if (data.cross.atlas) this.probe({ scope: 'cross' });
       for (const p of data.projects) {
-        if (p.unreachable) continue;
-        this.probe({ scope: 'project', project: p.name, worktree: null });
-        if (this.state.expanded[p.name]) for (const w of p.worktrees) this.probe({ scope: 'project', project: p.name, worktree: w });
+        if (p.atlas) this.probe({ scope: 'project', project: p.name, worktree: null });
+        if (!p.atlas || this.state.expanded[p.name]) for (const w of p.worktrees) this.probe({ scope: 'project', project: p.name, worktree: w });
       }
     } catch (e) {
       if (gen === this.generation) this.set({ atlases: { status: 'error', error: asError(e), data: this.state.atlases.data } });

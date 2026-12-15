@@ -4,10 +4,9 @@ const info = (project: string, mode: 'in-tree' | 'absent' = 'in-tree') => ({ sco
 
 export const ATLASES: AtlasesReply = {
   projects: [
-    { name: 'shop', system: 'local', unreachable: null, worktrees: ['feature-x'] },
-    { name: 'billing', system: 'local', unreachable: null, worktrees: [] },
+    { name: 'shop', system: 'local', atlas: true, worktrees: ['feature-x'] },
   ],
-  cross: { available: false },
+  cross: { available: false, atlas: false },
 };
 
 export const SHOP: AtlasReply = {

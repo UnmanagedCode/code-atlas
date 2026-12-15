@@ -5,7 +5,8 @@ import { ccFetch, parseJson } from './fetch.js';
 
 /**
  * cc's projects from `GET /api/projects`: `[{name, system, unreachable, worktrees}]`. `unreachable` is why cc could not
- * reach the project's System or read its record (null when it could); `worktrees` are worktree names. A name that is not
+ * reach the project's System or read its record (null when it could); `worktrees` are worktree names. cc's `gitRefusal`
+ * (git refused the repo, the System answered) is deliberately not unreachable: reading an atlas needs no git. A name that is not
  * a project name, or starts with `.` (a conductor's `.conduct`), is dropped.
  */
 export async function listProjects(ccUrl) {

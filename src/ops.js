@@ -5,17 +5,16 @@ import { checkSequenceView, messageKeys } from './anchors/sequenceCheck.js';
 import { pairClass } from './model/viewDiff.js';
 import { describeChanges } from './anchors/change.js';
 import { codeFacts } from './anchors/facts.js';
+import { listAtlases as listCheckoutAtlases } from './atlasList.js';
 import { draftClassView as draft } from './classDraft.js';
 import { readDefinitions } from './anchors/read.js';
 import { resolveLocations } from './anchors/resolve.js';
-import { listProjects } from './cc/projects.js';
 import { fileLink } from './links.js';
 import { ELEMENTS_MAX, SOURCES_PER_READ_MAX, SOURCE_MAX_BYTES, VIEW_BYTES_MAX, VIEW_ITEMS_MAX } from './limits.js';
 import { anchorKey, formatAnchor } from './model/anchorString.js';
 import { arrangementHash } from './model/arrangement.js';
 import { carryElementStamps, carryViewStamps, unstampElement, unstampView } from './model/stamps.js';
 import { isStructuralOwner, ownerLabel, parseRef, participantAnchors, shownRefs, viewAnchors, viewRefs } from './model/refs.js';
-import path from 'node:path';
 import { ATLAS_SCOPES, FORMAT_VERSION, SOURCE_EXT, TIERS, anchorPathProblem, cleanVerifiedAt, isId, isLegacyHash, isProjectName, isSymbol } from './model/schema.js';
 import { changesOf, composeAfter } from './model/transition.js';
 import { isError, problem, problemKey, validateAtlas, viewProblems } from './model/validate.js';
@@ -828,12 +827,9 @@ export function createOps({ ccUrl, dataDir, now = () => new Date() }) {
     return { atlas: written(ctx.info), valid, problems: ctx.problems, views: ids.map(after.statusOf), stamped: { views: ids, anchors, commit, at, notice: from ? stampNotice(from) : null } };
   }
 
-  /**
-   * The atlases a human can browse: cc's projects (with their worktrees) and whether the cross atlas is configured.
-   * Reads no atlas: the viewer probes each one through readAtlas.
-   */
-  async function listAtlases() {
-    return { projects: await listProjects(ccUrl), cross: { available: typeof dataDir === 'string' && path.isAbsolute(dataDir) } };
+  /** The atlases a human can browse: the checkouts that have one, and the cross atlas (src/atlasList.js). */
+  function listAtlases() {
+    return listCheckoutAtlases({ ccUrl, dataDir });
   }
 
   /** A canvas view's title and HTML source (null when its file is missing or over its cap), for an opened atlas. */

@@ -63,8 +63,10 @@ export interface ViewTransition { id: string; change: Change | null; elements: R
 export interface AtlasReply { atlas: AtlasInfo; elements: ElementDoc[]; views: ViewSummary[]; problems: Problem[]; transitions: TransitionSummary[]; transition?: TransitionDetail }
 export interface ViewReply { atlas: AtlasInfo; view: ViewDoc | null; source: string | null; elements: ElementDoc[]; status: ViewStatus; transition?: ViewTransition }
 export interface CheckReply { atlas: AtlasInfo; valid: boolean; problems: Problem[]; views: ViewStatus[]; stamped: null; transition?: Conformance }
-export interface ProjectRow { name: string; system: string; unreachable: string | null; worktrees: string[] }
-export interface AtlasesReply { projects: ProjectRow[]; cross: { available: boolean } }
+/** A listed project: `atlas` is whether its main checkout has one; `worktrees` names only the worktrees that do. */
+export interface ProjectRow { name: string; system: string; atlas: boolean; worktrees: string[] }
+/** `api/atlases`: only the checkouts that have an atlas (docs/protocol.md → REST surface); `cross.atlas` whether the cross atlas exists. */
+export interface AtlasesReply { projects: ProjectRow[]; cross: { available: boolean; atlas: boolean } }
 
 /** Which atlas: the cross atlas, or a project's checkout (worktree null = the main checkout). */
 export type Target = { scope: 'cross' } | { scope: 'project'; project: string; worktree: string | null };

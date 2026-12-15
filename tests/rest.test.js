@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { addWorktree, makeRepo, mkTmp, startApp } from './_fixtures.js';
+import * as limits from '../src/limits.js';
+import { addWorktree, makeRepo, mkTmp, startApp, write } from './_fixtures.js';
 
 // The viewer's REST surface (docs/protocol.md → REST surface): read-only GETs over the same src/ops.js the MCP tools use.
 
@@ -32,25 +33,147 @@ async function setup(t, { dataDir = null } = {}) {
   return { repo, wt, app, mcp, get };
 }
 
-test('api/atlases lists cc projects, their worktrees and cross availability, and reads no atlas', async (t) => {
-  const { app, get } = await setup(t, { dataDir: mkTmp(t) });
-  app.fake.state.execCalls.length = 0;
-  const r = await get('/api/atlases');
+/** The presence probes among the fake's exec calls: the op is argv[5] of opsInvocation's argv. */
+const presenceCalls = (app) => app.fake.state.execCalls.filter((b) => b.argv?.[5] === 'presence');
+const where = (b) => (b.worktree ? `${b.project}/${b.worktree}` : b.project);
+
+/** A repo at `<base>/<name>` with an atlas in-tree (an untracked `.atlas`). */
+const withAtlas = (t, base, name, extra = {}) => {
+  const dir = makeRepo(t, { name, base, extra });
+  write(dir, '.atlas/atlas.json', '{}\n');
+  return dir;
+};
+
+// Invariant: api/atlases lists a project iff its main checkout or a worktree has an `.atlas` (a real directory or a link),
+// and a row's worktrees are exactly those that have one: in-tree, out-of-tree main copy and linked worktree all count.
+test('api/atlases lists exactly the checkouts that have an atlas, in-tree and out-of-tree alike', async (t) => {
+  const base = mkTmp(t);
+  const app = withAtlas(t, base, 'app');
+  addWorktree(app, path.join(base, 'app-feat'), 'feat');
+  const lib = makeRepo(t, { name: 'lib', base });
+  const oot = withAtlas(t, base, 'oot', { '.gitignore': '.atlas\n' });
+  const linked = addWorktree(oot, path.join(base, 'oot-linked'), 'linked');
+  fs.symlinkSync(path.join(oot, '.atlas'), path.join(linked, '.atlas'));
+  addWorktree(oot, path.join(base, 'oot-unlinked'), 'unlinked');
+  const solo = makeRepo(t, { name: 'solo', base });
+  write(addWorktree(solo, path.join(base, 'solo-x'), 'x'), '.atlas/atlas.json', '{}\n');
+  const remote = withAtlas(t, base, 'remote');
+  const srv = await startApp(t, {
+    dataDir: mkTmp(t),
+    projects: {
+      app: { dir: app, worktrees: { feat: path.join(base, 'app-feat') } },
+      lib: { dir: lib },
+      oot: { dir: oot, worktrees: { linked, unlinked: path.join(base, 'oot-unlinked') } },
+      solo: { dir: solo, worktrees: { x: path.join(base, 'solo-x') } },
+      remote: { dir: remote, system: 'docker' },
+      '.conduct': { dir: app },
+    },
+  });
+  const r = await srv.raw('GET', '/api/atlases');
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, {
     projects: [
-      { name: 'app', system: 'local', unreachable: null, worktrees: ['feat'] },
-      { name: 'down', system: 'docker', unreachable: 'provider died', worktrees: [] },
-      { name: 'lib', system: 'local', unreachable: null, worktrees: [] },
+      { name: 'app', system: 'local', atlas: true, worktrees: [] },
+      { name: 'oot', system: 'local', atlas: true, worktrees: ['linked'] },
+      { name: 'remote', system: 'docker', atlas: true, worktrees: [] },
+      { name: 'solo', system: 'local', atlas: false, worktrees: ['x'] },
     ],
-    cross: { available: true },
+    cross: { available: true, atlas: false },
   });
-  assert.deepEqual(app.fake.state.execCalls, [], 'listing never execs: atlases are probed lazily through api/atlas');
 });
 
+// Invariant: a project cc marks unreachable is dropped from the list before any probe: never exec'd, never waited on.
+test('api/atlases never execs in a project cc marks unreachable', async (t) => {
+  const { app, get } = await setup(t);
+  app.fake.state.execHook = (body) => (body.project === 'down' ? 'hold' : undefined);
+  app.fake.state.execCalls.length = 0;
+  const r = await get('/api/atlases');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.projects.map((p) => p.name), ['app']);
+  assert.deepEqual(app.fake.state.execCalls.filter((b) => b.project === 'down'), []);
+});
+
+// Invariant: a project cc lists as reachable whose System then fails (down, or the probe times out) is dropped, with one
+// logged line naming the checkout and the code, and every probe runs under the bounded PRESENCE_TIMEOUT_MS deadline.
+test('api/atlases drops a checkout whose System is down or whose probe times out', async (t) => {
+  const base = mkTmp(t);
+  const srv = await startApp(t, {
+    projects: { app: { dir: withAtlas(t, base, 'app') }, ledger: { dir: withAtlas(t, base, 'ledger'), system: 'docker' }, slow: { dir: withAtlas(t, base, 'slow') } },
+  });
+  srv.fake.systemDown('ledger');
+  srv.fake.state.execHook = (b) => (b.project === 'slow' ? { status: 504, body: { error: 'exec: timed out', code: 'EXEC_TIMEOUT' } } : undefined);
+  const errors = t.mock.method(console, 'error', () => {});
+  const r = await srv.raw('GET', '/api/atlases');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.projects.map((p) => p.name), ['app']);
+  const probes = presenceCalls(srv);
+  assert.deepEqual(probes.map(where).sort(), ['app', 'ledger', 'slow']);
+  assert.ok(probes.every((b) => b.timeoutMs === limits.PRESENCE_TIMEOUT_MS), 'every probe carries the presence deadline');
+  const logged = errors.mock.calls.map((c) => c.arguments.join(' '));
+  assert.ok(logged.some((l) => l.includes('ledger') && l.includes('SYSTEM_UNREACHABLE')), logged.join('\n'));
+  assert.ok(logged.some((l) => l.includes('slow') && l.includes('TIMEOUT')), logged.join('\n'));
+});
+
+// Invariant: a probe failing for any other reason keeps its checkout (unknown is not absent), and cc's exec being
+// unavailable refuses the whole listing rather than answering an empty one.
+test("api/atlases keeps a checkout whose probe fails otherwise, and refuses when cc's exec is unavailable", async (t) => {
+  const base = mkTmp(t);
+  const odd = makeRepo(t, { name: 'odd', base });
+  const oddWt = addWorktree(odd, path.join(base, 'odd-w'), 'w');
+  const srv = await startApp(t, { projects: { app: { dir: withAtlas(t, base, 'app') }, odd: { dir: odd, worktrees: { w: oddWt } } } });
+  t.mock.method(console, 'error', () => {});
+  srv.fake.state.execHook = (b) => (b.project === 'odd' ? { status: 500, body: { error: 'boom', code: 'WEIRD' } } : undefined);
+  const r = await srv.raw('GET', '/api/atlases');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.projects, [
+    { name: 'app', system: 'local', atlas: true, worktrees: [] },
+    { name: 'odd', system: 'local', atlas: true, worktrees: ['w'] },
+  ]);
+  srv.fake.state.execHook = () => ({ status: 404, body: {} });
+  const refused = await srv.raw('GET', '/api/atlases');
+  assert.equal(refused.status, 503);
+  assert.equal(refused.body.code, 'CONDUCTOR_UNAVAILABLE');
+});
+
+// Invariant: the probes run in parallel, PRESENCE_CONCURRENCY at a time and never more.
+test('api/atlases probes in parallel', { timeout: 60_000 }, async (t) => {
+  const N = limits.PRESENCE_CONCURRENCY;
+  assert.ok(Number.isInteger(N) && N > 1, 'PRESENCE_CONCURRENCY is a bound above 1');
+  const base = mkTmp(t);
+  const dir = withAtlas(t, base, 'repo');
+  const names = Array.from({ length: N + 4 }, (_, i) => `p${String(i).padStart(2, '0')}`);
+  const srv = await startApp(t, { projects: Object.fromEntries(names.map((n) => [n, { dir }])) });
+  const held = [];
+  let arrived = 0;
+  let inFlight = 0;
+  let most = 0;
+  srv.fake.state.execHook = (b) => {
+    if (b.argv?.[5] !== 'presence') return undefined;
+    arrived++;
+    most = Math.max(most, ++inFlight);
+    const answer = new Promise((resolve) => held.push(() => { inFlight--; resolve(undefined); }));
+    // Release the oldest once the pool is full, and every one once the last has arrived.
+    if (arrived === names.length) held.splice(0).forEach((r) => r());
+    else if (held.length === N) held.shift()();
+    return answer;
+  };
+  const r = await srv.raw('GET', '/api/atlases');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.projects.map((p) => p.name), names);
+  assert.equal(most, N, `${N} probes in flight together, never more`);
+});
+
+// Invariant: the cross card's presence follows the cross store: available needs an absolute data dir, atlas its cross/ dir.
 test('api/atlases reports the cross atlas unavailable without an absolute data dir', async (t) => {
   const { get } = await setup(t);
-  assert.deepEqual((await get('/api/atlases')).body.cross, { available: false });
+  assert.deepEqual((await get('/api/atlases')).body.cross, { available: false, atlas: false });
+});
+
+test('api/atlases reports whether the cross atlas exists', async (t) => {
+  const { mcp, get } = await setup(t, { dataDir: mkTmp(t) });
+  assert.deepEqual((await get('/api/atlases')).body.cross, { available: true, atlas: false });
+  await mcp('put_elements', { atlas: 'cross', elements: [{ id: 'stripe', kind: 'external', name: 'Stripe' }] });
+  assert.deepEqual((await get('/api/atlases')).body.cross, { available: true, atlas: true });
 });
 
 test('api/atlas, api/view and api/check answer exactly what the MCP tools answer', async (t) => {

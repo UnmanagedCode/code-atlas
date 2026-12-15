@@ -161,6 +161,7 @@ The helper every project-tree operation runs on the target System (`src/store/op
 
 | Op | Arguments | Output |
 |---|---|---|
+| `presence` | none | `M <in-tree\|out-of-tree\|absent>`: what `.atlas` is (`atlas_kind`), never resolved, so a dangling link reads `out-of-tree`; always exit 0 |
 | `read-atlas` | `<max bytes>` | `R <root>`, `M <mode>`, `I <0\|1>` (`git check-ignore -q` of a path inside `.atlas` in the checkout (`atlas_ignored`, `src/store/ops.sh`), so file, directory-only and contents patterns count whether or not `.atlas` exists; 0 when `.atlas` has tracked files, as git applies no ignore rule to them; 0 when `M out-of-tree` or git is unavailable; sent for `absent` too), then, only when `.atlas` is absent and `I` is 1 in a linked worktree, `L <d> <w> <main>` (`<main>` the first path `git worktree list` prints, as `pwd -P`; `d` 1 when its `.atlas` is a real directory; `w` 1 on Windows Git Bash; none in the main checkout, outside git, or for a path with a newline), then per layout file: `F <size> <rel>\n<bytes>\n` \| `B <size> <rel>` (over max) \| `X <rel>` (resolves outside the atlas) |
 | `read-files` | `<max bytes> <rel>…` | `R <root>`, then one header per argument in order: `F <size>` \| `M` (missing) \| `X` (outside the checkout, or in `.git`) \| `B <size>` (over max; its bytes are never read) \| `N` (not a regular file), then the bytes of every `F` concatenated in argument order, with no separator and nothing after them |
 | `write` | `<rel>`; stdin after the script = the bytes | nothing. Creates `.atlas`, `elements/`, `views/`, `transitions/` as needed; temp file + `mv` |
@@ -187,11 +188,27 @@ The viewer's read-only routes (`restHandler`, `src/http/rest.js`). Each calls `s
 
 | Route | Answers |
 |---|---|
-| `GET api/atlases` | `{projects: [{name, system, unreachable, worktrees}], cross: {available}}`: cc's projects (`GET /api/projects`, names starting with `.` dropped), `unreachable` the reason cc gave (`systemUnreachable`, else `degraded`) or null, `worktrees` their names; `available` = `CONDUCTOR_PLUGIN_DATA_DIR` is absolute. **Reads no atlas** (no exec): the viewer probes each atlas lazily through `api/atlas` |
+| `GET api/atlases` | `{projects: [{name, system, atlas, worktrees}], cross: {available, atlas}}`: only the checkouts that have an atlas (`listAtlases`, `src/atlasList.js`); details below the table |
 | `GET api/atlas?project=&worktree=[&transition=]` or `?atlas=cross` | as `read_atlas` |
 | `GET api/view?…&view=[&transition=]` | as `get_view` |
 | `GET api/check?…[&view=]*` | as `check` without `stamp`; each `view` names one view (default all). **Read-only:** any `stamp` key (`stamp`, `stamp=`, `stamp=true`, …) is refused 400 `INVALID_ARGUMENT`; stamping goes through `code-atlas__check` |
 | `GET canvas?…&view=[&transition=[&side=]]` | the composed canvas document ([canvas.md](canvas.md)); HTML. With `transition`, the after side's source (`side` `after`, the default) or the base's (`side=before`); `side` without `transition`, or any other value, is 400 `INVALID_ARGUMENT` |
+
+`GET api/atlases` in detail:
+
+- **Projects:** cc's `GET /api/projects` (names starting with `.` dropped), in name order. A project whose row has `systemUnreachable` (else `degraded`) is dropped without being probed. `gitRefusal` rows are probed like any other: neither the probe nor a read needs git.
+- **Presence probe:** `ops.sh presence` in the main checkout and every worktree of the remaining projects, `PRESENCE_CONCURRENCY` at a time, each under the exec deadline `PRESENCE_TIMEOUT_MS` (`src/limits.js`), no retry. A checkout has an atlas when `.atlas` exists, as a directory or a link (in-tree, an out-of-tree main copy and a worktree link alike; a dangling link too, so its read shows the error).
+- **Row:** a project is listed when its main checkout or a worktree has an atlas; `atlas` = its main checkout has one; `worktrees` = only the worktrees that have one.
+- **Probe failures:**
+
+| Probe refusal | Effect |
+|---|---|
+| `SYSTEM_UNREACHABLE`, `TIMEOUT`, `PROJECT_UNKNOWN`, `WORKTREE_UNKNOWN` | the checkout is left out; one `console.error` line names it and the code |
+| `CONDUCTOR_UNAVAILABLE` (cc unreachable, or no answer within `PRESENCE_TIMEOUT_MS` plus the exec client's grace, `exec` in `src/cc/exec.js`) | the whole request is refused with it |
+| any other | the checkout is listed (unknown is not absent); its read shows the error |
+
+- **Cross:** `available` = `CONDUCTOR_PLUGIN_DATA_DIR` is absolute; `atlas` = its `cross/` directory exists (`fsStore.presence`).
+- The viewer probes only what the reply lists; its `api/atlas` reads fill in counts and never change the list.
 
 - **Arguments** come from the query: `atlas`, `project`, `worktree`, `view` (repeatable on `api/check`), `transition` (`api/atlas`, `api/view`, `api/check`, `canvas`), `side` (`canvas`). An absent key is absent; any other key is ignored. There is no caller, so `project` alone means its main checkout ([storage.md → Target resolution](storage.md#target-resolution--resolvetarget-srctargetjs)); no project is `PROJECT_REQUIRED`.
 - **Methods:** `GET` and `HEAD` only; anything else is 405 with `allow: GET, HEAD`.
